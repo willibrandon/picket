@@ -67,6 +67,7 @@ internal static partial class Program
         int redactionPercent = 0;
         int timeoutSeconds = 0;
         string? root = null;
+        int positionalCount = 0;
         for (int i = 0; i < args.Length; i++)
         {
             string arg = args[i];
@@ -320,7 +321,7 @@ internal static partial class Program
 
             if (IsRedactFlag(arg))
             {
-                if (!TryReadRedactionPercent(args, ref i, out redactionPercent))
+                if (!TryReadRedactionPercent(args, ref i, allowSeparateValue: nativeMode, out redactionPercent))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -428,16 +429,20 @@ internal static partial class Program
                 return UnknownFlagExitCode;
             }
 
-            if (root is not null)
+            positionalCount++;
+            if (nativeMode && root is not null)
             {
                 Console.Error.WriteLine($"unexpected argument: {arg}");
                 return GetOperationalExitCode(nativeMode);
             }
 
-            root = arg;
+            root ??= arg;
         }
 
-        if (string.IsNullOrEmpty(root))
+        // Gitleaks dir declares no argument validator and scans its path argument only when exactly one is
+        // present; otherwise it scans the current directory (gitleaks cmd/directory.go runDirectory). This is
+        // also how "dir --redact 0 ." behaves, because --redact takes "0" only in its --redact=0 form.
+        if (string.IsNullOrEmpty(root) || (!nativeMode && positionalCount != 1))
         {
             root = defaultRoot ?? ".";
         }
@@ -889,7 +894,18 @@ internal static partial class Program
 
                     if (ShouldSkipFileContent(input, nativeMode))
                     {
-                        scanCheckpoint?.AppendCompletedFile(file.DisplayPath, file.SymlinkDisplayPath, input, []);
+                        IReadOnlyList<Finding> skippedSourceFindings = ApplySourceProvenance(
+                            ScanSkippedSourceContent(
+                                file,
+                                input,
+                                rules,
+                                ignoreGitleaksAllow,
+                                nativeMode,
+                                timeoutTimestamp,
+                                cancellationToken),
+                            file);
+                        findings.AddRange(skippedSourceFindings);
+                        scanCheckpoint?.AppendCompletedFile(file.DisplayPath, file.SymlinkDisplayPath, input, skippedSourceFindings);
                         continue;
                     }
 

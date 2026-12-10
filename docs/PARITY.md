@@ -233,3 +233,54 @@ as deliberate.
   expected working directory when using relative `extend.path` values. Treat
   repository-provided configs the same way you treat any executable CI scanner
   configuration.
+
+## Native Binary Path-Only Rules In Git History
+
+- **Upstream behavior:** Gitleaks `dir` evaluates path-only rules such as
+  `pkcs12-file` for binary files, but Gitleaks `git` skips non-archive binary
+  diffs before any rule runs (`sources/git.go`, "skip non-archive binary
+  files"), so a committed `.pfx` or `.p12` file is never reported from history.
+- **Picket behavior:** Strict `git`, `dir`, and `stdin` keep the upstream
+  behavior. Native `scan`, `dir --profile picket`, and `git --profile picket`
+  evaluate rules that have a `path` and no content `regex` against binary
+  files, including binary files added in git history, without text-scanning
+  their bytes. Content rules still skip binary files.
+- **Mode/profile affected:** Picket-native filesystem and git-history scans.
+- **Reason:** A committed PKCS#12 bundle is a private-key leak whether or not
+  it is still in the current tree. Native git-history scans should not miss a
+  finding that native filesystem scans report.
+- **User impact:** Native git-history reports can include path-only findings
+  for binary files added in earlier commits. Native filesystem scans now
+  report the same binary path-only findings as strict `dir`.
+- **Test name:** `NativeScanReportsPathOnlyRuleForBinaryFile`,
+  `NativeGitScanReportsPathOnlyRuleForCommittedBinaryFile`,
+  `DirectoryScanKeepsPathOnlyFindingForBinaryFile`.
+- **Migration guidance:** Use strict `picket git` for Gitleaks-identical
+  history results. Remove or rotate the certificate and add a baseline entry or
+  native ignore when a reported binary file is an intentional test fixture.
+
+## Native Separate Redaction Value
+
+- **Upstream behavior:** Gitleaks declares `--redact` as an optional-value
+  integer with a default of `100` (`cmd/root.go`). Only `--redact=<n>` sets a
+  percentage; in `--redact 0`, the flag means 100 percent and `0` becomes a
+  positional argument. `gitleaks dir` scans its path argument only when exactly
+  one is present and otherwise scans the current directory, and `gitleaks
+  stdin` ignores positional arguments.
+- **Picket behavior:** Strict `git`, `dir`, and `stdin` reproduce that parsing,
+  including how `dir` and `stdin` treat positional arguments. Native commands
+  and compatibility commands selected with `--profile picket` also accept
+  `--redact <n>` when the next argument is an integer, and they reject
+  unexpected positional arguments.
+- **Mode/profile affected:** Picket-native commands and `--profile picket`.
+- **Reason:** `--redact 0` is a common way to write the option, and native
+  commands should not silently redact everything or misread the value as a
+  scan path.
+- **User impact:** `picket scan --redact 0 .` shows unredacted secrets. In
+  strict mode, `picket dir --redact 0 .` still redacts all secrets, as Gitleaks
+  does.
+- **Test name:** `NativeScanAcceptsSeparateRedactValue`,
+  `DirectoryScanMatchesGitleaksSeparateRedactValueContract`,
+  `StdinIgnoresPositionalArgumentsOnlyInCompatibilityMode`.
+- **Migration guidance:** Use `--redact=<n>` in scripts that must behave the
+  same under Gitleaks and Picket.

@@ -65,7 +65,35 @@ internal static partial class Program
                         SourceFragmentReader.DefaultBufferSize)],
                     nativeMode))
             {
-                return [];
+                if (!nativeMode)
+                {
+                    return [];
+                }
+
+                string knownBlobSha256 = blobSha256;
+                List<Finding> binaryFindings = ScanNativeBinarySourcePathRules(
+                    file.DisplayPath,
+                    file.SymlinkDisplayPath,
+                    rules,
+                    ignoreGitleaksAllow,
+                    timeoutTimestamp,
+                    cancellationToken);
+                if (binaryFindings.Count == 0)
+                {
+                    return binaryFindings;
+                }
+
+                if (knownBlobSha256.Length == 0)
+                {
+                    using Stream hashStream = file.OpenRead();
+                    knownBlobSha256 = ComputeSourceStreamSha256(hashStream, timeoutTimestamp, out stopped, cancellationToken);
+                    if (stopped)
+                    {
+                        return [];
+                    }
+                }
+
+                return WithBlobSha256(binaryFindings, knownBlobSha256);
             }
 
             diagnosticsSession?.RecordScanInput();
@@ -571,6 +599,82 @@ internal static partial class Program
             SourceStartColumn = sourceStartColumn,
             SourceStartLine = sourceStartLine,
         });
+    }
+
+    /// <summary>
+    /// Evaluates only path-only rules for a native source whose content is classified as binary.
+    /// </summary>
+    /// <remarks>
+    /// Native scans do not text-scan binary content, but path-only rules such as <c>pkcs12-file</c> describe the
+    /// file itself. The returned findings carry an empty-input blob hash until the caller supplies the source hash.
+    /// </remarks>
+    static List<Finding> ScanNativeBinarySourcePathRules(
+        string displayPath,
+        string symlinkDisplayPath,
+        CompiledRuleSet rules,
+        bool ignoreGitleaksAllow,
+        long timeoutTimestamp,
+        CancellationToken cancellationToken)
+    {
+        return [.. SecretScanner.Scan(new ScanRequest(
+            ReadOnlyMemory<byte>.Empty,
+            displayPath,
+            rules,
+            ignoreGitleaksAllow,
+            maxDecodeDepth: 0,
+            symlinkFile: symlinkDisplayPath,
+            isCancellationRequested: () => IsScanStopped(timeoutTimestamp, cancellationToken),
+            cancellationToken: cancellationToken)
+        {
+            EnableNativeDetectors = true,
+            EnableNativePredicates = true,
+            EnableRandomnessScoring = true,
+            EvaluateContentRules = false,
+            PositionKind = FindingPositionKind.UnicodeCodePointsExclusive,
+        })];
+    }
+
+    /// <summary>
+    /// Returns path-only findings for an in-memory source whose content is skipped as binary.
+    /// </summary>
+    /// <remarks>
+    /// Strict compatibility follows Gitleaks and reports nothing for skipped content. Native scans still evaluate
+    /// path-only rules and attribute the findings to the complete source hash.
+    /// </remarks>
+    static List<Finding> ScanSkippedSourceContent(
+        SourceFile file,
+        byte[] input,
+        CompiledRuleSet rules,
+        bool ignoreGitleaksAllow,
+        bool nativeMode,
+        long timeoutTimestamp,
+        CancellationToken cancellationToken)
+    {
+        if (!nativeMode)
+        {
+            return [];
+        }
+
+        List<Finding> findings = ScanNativeBinarySourcePathRules(
+            file.DisplayPath,
+            file.SymlinkDisplayPath,
+            rules,
+            ignoreGitleaksAllow,
+            timeoutTimestamp,
+            cancellationToken);
+        return findings.Count == 0
+            ? findings
+            : WithBlobSha256(findings, Convert.ToHexStringLower(SHA256.HashData(input)));
+    }
+
+    static List<Finding> WithBlobSha256(List<Finding> findings, string blobSha256)
+    {
+        for (int i = 0; i < findings.Count; i++)
+        {
+            findings[i] = findings[i].WithBlobSha256(blobSha256);
+        }
+
+        return findings;
     }
 
     private static byte[] CreateOverlap(

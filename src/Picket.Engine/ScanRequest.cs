@@ -134,6 +134,17 @@ public sealed class ScanRequest(
     public bool EnableNativePredicates { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether rules with content patterns inspect <see cref="Input" />.
+    /// </summary>
+    /// <remarks>
+    /// The default is <see langword="true" />. Set this to <see langword="false" /> for sources whose bytes are not
+    /// text-scanned, such as binary files in native scans, so path-only rules still report the source without
+    /// content rules or decoders inspecting it. Supply <see cref="BlobSha256" /> when <see cref="Input" /> does not
+    /// contain the complete source.
+    /// </remarks>
+    public bool EvaluateContentRules { get; init; } = true;
+
+    /// <summary>
     /// Gets the coordinate system used by findings produced by this request.
     /// </summary>
     public FindingPositionKind PositionKind { get; init; }

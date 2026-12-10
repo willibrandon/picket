@@ -378,7 +378,7 @@ public static class GitSource
             {
                 if (!diffDeleted && !diffBinaryProcessed && diffFilePath is not null)
                 {
-                    if (AddArchiveFragments(
+                    bool yielded = AddArchiveFragments(
                         options,
                         fragmentSink,
                         diffFilePath,
@@ -386,8 +386,23 @@ public static class GitSource
                         author,
                         email,
                         date,
-                        message)
-                        && commit.Length != 0)
+                        message,
+                        out byte[]? blob);
+                    if (!yielded && options.ReportBinaryFiles)
+                    {
+                        yielded = AddBinaryFileFragment(
+                            options,
+                            fragmentSink,
+                            diffFilePath,
+                            commit,
+                            author,
+                            email,
+                            date,
+                            message,
+                            blob);
+                    }
+
+                    if (yielded && commit.Length != 0)
                     {
                         commits.Add(commit);
                     }
@@ -475,8 +490,10 @@ public static class GitSource
         string author,
         string email,
         string date,
-        string message)
+        string message,
+        out byte[]? blob)
     {
+        blob = null;
         if (options.MaxArchiveDepth == 0)
         {
             return false;
@@ -492,7 +509,7 @@ public static class GitSource
             return false;
         }
 
-        byte[]? blob = ReadGitBlob(options, commit, filePath);
+        blob = ReadGitBlob(options, commit, filePath);
         if (blob is null || !ArchiveReader.IsArchiveContent(blob))
         {
             return false;
@@ -529,6 +546,44 @@ public static class GitSource
         }
 
         return entries.Count != 0;
+    }
+
+    private static bool AddBinaryFileFragment(
+        GitScanOptions options,
+        Action<GitPatchFragment> fragmentSink,
+        string filePath,
+        string commit,
+        string author,
+        string email,
+        string date,
+        string message,
+        byte[]? blob)
+    {
+        if (IsCancellationRequested(options))
+        {
+            return false;
+        }
+
+        blob ??= ReadGitBlob(options, commit, filePath);
+        if (blob is null
+            || (options.MaxTargetBytes.HasValue && blob.LongLength > options.MaxTargetBytes.Value))
+        {
+            return false;
+        }
+
+        fragmentSink(new GitPatchFragment(
+            blob,
+            filePath,
+            0,
+            commit,
+            author,
+            email,
+            date,
+            message)
+        {
+            IsBinary = true,
+        });
+        return true;
     }
 
     private static bool IsNoNewlineMarker(ReadOnlySpan<byte> line)

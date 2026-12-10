@@ -17,6 +17,7 @@ internal sealed class NativeDetectorScanContext
     internal IReadOnlyList<NativeDetectorMatch> GetMatches(
         SecretRule rule,
         ReadOnlySpan<byte> input,
+        string fileName,
         Func<bool>? isCancellationRequested)
     {
         if (_matchesByRuleId.TryGetValue(rule.Id, out List<NativeDetectorMatch>? cachedMatches))
@@ -33,7 +34,9 @@ internal sealed class NativeDetectorScanContext
                 or PicketBuiltInDetectorNames.McpServerCredentials => FindJsonMatches(rule, input, isCancellationRequested),
             PicketBuiltInDetectorNames.NpmCredentials => FindNpmMatches(rule, input, isCancellationRequested),
             PicketBuiltInDetectorNames.KubernetesSecret => FindKubernetesMatches(input, isCancellationRequested),
+            PicketBuiltInDetectorNames.ObfuscatedCredential => NativeObfuscatedCredentialDetector.Find(input, fileName, isCancellationRequested),
             PicketBuiltInDetectorNames.PasswordAssignment => NativePasswordAssignmentDetector.Find(input, isCancellationRequested),
+            PicketBuiltInDetectorNames.PasswordLiteral => NativePasswordLiteralDetector.Find(input, fileName, isCancellationRequested),
             _ => [],
         };
         _matchesByRuleId.Add(rule.Id, matches);

@@ -266,9 +266,9 @@ Use the grouped index to jump to the workflow you need.
             </tr>
             <tr>
               <td data-label="Option"><code>--profile</code></td>
-              <td data-label="Value"><code>profile</code></td>
+              <td data-label="Value"><code>picket</code></td>
               <td data-label="Required">Optional</td>
-              <td data-label="Description">Use the named rule/profile mode.</td>
+              <td data-label="Description">Select the rule/profile mode. Values: picket. Native commands always use picket; git, dir, and stdin keep strict Gitleaks compatibility unless picket is selected.</td>
             </tr>
             <tr>
               <td data-label="Option"><code>--rule-pack</code></td>
@@ -1252,7 +1252,7 @@ Use the grouped index to jump to the workflow you need.
               <td data-label="Option"><code>--redact</code></td>
               <td data-label="Value"><code>n</code></td>
               <td data-label="Required">Optional</td>
-              <td data-label="Description">Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%.</td>
+              <td data-label="Description">Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%. Without n, hides 100%.</td>
             </tr>
             <tr>
               <td data-label="Option"><code>-?, -h, --help</code></td>
@@ -1381,9 +1381,9 @@ Use the grouped index to jump to the workflow you need.
             </tr>
             <tr>
               <td data-label="Option"><code>--profile</code></td>
-              <td data-label="Value"><code>profile</code></td>
+              <td data-label="Value"><code>picket</code></td>
               <td data-label="Required">Optional</td>
-              <td data-label="Description">Use the named rule/profile mode.</td>
+              <td data-label="Description">Select the rule/profile mode. Values: picket. Native commands always use picket; git, dir, and stdin keep strict Gitleaks compatibility unless picket is selected.</td>
             </tr>
             <tr>
               <td data-label="Option"><code>--rule-pack</code></td>
@@ -1800,9 +1800,9 @@ Use the grouped index to jump to the workflow you need.
             </tr>
             <tr>
               <td data-label="Option"><code>--profile</code></td>
-              <td data-label="Value"><code>profile</code></td>
+              <td data-label="Value"><code>picket</code></td>
               <td data-label="Required">Optional</td>
-              <td data-label="Description">Use the named rule/profile mode.</td>
+              <td data-label="Description">Select the rule/profile mode. Values: picket. Native commands always use picket; git, dir, and stdin keep strict Gitleaks compatibility unless picket is selected.</td>
             </tr>
             <tr>
               <td data-label="Option"><code>--rule-pack</code></td>
@@ -2329,7 +2329,7 @@ Use the grouped index to jump to the workflow you need.
               <td data-label="Option"><code>--redact</code></td>
               <td data-label="Value"><code>n</code></td>
               <td data-label="Required">Optional</td>
-              <td data-label="Description">Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%.</td>
+              <td data-label="Description">Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%. Without n, hides 100%.</td>
             </tr>
             <tr>
               <td data-label="Option"><code>-?, -h, --help</code></td>
@@ -2978,9 +2978,9 @@ Use the grouped index to jump to the workflow you need.
             </tr>
             <tr>
               <td data-label="Option"><code>--profile</code></td>
-              <td data-label="Value"><code>profile</code></td>
+              <td data-label="Value"><code>picket</code></td>
               <td data-label="Required">Optional</td>
-              <td data-label="Description">Use the named rule/profile mode.</td>
+              <td data-label="Description">Select the rule/profile mode. Values: picket. Native commands always use picket; git, dir, and stdin keep strict Gitleaks compatibility unless picket is selected.</td>
             </tr>
             <tr>
               <td data-label="Option"><code>--baseline-mode</code></td>
@@ -3094,7 +3094,7 @@ Use the grouped index to jump to the workflow you need.
               <td data-label="Option"><code>--redact</code></td>
               <td data-label="Value"><code>n</code></td>
               <td data-label="Required">Optional</td>
-              <td data-label="Description">Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%.</td>
+              <td data-label="Description">Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%. Without n, hides 100%. Strict Gitleaks-compatible scans read n only from --redact=n; with --profile picket, --redact n is also accepted.</td>
             </tr>
             <tr>
               <td data-label="Option"><code>-?, -h, --help</code></td>
@@ -3219,9 +3219,9 @@ Use the grouped index to jump to the workflow you need.
             </tr>
             <tr>
               <td data-label="Option"><code>--profile</code></td>
-              <td data-label="Value"><code>profile</code></td>
+              <td data-label="Value"><code>picket</code></td>
               <td data-label="Required">Optional</td>
-              <td data-label="Description">Use the named rule/profile mode.</td>
+              <td data-label="Description">Select the rule/profile mode. Values: picket. Native commands always use picket; git, dir, and stdin keep strict Gitleaks compatibility unless picket is selected.</td>
             </tr>
             <tr>
               <td data-label="Option"><code>--baseline-mode</code></td>
@@ -3317,7 +3317,7 @@ Use the grouped index to jump to the workflow you need.
               <td data-label="Option"><code>--redact</code></td>
               <td data-label="Value"><code>n</code></td>
               <td data-label="Required">Optional</td>
-              <td data-label="Description">Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%.</td>
+              <td data-label="Description">Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%. Without n, hides 100%. Strict Gitleaks-compatible scans read n only from --redact=n; with --profile picket, --redact n is also accepted.</td>
             </tr>
             <tr>
               <td data-label="Option"><code>-?, -h, --help</code></td>
@@ -3425,9 +3425,9 @@ Use the grouped index to jump to the workflow you need.
             </tr>
             <tr>
               <td data-label="Option"><code>--profile</code></td>
-              <td data-label="Value"><code>profile</code></td>
+              <td data-label="Value"><code>picket</code></td>
               <td data-label="Required">Optional</td>
-              <td data-label="Description">Use the named rule/profile mode.</td>
+              <td data-label="Description">Select the rule/profile mode. Values: picket. Native commands always use picket; git, dir, and stdin keep strict Gitleaks compatibility unless picket is selected.</td>
             </tr>
             <tr>
               <td data-label="Option"><code>--baseline-mode</code></td>
@@ -3505,7 +3505,7 @@ Use the grouped index to jump to the workflow you need.
               <td data-label="Option"><code>--redact</code></td>
               <td data-label="Value"><code>n</code></td>
               <td data-label="Required">Optional</td>
-              <td data-label="Description">Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%.</td>
+              <td data-label="Description">Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%. Without n, hides 100%. Strict Gitleaks-compatible scans read n only from --redact=n; with --profile picket, --redact n is also accepted.</td>
             </tr>
             <tr>
               <td data-label="Option"><code>-?, -h, --help</code></td>
@@ -3598,9 +3598,9 @@ Use the grouped index to jump to the workflow you need.
             </tr>
             <tr>
               <td data-label="Option"><code>--profile</code></td>
-              <td data-label="Value"><code>profile</code></td>
+              <td data-label="Value"><code>picket</code></td>
               <td data-label="Required">Optional</td>
-              <td data-label="Description">Use the named rule/profile mode.</td>
+              <td data-label="Description">Select the rule/profile mode. Values: picket. Native commands always use picket; git, dir, and stdin keep strict Gitleaks compatibility unless picket is selected.</td>
             </tr>
             <tr>
               <td data-label="Option"><code>--rule-pack</code></td>
@@ -3726,9 +3726,9 @@ Use the grouped index to jump to the workflow you need.
             </tr>
             <tr>
               <td data-label="Option"><code>--profile</code></td>
-              <td data-label="Value"><code>profile</code></td>
+              <td data-label="Value"><code>picket</code></td>
               <td data-label="Required">Optional</td>
-              <td data-label="Description">Use the named rule/profile mode.</td>
+              <td data-label="Description">Select the rule/profile mode. Values: picket. Native commands always use picket; git, dir, and stdin keep strict Gitleaks compatibility unless picket is selected.</td>
             </tr>
             <tr>
               <td data-label="Option"><code>--rule-pack</code></td>
@@ -3788,7 +3788,7 @@ Use the grouped index to jump to the workflow you need.
               <td data-label="Option"><code>--redact</code></td>
               <td data-label="Value"><code>n</code></td>
               <td data-label="Required">Optional</td>
-              <td data-label="Description">Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%.</td>
+              <td data-label="Description">Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%. Without n, hides 100%.</td>
             </tr>
             <tr>
               <td data-label="Option"><code>-?, -h, --help</code></td>

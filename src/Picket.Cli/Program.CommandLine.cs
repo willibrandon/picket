@@ -144,7 +144,7 @@ internal static partial class Program
             return true;
         }
 
-        Console.Error.WriteLine($"unsupported profile: {value}");
+        Console.Error.WriteLine($"unsupported profile: {value} (supported profiles: picket; omit --profile for strict Gitleaks compatibility on git, dir, and stdin)");
         return false;
     }
 
@@ -1226,16 +1226,30 @@ internal static partial class Program
             || arg.StartsWith("--redact=", StringComparison.Ordinal);
     }
 
-    static bool TryReadRedactionPercent(string[] args, ref int index, out int redactionPercent)
+    static bool TryReadRedactionPercent(string[] args, ref int index, bool allowSeparateValue, out int redactionPercent)
     {
         string arg = args[index];
+        string value;
         if (arg.Equals("--redact", StringComparison.Ordinal))
         {
-            redactionPercent = 100;
-            return true;
+            // Gitleaks declares --redact with NoOptDefVal = "100", so strict compatibility
+            // commands treat a following token as a positional argument. Picket-native
+            // commands follow the advertised "--redact <n>" form when the next token is an integer.
+            if (!allowSeparateValue
+                || index + 1 >= args.Length
+                || !IsIntegerToken(args[index + 1]))
+            {
+                redactionPercent = 100;
+                return true;
+            }
+
+            value = args[++index];
+        }
+        else
+        {
+            value = arg["--redact=".Length..];
         }
 
-        string value = arg["--redact=".Length..];
         if (TryParseRedactionPercent(value, out redactionPercent))
         {
             return true;
@@ -1243,6 +1257,25 @@ internal static partial class Program
 
         Console.Error.WriteLine("--redact requires an integer value from 0 through 100");
         return false;
+    }
+
+    static bool IsIntegerToken(string value)
+    {
+        ReadOnlySpan<char> digits = value.StartsWith('-') || value.StartsWith('+') ? value.AsSpan(1) : value;
+        if (digits.IsEmpty)
+        {
+            return false;
+        }
+
+        foreach (char character in digits)
+        {
+            if (!char.IsAsciiDigit(character))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     static bool TryParseRedactionPercent(string value, out int redactionPercent)

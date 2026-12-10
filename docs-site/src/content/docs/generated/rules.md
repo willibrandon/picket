@@ -40,7 +40,7 @@ The embedded native default combines `gitleaks` with the high-confidence `picket
 
 The database URL rule requires a known database scheme, a username, and an embedded password; passwordless URLs are skipped. Native GitHub token rules replace inherited Gitleaks GitHub token rules so native scans emit Picket-owned IDs and metadata without duplicate findings. The native Sourcegraph rule replaces the inherited broad Sourcegraph rule so native scans do not report arbitrary 40-hex commit IDs as access tokens.
 
-`--rule-pack picket-strict` adds broader medium-confidence rules for semicolon-delimited connection-string passwords, HTTP Basic authorization values, and Azure SAS signatures. `--rule-pack picket-experimental` adds low-confidence opaque bearer-token and session-cookie detectors under active tuning. Repeat `--rule-pack` to add both. These packs are opt-in and do not change the native default or strict Gitleaks compatibility behavior. Compatibility commands require `--profile picket` before accepting either pack.
+`--rule-pack picket-strict` adds broader medium-confidence rules for semicolon-delimited connection-string passwords, literal password assignments, string literals passed to decode or decrypt helpers in credential assignments, HTTP Basic authorization values, and Azure SAS signatures. `--rule-pack picket-experimental` adds low-confidence opaque bearer-token and session-cookie detectors under active tuning. Repeat `--rule-pack` to add both. These packs are opt-in and do not change the native default or strict Gitleaks compatibility behavior. Compatibility commands require `--profile picket` before accepting either pack.
 
 Native `.cs` scans evaluate deterministic C# string-literal concatenations before matching, so literal-only `string.Concat(...)` calls and binary `+` literal chains can produce findings with `csharp-string-concat` decode provenance. Picket-native `picket-*` rule packs do not inherit Gitleaks compatibility global allowlists; broad compatibility stopwords must not suppress native hosted-scanner parity findings.
 
@@ -103,7 +103,9 @@ Built-in structured detector identifiers are:
 - `kubernetes-secret`
 - `mcp-server-credentials`
 - `npm-credentials`
+- `obfuscated-credential`
 - `password-assignment`
+- `password-literal`
 
 Structured detectors are native-only. JSON, YAML, and npmrc parse products are bounded and shared for one input so multiple rules do not repeatedly parse the same content. Unknown detector names fail config validation.
 
@@ -113,6 +115,57 @@ assignments without restricting the value alphabet. The
 randomness threshold. This keeps generated values containing punctuation or
 ordinary stopwords detectable without broadening the compatibility-derived
 generic API-key rule.
+
+The `password-literal` detector backs `picket-strict-generic-password`. It
+finds literal values of five to 256 printable ASCII characters assigned to a
+password key: keys ending in `password`, `passwd`, or `passphrase`, or in a
+`pwd`, `pass`, or `pw` segment such as `SERVICE_PWD` or `smtpPass`. It reads:
+
+- code assignments, typed declarations (`string`, `var`, `const`, Go, Python,
+  TypeScript, and Visual Basic `As` forms), property initializers, named
+  arguments, and object or dictionary members;
+- `key`/`value` attribute pairs such as `<add key="SmtpPassword" value="..."/>`,
+  argument pairs such as `define('DB_PASSWORD', '...')`, and XML elements such
+  as `<password>...</password>`;
+- `#define` lines and SQL `PASSWORD '...'` clauses;
+- unquoted values only in configuration files (`.env*`, `.ini`, `.conf`,
+  `.properties`, `.yaml`, `.toml`, shell scripts, Dockerfiles, Makefiles, and
+  similar), where an unquoted value is a literal rather than an identifier.
+
+The value must be a complete literal: comparisons (`==`), concatenation,
+interpolation holes, calls, member access, and variable or environment
+references are not reported. Key names that describe a password rather than
+hold one (for example `InvalidPassword`, `ForgotPassword`, `ShowPassword`, or
+`PasswordLength`) are excluded, as are values that echo the key name,
+placeholders and masks (`changeme`, `<your-password>`, `********`), sample
+passwords such as `P@ssw0rd123`, prose, paths and URLs, qualified names,
+environment-variable names, and protected or hashed values such as Jasypt
+`ENC(...)`, Ansible Vault, bcrypt, and PBKDF2. Short passwords are often weak
+human-chosen values, so this rule does not use a randomness threshold.
+
+The `obfuscated-credential` detector backs
+`picket-strict-obfuscated-credential`. It reports a string literal of four to
+512 characters passed as the first argument to a decode, decrypt, deobfuscate,
+unprotect, unscramble, base64-decode, `atob`, or unhex helper when the result
+is assigned to a password, secret, token, credential, connection-string, or key
+name, for example `client.Password = Obfuscator.Decode("...")`. Obfuscation
+or reversible encoding does not protect a credential whose decoding key ships
+with the code. Calls whose argument is a variable, a configuration lookup, or
+an identifier-like name are not reported.
+
+`picket-strict-connection-string-password` requires a connection-string
+context on the same line: a `password` or `pwd` key preceded by a
+semicolon-terminated key such as `Server`, `Data Source`, `User ID`,
+`Database`, `Driver`, or `Provider`. Code statements that happen to assign two
+variables, such as `user = string.Empty; password = options.Password;`, are
+not connection strings and are not reported. Values that are templates,
+placeholders, sample words, member access, or calls are allowlisted, and a
+literal `\n` or `\r` escape ends the value.
+
+Generic rules defer to specific ones, as in Gitleaks: a finding from a rule
+whose ID contains `generic` is dropped when a non-generic rule reports a secret
+on the same line and commit that contains it. A connection-string password is
+therefore reported once, by `picket-strict-connection-string-password`.
 
 ## Contextual Predicates
 

@@ -8,33 +8,51 @@ The score is not calibrated to the prevalence of generated tokens in production 
 
 ## Model Contract
 
-The initial model identifier is `picket-random-v1`. The scorer:
+The current model identifier is `picket-random-v2`. The scorer:
 
 1. Selects the longest ASCII letter-or-digit segment within the first 4,096 bytes and caps feature analysis at 512 bytes.
-2. Infers a hexadecimal, alphanumeric, or byte alphabet.
-3. Extracts normalized Shannon entropy, expected distinctness, adjacent-transition diversity, longest-run ratio, sequential-pair ratio, short-period repetition, common source/text bigrams, character-class balance, bounded Base64 printable-text evidence, placeholder evidence, and normalized sample length.
+2. Infers a hexadecimal, RFC 4648 base32, uppercase-alphanumeric, lowercase-alphanumeric, mixed-case alphanumeric, or byte alphabet. Single-case values are measured against their own 32- or 36-symbol alphabet, so the missing letter case is not counted as structure.
+3. Extracts normalized Shannon entropy, expected distinctness, adjacent-transition diversity, longest-run ratio, sequential-pair ratio, short-period repetition, common English source/text bigrams, character-class balance, bounded Base64 printable-text evidence, placeholder evidence, and normalized sample length.
 4. Applies fixed logistic coefficients generated from the committed deterministic calibration app.
 5. Rounds every feature and score to six decimal places for stable cross-platform reports.
+
+The common-bigram feature uses a fixed table of the 100 most frequent English letter bigrams plus `id`, `ke`, and `ey` from source identifiers. Letters are matched without regard to case, so `configurationhandler`, `CONFIGURATIONHANDLER`, and `ConfigurationHandler` all read as text. A lowercase letter followed by an uppercase letter, such as `nH` in `ConfigurationHandler`, does not count: it is a camel-case word boundary rather than a bigram inside a word, and random mixed-case tokens produce such pairs about a quarter of the time, so counting them would read chance matches as words.
+
+Base64 printable-text evidence is not applied when the decoded value is a credential pair such as `user:password` (an identity of letters, digits, `.`, `_`, `-`, `@`, or `+`, a colon, and at least four more bytes). HTTP Basic and similar encoded credentials decode to printable text by construction, so treating that text as structure would suppress exactly the values the rule is looking for.
 
 The scorer never uses network access, provider credentials, repository history, environment values, or nondeterministic process state. Base64 inspection is limited to the already selected 512-byte sample, uses a fixed stack buffer, and clears decoded bytes after feature extraction.
 
 ## Calibration Corpus
 
-[`scripts/Calibrate-RandomnessModel.cs`](https://github.com/willibrandon/picket/blob/main/scripts/Calibrate-RandomnessModel.cs) is the reproducible corpus generator and trainer. It creates a balanced training set with 1,024 samples per class and an independent balanced holdout set with 256 samples per class.
+[`scripts/Calibrate-RandomnessModel.cs`](https://github.com/willibrandon/picket/blob/main/scripts/Calibrate-RandomnessModel.cs) is the reproducible corpus generator and trainer. It creates a balanced training set with 2,048 samples per class and an independent balanced holdout set with 512 samples per class.
 
-The random class uses SHA-256-derived deterministic streams sampled into lower-hexadecimal, upper-hexadecimal, and mixed alphanumeric alphabets at lengths from 16 through 96. It includes unprefixed values and provider-shaped prefixes such as `ghp_`, `github_pat_`, `sgp_`, and `sk_live_`.
+The random class uses SHA-256-derived deterministic streams sampled into lower-hexadecimal, upper-hexadecimal, mixed alphanumeric, uppercase and lowercase RFC 4648 base32, and uppercase and lowercase alphanumeric alphabets at lengths from 16 through 96, including the 26- and 52-character widths common for base32 tokens. It includes unprefixed values and provider-shaped prefixes such as `ghp_`, `github_pat_`, `sgp_`, and `sk_live_`.
 
-The structured class combines benign source/configuration vocabulary into identifiers, version strings, repeated runs, ascending sequences, periodic strings, year-suffixed values, internal host names, and Base64-encoded human text. It contains no captured production credential material.
+The structured class combines benign source/configuration vocabulary into identifiers in lowercase, uppercase, PascalCase, and snake case, version strings, repeated runs, ascending sequences, periodic strings, year-suffixed values, internal host names, and Base64-encoded human text. It contains no captured production credential material.
 
-The checked-in `picket-random-v1` fit has these independent holdout results:
+The checked-in `picket-random-v2` fit has these independent holdout results:
 
 | Metric | Value |
 | --- | ---: |
-| Accuracy at 0.5 | 0.998047 |
-| Brier score | 0.014483 |
+| Accuracy at 0.5 | 0.996094 |
+| Brier score | 0.022822 |
 | Precision at `likely-random` | 1.000000 |
-| Recall at `likely-random` | 0.937500 |
-| Recall at `likely-structured` | 0.906250 |
+| Recall at `likely-random` | 0.910156 |
+| Recall at `likely-structured` | 0.759766 |
+
+These values are not directly comparable with `picket-random-v1` (accuracy 0.998047 and Brier score 0.014483 on a 256-per-class holdout). The v2 holdout adds single-case random alphabets and single-case or PascalCase structured identifiers, which are harder to separate than the v1 classes. Under v1, uppercase base32 tokens such as those reported in [issue #69](https://github.com/willibrandon/picket/issues/69) scored below the `0.5` threshold of the native `generic-api-key` rule because their missing lowercase letters were measured as structure; under v2 they score about `0.8`.
+
+Out of 5,000 independently generated tokens per shape, the number scoring below `0.5` is:
+
+| Token shape | `picket-random-v1` | `picket-random-v2` |
+| --- | ---: | ---: |
+| 26-character uppercase base32 | 1,990 | 2 |
+| 51-character lowercase alphanumeric | 212 | 0 |
+| 19-character mixed-case alphanumeric | 3 | 10 |
+| 32-character mixed-case alphanumeric | 0 | 0 |
+| 40-character lowercase hexadecimal | 0 | 0 |
+
+Short mixed-case tokens lose slightly more than under v1 because the v2 structured class includes PascalCase identifiers, which share their character classes. Over 300-token samples of each shape from the issue, the native `generic-api-key` rule now reports the same tokens as Gitleaks.
 
 Reproduce the fit and verify the checked-in coefficients with:
 
@@ -45,9 +63,9 @@ dotnet run --file ./scripts/Calibrate-RandomnessModel.cs -- --verify
 Changing the corpus, features, coefficients, sampling rules, quantization, or thresholds requires a new model identifier and updated fixtures.
 
 Cl100k token density and mean token rank were evaluated as candidate features
-and rejected. They did not improve accuracy, likely-random precision, or
-likely-random recall, reduced likely-structured recall, and imposed substantial
-runtime and Native AOT distribution costs. See
+and rejected. On the v2 corpus they improve region recall but do not improve
+keep-or-drop accuracy at the thresholds shipped rules use enough to justify
+substantial runtime and Native AOT distribution costs. See
 [BPE Randomness Evaluation](bpe-evaluation.md) for the reproducible quality
 gate, measurements, and decision.
 

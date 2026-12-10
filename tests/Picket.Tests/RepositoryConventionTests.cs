@@ -2207,11 +2207,13 @@ public sealed partial class RepositoryConventionTests
         Assert.Contains("Gitleaks-compatible default", ruleCatalog);
         Assert.Contains("Picket-native additions", ruleCatalog);
         Assert.Contains("`picket-default` | 45", ruleCatalog);
-        Assert.Contains("`picket-strict` | 3", ruleCatalog);
+        Assert.Contains("`picket-strict` | 5", ruleCatalog);
         Assert.Contains("`picket-experimental` | 2", ruleCatalog);
         Assert.Contains("picket-aws-access-key-pair", ruleCatalog);
         Assert.Contains("picket-cast-ai-api-key", ruleCatalog);
         Assert.Contains("picket-strict-basic-authorization", ruleCatalog);
+        Assert.Contains("picket-strict-generic-password", ruleCatalog);
+        Assert.Contains("picket-strict-obfuscated-credential", ruleCatalog);
         Assert.Contains("picket-experimental-bearer-token", ruleCatalog);
         Assert.Contains("picket-github-fine-grained-personal-access-token", ruleCatalog);
         Assert.Contains("offline:aws-access-key-pair", ruleCatalog);
@@ -2705,8 +2707,8 @@ public sealed partial class RepositoryConventionTests
             (string stdout, string stderr) = await WaitForExitAndReadOutputAsync(process, TestContext.CancellationToken).ConfigureAwait(false);
 
             Assert.AreEqual(0, process.ExitCode, string.Concat(stdout, stderr));
-            Assert.Contains("accuracy: 0.998047", stdout);
-            Assert.Contains("brier score: 0.014483", stdout);
+            Assert.Contains("accuracy: 0.996094", stdout);
+            Assert.Contains("brier score: 0.022822", stdout);
             Assert.Contains("likely-random precision: 1.000000", stdout);
             Assert.Contains("maximum checked-in score delta: 0.000000", stdout);
         }
@@ -2739,9 +2741,11 @@ public sealed partial class RepositoryConventionTests
 
             Assert.AreEqual(0, process.ExitCode, string.Concat(stdout, stderr));
             Assert.Contains("baseline", stdout);
-            Assert.Contains("  likely-structured recall: 0.906250", stdout);
+            Assert.Contains("  likely-structured recall: 0.759766", stdout);
             Assert.Contains("candidate", stdout);
-            Assert.Contains("  likely-structured recall: 0.875000", stdout);
+            Assert.Contains("  likely-structured recall: 0.802734", stdout);
+            Assert.Contains("quality gate: pass", stdout);
+            Assert.Contains("shipped-threshold gate: fail", stdout);
             Assert.Contains("decision: reject", stdout);
 
             using Process invalidProcess = CreateFileBasedAppProcess(ScriptPath, noBuild: true);

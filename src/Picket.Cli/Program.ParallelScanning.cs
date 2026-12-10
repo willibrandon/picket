@@ -169,10 +169,21 @@ internal static partial class Program
 
         stopped = false;
         byte[] input = file.ReadAllBytes();
-        if (picketIgnore.TryIgnoreContentHash(input)
-            || ShouldSkipFileContent(input, nativeMode))
+        if (picketIgnore.TryIgnoreContentHash(input))
         {
             return [];
+        }
+
+        if (ShouldSkipFileContent(input, nativeMode))
+        {
+            return ScanSkippedSourceContent(
+                file,
+                input,
+                rules,
+                ignoreGitleaksAllow,
+                nativeMode,
+                timeoutTimestamp,
+                cancellationToken);
         }
 
         metrics?.AddBytes(input.LongLength);

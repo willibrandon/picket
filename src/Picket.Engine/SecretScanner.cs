@@ -12,7 +12,7 @@ public sealed class SecretScanner
     /// <summary>
     /// Gets the stable version of matching behavior that participates in cache and checkpoint identities.
     /// </summary>
-    public const string MatchingBehaviorVersion = "picket.matching.v9";
+    public const string MatchingBehaviorVersion = "picket.matching.v10";
 
     private static readonly List<CompiledAllowlist> s_emptyAllowlists = [];
 
@@ -99,10 +99,12 @@ public sealed class SecretScanner
             request.EnableNativeDetectors,
             request.EnableNativePredicates,
             request.EnableRandomnessScoring,
+            request.EvaluateContentRules,
             predicateContext,
             isCancellationRequested);
 
         if (request.MaxDecodeDepth == 0
+            || !request.EvaluateContentRules
             || IsTooLargeForContentScan(originalInput.Length, maxTargetBytes)
             || IsCancellationRequested(isCancellationRequested))
         {
@@ -142,6 +144,7 @@ public sealed class SecretScanner
                 request.EnableNativeDetectors,
                 request.EnableNativePredicates,
                 request.EnableRandomnessScoring,
+                evaluateContentRules: true,
                 predicateContext,
                 isCancellationRequested);
             if (IsTooLargeForContentScan(decoded.Bytes.Length, maxTargetBytes)
@@ -306,6 +309,7 @@ public sealed class SecretScanner
         bool enableNativeDetectors,
         bool enableNativePredicates,
         bool enableRandomnessScoring,
+        bool evaluateContentRules,
         NativePredicateEvaluationContext predicateContext,
         Func<bool>? isCancellationRequested)
     {
@@ -368,6 +372,7 @@ public sealed class SecretScanner
                 detectorContext,
                 includeSkipReport,
                 enableRandomnessScoring,
+                evaluateContentRules,
                 isCancellationRequested);
             if (enableNativePredicates && ruleFindings.Count != 0)
             {
@@ -450,6 +455,7 @@ public sealed class SecretScanner
         NativeDetectorScanContext? detectorContext,
         bool includeSkipReport,
         bool enableRandomnessScoring,
+        bool evaluateContentRules,
         Func<bool>? isCancellationRequested)
     {
         var findings = new List<Finding>();
@@ -494,7 +500,7 @@ public sealed class SecretScanner
             return findings;
         }
 
-        if (IsTooLargeForContentScan(input.Length, maxTargetBytes))
+        if (!evaluateContentRules || IsTooLargeForContentScan(input.Length, maxTargetBytes))
         {
             return findings;
         }
@@ -950,7 +956,7 @@ public sealed class SecretScanner
         Func<bool>? isCancellationRequested)
     {
         SecretRule rule = compiledRule.Rule;
-        IReadOnlyList<NativeDetectorMatch> matches = detectorContext.GetMatches(rule, input, isCancellationRequested);
+        IReadOnlyList<NativeDetectorMatch> matches = detectorContext.GetMatches(rule, input, fileName, isCancellationRequested);
         for (int i = 0; i < matches.Count; i++)
         {
             if (IsCancellationRequested(isCancellationRequested))

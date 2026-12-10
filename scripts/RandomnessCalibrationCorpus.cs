@@ -14,10 +14,14 @@ internal static class RandomnessCalibrationCorpus
         "0123456789abcdef",
         "0123456789ABCDEF",
         "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567",
+        "abcdefghijklmnopqrstuvwxyz234567",
+        "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+        "0123456789abcdefghijklmnopqrstuvwxyz",
     ];
 
-    /// <summary>The token lengths represented by the calibration corpus.</summary>
-    private static readonly int[] s_lengths = [16, 20, 24, 32, 36, 40, 48, 64, 80, 96];
+    /// <summary>The token lengths represented by the calibration corpus, including common base32 widths.</summary>
+    private static readonly int[] s_lengths = [16, 20, 24, 26, 32, 36, 40, 48, 52, 64, 80, 96];
 
     /// <summary>The structured provider-style prefixes represented by the random class.</summary>
     private static readonly string[] s_prefixes =
@@ -133,13 +137,12 @@ internal static class RandomnessCalibrationCorpus
         int length = s_lengths[(index / s_alphabets.Length) % s_lengths.Length];
         string prefix = s_prefixes[(index / (s_alphabets.Length * s_lengths.Length)) % s_prefixes.Length];
         var builder = new StringBuilder(prefix, prefix.Length + length);
-        builder.Append(prefix);
         int generated = 0;
         int block = 0;
         int rejectionLimit = 256 - (256 % alphabet.Length);
         while (generated < length)
         {
-            byte[] seed = Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"picket-random-v1:{index}:{block}"));
+            byte[] seed = Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"picket-random-v2:{index}:{block}"));
             byte[] digest = SHA256.HashData(seed);
             foreach (byte value in digest)
             {
@@ -172,7 +175,7 @@ internal static class RandomnessCalibrationCorpus
         string first = s_words[index % s_words.Length];
         string second = s_words[(index * 7 + 5) % s_words.Length];
         string third = s_words[(index * 13 + 11) % s_words.Length];
-        return (index % 10) switch
+        return (index % 13) switch
         {
             0 => string.Concat(first, second, third),
             1 => string.Create(CultureInfo.InvariantCulture, $"{first}_{second}_{2020 + (index % 20)}"),
@@ -183,7 +186,22 @@ internal static class RandomnessCalibrationCorpus
             6 => string.Create(CultureInfo.InvariantCulture, $"v{1 + (index % 20)}.{index % 100}.{index % 1000}"),
             7 => string.Concat("abc123", "abc123", "abc123", index % 10),
             8 => string.Create(CultureInfo.InvariantCulture, $"{first}{2020 + (index % 20)}!{second}"),
-            _ => string.Concat(first, "-", second, ".internal.local"),
+            9 => string.Concat(first, "-", second, ".internal.local"),
+            10 => string.Concat(first, second, third).ToUpperInvariant(),
+            11 => string.Concat(ToPascalCase(first), ToPascalCase(second), ToPascalCase(third)),
+            _ => string.Create(
+                CultureInfo.InvariantCulture,
+                $"{first.ToUpperInvariant()}{2020 + (index % 20)}{second.ToUpperInvariant()}"),
         };
+    }
+
+    /// <summary>
+    /// Converts a lowercase vocabulary word to a PascalCase identifier segment.
+    /// </summary>
+    /// <param name="word">The lowercase vocabulary word.</param>
+    /// <returns>The PascalCase segment.</returns>
+    private static string ToPascalCase(string word)
+    {
+        return string.Concat(char.ToUpperInvariant(word[0]).ToString(), word[1..]);
     }
 }

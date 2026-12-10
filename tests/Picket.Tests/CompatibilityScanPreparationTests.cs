@@ -29,7 +29,7 @@ public sealed class CompatibilityScanPreparationTests
         Assert.IsLessThan(scanStart, timerStart, "The compatibility timer must start before detector/scan work.");
         Assert.IsLessThan(prefilterStart, timerStart, "The compatibility timer must include detector prefilter construction.");
         Assert.IsGreaterThan(
-            FindRequiredMarker(directorySource, "if (string.IsNullOrEmpty(root))"),
+            FindRequiredMarker(directorySource, "if (string.IsNullOrEmpty(root) ||"),
             timerStart,
             "The compatibility timer must start after argument parsing.");
         Assert.IsGreaterThan(

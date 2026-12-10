@@ -25,9 +25,9 @@ public sealed class SecretRandomnessScorerTests
         SecretRandomnessAssessment structured = SecretRandomnessScorer.Assess(StructuredSample);
 
         Assert.AreEqual(SecretRandomnessScorer.ModelVersion, random.Model);
-        Assert.AreEqual(0.902542, random.Score);
+        Assert.AreEqual(0.916768, random.Score);
         Assert.AreEqual("likely-random", random.Classification);
-        Assert.AreEqual(0.066778, structured.Score);
+        Assert.AreEqual(0.049834, structured.Score);
         Assert.AreEqual("likely-structured", structured.Classification);
         Assert.Contains("placeholder-marker", structured.Signals);
         for (int i = 0; i < 32; i++)
@@ -45,9 +45,81 @@ public sealed class SecretRandomnessScorerTests
     {
         SecretRandomnessAssessment assessment = SecretRandomnessScorer.Assess(EncodedTextSample);
 
-        Assert.AreEqual(0.188818, assessment.Score);
+        Assert.AreEqual(0.199499, assessment.Score);
         Assert.AreEqual(1, assessment.Features.EncodedTextSignal);
         Assert.Contains("encoded-printable-text", assessment.Signals);
+    }
+
+    /// <summary>
+    /// Verifies encoded <c>identity:secret</c> pairs keep their randomness instead of reading as encoded text.
+    /// </summary>
+    /// <remarks>
+    /// Regression coverage for https://github.com/willibrandon/picket/issues/69.
+    /// </remarks>
+    [TestMethod]
+    public void AssessDoesNotTreatEncodedCredentialPairsAsText()
+    {
+        SecretRandomnessAssessment assessment = SecretRandomnessScorer.Assess("dXNlcjpQNHNzdzByZCE=");
+
+        Assert.AreEqual(0, assessment.Features.EncodedTextSignal);
+        Assert.DoesNotContain("encoded-printable-text", assessment.Signals);
+        Assert.IsGreaterThanOrEqualTo(0.5, assessment.Score);
+    }
+
+    /// <summary>
+    /// Verifies single-case generated tokens are scored against their own alphabet.
+    /// </summary>
+    /// <param name="token">The generated token.</param>
+    /// <param name="alphabet">The expected inferred alphabet.</param>
+    /// <remarks>
+    /// The base32 values are the uppercase tokens reported in https://github.com/willibrandon/picket/issues/69.
+    /// </remarks>
+    [TestMethod]
+    [DataRow("VEC3327ALPIZAE4ZEPLNLPG3F6", "base32")]
+    [DataRow("NFBGOK3CHF5ISHIGPXICMJDUXP", "base32")]
+    [DataRow("HDFQKGFS7K4KIEKZVAQDICWLCD", "base32")]
+    [DataRow("R0KX9TQ8Z1MW4PVJ7YCN2HD6", "uppercase-alphanumeric")]
+    [DataRow("k3x9qz7m2v8w4t6r1p5n0b7c9d2f4g6h8j1l3s5y7a9e2u4i6o8", "lowercase-alphanumeric")]
+    public void AssessClassifiesSingleCaseGeneratedTokensAsRandom(string token, string alphabet)
+    {
+        SecretRandomnessAssessment assessment = SecretRandomnessScorer.Assess(token);
+
+        Assert.AreEqual(alphabet, assessment.Features.Alphabet);
+        Assert.AreEqual("likely-random", assessment.Classification);
+    }
+
+    /// <summary>
+    /// Verifies single-case words and identifiers stay below the generic secret threshold.
+    /// </summary>
+    /// <param name="value">The structured value.</param>
+    [TestMethod]
+    [DataRow("PRODUCTIONSERVICEACCOUNT")]
+    [DataRow("DEVELOPMENTDATABASE2035")]
+    [DataRow("productionserviceaccount2031")]
+    public void AssessKeepsSingleCaseWordsBelowGenericThreshold(string value)
+    {
+        SecretRandomnessAssessment assessment = SecretRandomnessScorer.Assess(value);
+
+        Assert.IsLessThan(0.5, assessment.Score);
+        Assert.Contains("language-like-bigrams", assessment.Signals);
+    }
+
+    /// <summary>
+    /// Verifies camel-case boundaries do not count as language bigrams.
+    /// </summary>
+    /// <remarks>
+    /// The generated token contains the camel-case boundaries <c>eN</c> and <c>eY</c>. Counted without case, they
+    /// matched the common bigrams <c>en</c> and <c>ey</c> and pulled the token below the generic secret threshold.
+    /// </remarks>
+    [TestMethod]
+    public void AssessIgnoresCamelCaseBoundariesInCommonBigrams()
+    {
+        SecretRandomnessAssessment generated = SecretRandomnessScorer.Assess("C19cPeNKeYKTaKeO7Yc");
+        SecretRandomnessAssessment identifier = SecretRandomnessScorer.Assess("NetworkCredentialProvider");
+
+        Assert.IsGreaterThanOrEqualTo(0.5, generated.Score);
+        Assert.IsLessThan(0.2, identifier.Score);
+        Assert.Contains("language-like-bigrams", identifier.Signals);
     }
 
     /// <summary>

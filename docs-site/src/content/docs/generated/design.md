@@ -595,7 +595,7 @@ Picket ships separate rule packs:
 - `picket-experimental`: new detectors under active tuning,
 - organization-local packs.
 
-The native default profile loads `gitleaks` plus `picket-default`. `--rule-pack picket-strict` adds semicolon-delimited connection-string passwords, HTTP Basic authorization values, and Azure SAS signatures. `--rule-pack picket-experimental` adds opaque bearer-token and session-cookie detectors. The option is repeatable when both packs are required. Neither opt-in pack affects a scan unless it is selected.
+The native default profile loads `gitleaks` plus `picket-default`. `--rule-pack picket-strict` adds semicolon-delimited connection-string passwords, literal password assignments of five or more characters, string literals passed to decode or decrypt helpers in credential assignments, HTTP Basic authorization values, and Azure SAS signatures. `--rule-pack picket-experimental` adds opaque bearer-token and session-cookie detectors. The option is repeatable when both packs are required. Neither opt-in pack affects a scan unless it is selected.
 
 Native commands, `picket rules check`, `picket rules test`, `picket baseline create`, and native cache maintenance accept `--rule-pack`. Gitleaks-compatible `git`, `dir`, and `stdin` commands accept it only with `--profile picket`; otherwise they fail before scanning. The TUI exposes the same two selections in its Validation settings. The GitHub Action `rule-packs` input and Azure Pipelines `rulePacks` input accept the same opt-in packs. Selected packs layer over the resolved native config and participate in the compiled-rule fingerprint and scan-cache key.
 
@@ -637,7 +637,7 @@ Native profiles combine:
 - severity/confidence thresholds,
 - explicit reporting of suppressed findings when requested.
 
-`p(random)` is implemented by the versioned `picket-random-v1` logistic model described in [Randomness Scoring](randomness.md). Its deterministic synthetic corpus, independent holdout metrics, fixed coefficients, six-decimal quantization, stable thresholds, and reproduction command are committed with the scanner. Native rules opt into suppression with an explicit `randomnessThreshold`; rules without one receive explainable report metadata without losing findings. Strict Gitleaks compatibility never runs or applies this model.
+`p(random)` is implemented by the versioned `picket-random-v2` logistic model described in [Randomness Scoring](randomness.md). Its deterministic synthetic corpus, independent holdout metrics, fixed coefficients, six-decimal quantization, stable thresholds, and reproduction command are committed with the scanner. Native rules opt into suppression with an explicit `randomnessThreshold`; rules without one receive explainable report metadata without losing findings. Strict Gitleaks compatibility never runs or applies this model.
 
 Cl100k BPE token density and mean token rank remain evaluation-only. The
 committed [BPE randomness evaluation](bpe-evaluation.md) found no detection

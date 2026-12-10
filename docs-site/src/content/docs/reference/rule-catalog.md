@@ -16,14 +16,14 @@ Positive and negative example values are intentionally summarized as counts rath
 | Catalog | Rules | Notes |
 |---|---:|---|
 | Gitleaks-compatible default | 222 | Embedded strict-compatibility rules used by Gitleaks-compatible commands. |
-| Picket-native additions | 50 | All built-in native rules, including opt-in packs. |
+| Picket-native additions | 52 | All built-in native rules, including opt-in packs. |
 | `picket-default` | 45 | High-confidence rules enabled by the native default profile. |
-| `picket-strict` | 3 | Broader opt-in rules with medium-confidence heuristics. |
+| `picket-strict` | 5 | Broader opt-in rules with medium-confidence heuristics. |
 | `picket-experimental` | 2 | Opt-in detectors under active tuning. |
 
 **Native providers**
 
-AWS, Anthropic, Azure, Buildkite, Cast AI, Database, Docker, GCP, GitHub, Groq, HTTP, JWK, Kubernetes, LangSmith, MCP, NVIDIA, OpenAI, OpenRouter, Password, Replicate, Sourcegraph, Tailscale, Vercel, npm, xAI
+AWS, Anthropic, Azure, Buildkite, Cast AI, Credential, Database, Docker, GCP, GitHub, Groq, HTTP, JWK, Kubernetes, LangSmith, MCP, NVIDIA, OpenAI, OpenRouter, Password, Replicate, Sourcegraph, Tailscale, Vercel, npm, xAI
 
 **Native validation templates**
 
@@ -509,10 +509,20 @@ Added with `--rule-pack picket-strict`.
   </article>
   <article class="reference-summary-card">
     <div class="reference-summary-heading">
+      <code>picket-strict-obfuscated-credential</code><span>Credential</span>
+    </div>
+    <p class="reference-summary-description">Detected a credential literal passed through a decode, decrypt, or deobfuscation helper.</p>
+    <p class="reference-summary-meta"><span>Severity <code>high</code></span><span>Confidence <code>medium</code></span><span>Examples 2/3</span></p>
+    <p class="reference-summary-detail"><strong>Validation</strong>: -</p>
+    <p class="reference-summary-detail"><strong>Revocation</strong>: -</p>
+    <p class="reference-summary-detail"><strong>Tags</strong>: assignment, obfuscated, picket, strict</p>
+  </article>
+  <article class="reference-summary-card">
+    <div class="reference-summary-heading">
       <code>picket-strict-connection-string-password</code><span>Database</span>
     </div>
     <p class="reference-summary-description">Detected a password embedded in a semicolon-delimited connection string.</p>
-    <p class="reference-summary-meta"><span>Severity <code>critical</code></span><span>Confidence <code>medium</code></span><span>Examples 1/3</span></p>
+    <p class="reference-summary-meta"><span>Severity <code>critical</code></span><span>Confidence <code>medium</code></span><span>Examples 2/7</span></p>
     <p class="reference-summary-detail"><strong>Validation</strong>: -</p>
     <p class="reference-summary-detail"><strong>Revocation</strong>: -</p>
     <p class="reference-summary-detail"><strong>Tags</strong>: connection-string, password, picket, strict</p>
@@ -526,6 +536,16 @@ Added with `--rule-pack picket-strict`.
     <p class="reference-summary-detail"><strong>Validation</strong>: -</p>
     <p class="reference-summary-detail"><strong>Revocation</strong>: -</p>
     <p class="reference-summary-detail"><strong>Tags</strong>: basic-auth, http, picket, strict</p>
+  </article>
+  <article class="reference-summary-card">
+    <div class="reference-summary-heading">
+      <code>picket-strict-generic-password</code><span>Password</span>
+    </div>
+    <p class="reference-summary-description">Detected a password literal assigned in code or configuration.</p>
+    <p class="reference-summary-meta"><span>Severity <code>high</code></span><span>Confidence <code>medium</code></span><span>Examples 3/6</span></p>
+    <p class="reference-summary-detail"><strong>Validation</strong>: -</p>
+    <p class="reference-summary-detail"><strong>Revocation</strong>: -</p>
+    <p class="reference-summary-detail"><strong>Tags</strong>: assignment, password, picket, strict</p>
   </article>
 </div>
 
