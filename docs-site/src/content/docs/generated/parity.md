@@ -292,3 +292,36 @@ as deliberate.
   `StdinIgnoresPositionalArgumentsOnlyInCompatibilityMode`.
 - **Migration guidance:** Use `--redact=<n>` in scripts that must behave the
   same under Gitleaks and Picket.
+
+## Archive Entry Integrity
+
+- **Upstream behavior:** With `--max-archive-depth`, Gitleaks reads ZIP
+  entries through `mholt/archives` and `klauspost/compress/zip`. That reader
+  fails an entry that decompresses past its declared size (`zip: not a valid
+  zip file`) and fails at the end of an entry whose CRC-32 does not match (`zip:
+  checksum error`). Gitleaks logs the error and drops the fragment that hit it
+  (`sources/file.go` `fileFragments`, `detect/detect.go` `DetectSource`). An
+  entry that fits in one fragment produces no findings, but fragments of a
+  larger entry that were read before the error are still scanned.
+- **Picket behavior:** Picket skips any ZIP entry that decompresses past its
+  declared size or whose content does not match the CRC-32 in the central
+  directory. It writes at most one warning of each kind per archive file:
+  `archive size metadata mismatch while reading <archive>: ...` or `archive
+  checksum mismatch while reading <archive>: <entry> has CRC-32 <actual> but
+  declares <declared>`.
+- **Mode/profile affected:** All modes that read archives, including strict
+  `dir --max-archive-depth`.
+- **Reason:** .NET 10 stops decoding a deflated entry at its declared
+  size, and .NET 10.0.16 (CVE-2026-133285) does the same for stored entries, so
+  an understated size truncates the entry instead of over-reading it. The
+  CRC-32 is what still reveals the hidden bytes. Dropping the whole entry also
+  matches .NET 11, which rejects CRC-32 mismatches itself.
+- **User impact:** A damaged ZIP entry produces a warning and no findings. For
+  entries larger than one Gitleaks fragment (about 100 KB), Gitleaks can still
+  report findings, and exit with the leaks code, from the part it read before
+  the error.
+- **Test name:** `EnumerateRejectsZipEntryWithUnderstatedUncompressedSize`,
+  `EnumerateRejectsDeflatedZipEntryWithUnderstatedUncompressedSize`,
+  `EnumerateRejectsZipEntryWithChecksumMismatch`.
+- **Migration guidance:** Repair or re-create the archive, or extract it with a
+  tool that reports the damage and scan the extracted files.

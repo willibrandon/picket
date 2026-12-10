@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Formats.Tar;
 using System.IO.Compression;
+using System.IO.Hashing;
 
 namespace Picket.Sources;
 
@@ -197,6 +198,18 @@ internal static class ArchiveReader
             using Stream entryStream = entry.Open();
             if (!TryReadStreamBytes(displayPath, entryStream, entry.Length, entry.CompressedLength, maxEntryBytes, budget, out byte[] entryContent))
             {
+                continue;
+            }
+
+            // An entry that decompresses to more than its declared size is not always visible as an over-read:
+            // deflate entries stop at the declared size, and .NET 10.0.16 (CVE-2026-133285) bounds stored entries
+            // the same way. The central directory CRC-32 still covers the real content, so a truncated or altered
+            // entry fails this check. Gitleaks' zip reader (klauspost/compress/zip through mholt/archives) and .NET 11
+            // (dotnet/runtime#124766) validate the same checksum.
+            uint actualCrc32 = Crc32.HashToUInt32(entryContent);
+            if (actualCrc32 != entry.Crc32)
+            {
+                budget.ReportChecksumMismatch(displayPath, normalizedEntryPath, entry.Crc32, actualCrc32);
                 continue;
             }
 

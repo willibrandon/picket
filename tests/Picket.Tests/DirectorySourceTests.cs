@@ -1,5 +1,7 @@
 using Picket.Sources;
+using System.Globalization;
 using System.IO.Compression;
+using System.IO.Hashing;
 using System.Text;
 using ZstdSharp;
 
@@ -797,8 +799,13 @@ public sealed class DirectorySourceTests
     }
 
     /// <summary>
-    /// Verifies that archive enumeration rejects entries whose declared size understates the real decompressed size.
+    /// Verifies that archive enumeration rejects stored entries whose declared size understates the real size.
     /// </summary>
+    /// <remarks>
+    /// Runtimes before .NET 10.0.16 read a stored entry to its compressed length, so Picket sees the extra bytes.
+    /// .NET 10.0.16 (CVE-2026-133285) stops at the declared size, so Picket sees a truncated entry whose CRC-32 no
+    /// longer matches. Either way the entry is rejected with one warning.
+    /// </remarks>
     [TestMethod]
     public void EnumerateRejectsZipEntryWithUnderstatedUncompressedSize()
     {
@@ -818,7 +825,85 @@ public sealed class DirectorySourceTests
 
             Assert.IsEmpty(files);
             Assert.HasCount(1, warnings);
-            Assert.Contains("archive size metadata mismatch while reading secrets.zip", warnings[0]);
+            Assert.IsTrue(
+                warnings[0].StartsWith("archive size metadata mismatch while reading secrets.zip: ", StringComparison.Ordinal)
+                    || warnings[0].StartsWith("archive checksum mismatch while reading secrets.zip: secret.txt ", StringComparison.Ordinal),
+                warnings[0]);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Verifies that archive enumeration rejects deflated entries whose declared size understates the real size.
+    /// </summary>
+    /// <remarks>
+    /// The .NET 10 inflater stops at the declared size both before and after 10.0.16, so the hidden bytes are never
+    /// read and only the CRC-32 reveals that the entry was cut short.
+    /// </remarks>
+    [TestMethod]
+    public void EnumerateRejectsDeflatedZipEntryWithUnderstatedUncompressedSize()
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            byte[] content = Encoding.UTF8.GetBytes(string.Concat(new string('x', 1023), "s"));
+            byte[] archive = CreateZipBytes(CompressionLevel.Optimal, ("secret.txt", content));
+            OverwriteZipUncompressedSizes(archive, 1);
+            File.WriteAllBytes(Path.Combine(root, "secrets.zip"), archive);
+            var warnings = new List<string>();
+
+            IReadOnlyList<SourceFile> files = DirectorySource.Enumerate(new DirectoryScanOptions(
+                root,
+                maxArchiveDepth: 1,
+                warningSink: warnings.Add));
+
+            Assert.IsEmpty(files);
+            Assert.HasCount(1, warnings);
+            Assert.AreEqual(
+                string.Concat(
+                    "archive checksum mismatch while reading secrets.zip: secret.txt has CRC-32 ",
+                    FormatCrc32("x"u8),
+                    " but declares ",
+                    FormatCrc32(content)),
+                warnings[0]);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Verifies that archive enumeration rejects entries whose content does not match the declared CRC-32.
+    /// </summary>
+    [TestMethod]
+    public void EnumerateRejectsZipEntryWithChecksumMismatch()
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            byte[] content = Encoding.UTF8.GetBytes("token = \"value\"\n");
+            byte[] archive = CreateZipBytes(("first.txt", content), ("second.txt", content), ("third.txt", content));
+            OverwriteZipCrc32(archive, "first.txt", 0x0BADF00D);
+            OverwriteZipCrc32(archive, "second.txt", 0x0BADF00D);
+            File.WriteAllBytes(Path.Combine(root, "secrets.zip"), archive);
+            var warnings = new List<string>();
+
+            IReadOnlyList<SourceFile> files = DirectorySource.Enumerate(new DirectoryScanOptions(
+                root,
+                maxArchiveDepth: 1,
+                warningSink: warnings.Add));
+
+            Assert.AreEqual("secrets.zip!third.txt", Assert.ContainsSingle(files).DisplayPath);
+            Assert.AreEqual(
+                string.Concat(
+                    "archive checksum mismatch while reading secrets.zip: first.txt has CRC-32 ",
+                    FormatCrc32(content),
+                    " but declares 0badf00d"),
+                Assert.ContainsSingle(warnings));
         }
         finally
         {
@@ -1044,6 +1129,47 @@ public sealed class DirectorySourceTests
                 WriteUInt32LittleEndian(archive.AsSpan(i + 24, 4), uncompressedSize);
             }
         }
+    }
+
+    private static void OverwriteZipCrc32(byte[] archive, string entryName, uint crc32)
+    {
+        byte[] name = Encoding.UTF8.GetBytes(entryName);
+        for (int i = 0; i <= archive.Length - 4; i++)
+        {
+            if (archive[i] != 0x50 || archive[i + 1] != 0x4b)
+            {
+                continue;
+            }
+
+            // Local file headers keep the CRC at offset 14 and the name at 30; central directory headers keep the
+            // CRC at offset 16 and the name at 46. Both name lengths are little-endian 16-bit values.
+            int crcOffset;
+            int nameLengthOffset;
+            int nameOffset;
+            if (archive[i + 2] == 0x03 && archive[i + 3] == 0x04)
+            {
+                (crcOffset, nameLengthOffset, nameOffset) = (14, 26, 30);
+            }
+            else if (archive[i + 2] == 0x01 && archive[i + 3] == 0x02)
+            {
+                (crcOffset, nameLengthOffset, nameOffset) = (16, 28, 46);
+            }
+            else
+            {
+                continue;
+            }
+
+            int nameLength = archive[i + nameLengthOffset] | (archive[i + nameLengthOffset + 1] << 8);
+            if (archive.AsSpan(i + nameOffset, nameLength).SequenceEqual(name))
+            {
+                WriteUInt32LittleEndian(archive.AsSpan(i + crcOffset, 4), unchecked((int)crc32));
+            }
+        }
+    }
+
+    private static string FormatCrc32(ReadOnlySpan<byte> content)
+    {
+        return Crc32.HashToUInt32(content).ToString("x8", CultureInfo.InvariantCulture);
     }
 
     private static void WriteUInt32LittleEndian(Span<byte> destination, int value)

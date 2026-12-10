@@ -28,7 +28,7 @@ internal static class PublishLinuxMuslApp
     /// <summary>
     /// Digest-pinned .NET 10 Alpine AOT SDK image used for native linking.
     /// </summary>
-    private const string AotSdkImage = "mcr.microsoft.com/dotnet/sdk@sha256:8a339f2175a99aad64cd618450303b8361d565eebbdf8aad95cdf8e6b54ab9d3";
+    private const string AotSdkImage = "mcr.microsoft.com/dotnet/sdk@sha256:e4be83b20d621e67254c8f1f196565b9e1a00d4a5c40f5134261c9026d7f2901";
 
     /// <summary>
     /// Supported Linux musl runtime identifiers.

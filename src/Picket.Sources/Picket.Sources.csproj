@@ -12,6 +12,7 @@
   <ItemGroup>
     <PackageReference Include="Scout.IO.Globbing" />
     <PackageReference Include="Scout.IO.Ignore" />
+    <PackageReference Include="System.IO.Hashing" />
     <PackageReference Include="ZstdNet" IncludeAssets="native" />
   </ItemGroup>
 </Project>
