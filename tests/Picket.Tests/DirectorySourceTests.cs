@@ -770,27 +770,35 @@ public sealed class DirectorySourceTests
     /// <summary>
     /// Verifies that zip size metadata is not trusted for archive byte accounting.
     /// </summary>
+    /// <remarks>
+    /// The first entry declares far more bytes than it holds. It is rejected for the size mismatch, and the archive
+    /// budget is charged only for the bytes actually read, so the next entry still fits.
+    /// </remarks>
     [TestMethod]
     public void EnumerateChargesZipEntriesByActualBytesRead()
     {
         string root = CreateTempDirectory();
         try
         {
-            byte[] archive = CreateZipBytes(("secret.txt", Encoding.UTF8.GetBytes(new string('x', 1024))));
-            OverwriteZipUncompressedSizes(archive, 1_000_000);
+            byte[] archive = CreateZipBytes(
+                ("first.txt", Encoding.UTF8.GetBytes(new string('x', 1024))),
+                ("second.txt", Encoding.UTF8.GetBytes(new string('y', 1024))));
+            OverwriteZipUncompressedSize(archive, "first.txt", 1_000_000);
             File.WriteAllBytes(Path.Combine(root, "secrets.zip"), archive);
             var warnings = new List<string>();
 
             IReadOnlyList<SourceFile> files = DirectorySource.Enumerate(new DirectoryScanOptions(
                 root,
                 maxArchiveDepth: 1,
-                maxArchiveBytes: 2_048,
+                maxArchiveBytes: 4_096,
                 warningSink: warnings.Add));
-            SourceFile? file = files.FirstOrDefault(file => file.DisplayPath == "secrets.zip!secret.txt");
 
-            Assert.IsNotNull(file);
+            SourceFile file = Assert.ContainsSingle(files);
+            Assert.AreEqual("secrets.zip!second.txt", file.DisplayPath);
             Assert.HasCount(1024, file.ReadAllBytes());
-            Assert.IsEmpty(warnings);
+            Assert.AreEqual(
+                "archive size metadata mismatch while reading secrets.zip: 1024 decompressed bytes fell short of declared 1000000 bytes",
+                Assert.ContainsSingle(warnings));
         }
         finally
         {
@@ -869,6 +877,82 @@ public sealed class DirectorySourceTests
                     " but declares ",
                     FormatCrc32(content)),
                 warnings[0]);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Verifies that archive enumeration rejects entries that end before their declared size.
+    /// </summary>
+    /// <param name="compressionLevel">The entry compression level, which selects a stored or deflated entry.</param>
+    /// <remarks>
+    /// Gitleaks' zip reader (klauspost/compress/zip <c>checksumReader</c>) fails such an entry with
+    /// <c>io.ErrUnexpectedEOF</c>, while .NET returns the shorter content.
+    /// </remarks>
+    [TestMethod]
+    [DataRow(CompressionLevel.NoCompression)]
+    [DataRow(CompressionLevel.Optimal)]
+    public void EnumerateRejectsZipEntryWithOverstatedUncompressedSize(CompressionLevel compressionLevel)
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            byte[] content = Encoding.UTF8.GetBytes("token = \"value\"\n");
+            byte[] archive = CreateZipBytes(compressionLevel, ("secret.txt", content));
+            OverwriteZipUncompressedSizes(archive, content.Length + 10);
+            File.WriteAllBytes(Path.Combine(root, "secrets.zip"), archive);
+            var warnings = new List<string>();
+
+            IReadOnlyList<SourceFile> files = DirectorySource.Enumerate(new DirectoryScanOptions(
+                root,
+                maxArchiveDepth: 1,
+                warningSink: warnings.Add));
+
+            Assert.IsEmpty(files);
+            Assert.AreEqual(
+                "archive size metadata mismatch while reading secrets.zip: 16 decompressed bytes fell short of declared 26 bytes",
+                Assert.ContainsSingle(warnings));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Verifies that archive enumeration scans entries whose stored CRC-32 is zero.
+    /// </summary>
+    /// <param name="compressionLevel">The entry compression level, which selects a stored or deflated entry.</param>
+    /// <remarks>
+    /// Gitleaks' zip reader treats a zero CRC-32 without a data descriptor as unset and does not compare it
+    /// (klauspost/compress/zip <c>checksumReader.Read</c>), so Gitleaks reports secrets in such an entry.
+    /// </remarks>
+    [TestMethod]
+    [DataRow(CompressionLevel.NoCompression)]
+    [DataRow(CompressionLevel.Optimal)]
+    public void EnumerateScansZipEntryWithZeroChecksum(CompressionLevel compressionLevel)
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            byte[] content = Encoding.UTF8.GetBytes("token = \"value\"\n");
+            byte[] archive = CreateZipBytes(compressionLevel, ("config.txt", content));
+            OverwriteZipCrc32(archive, "config.txt", 0);
+            File.WriteAllBytes(Path.Combine(root, "secrets.zip"), archive);
+            var warnings = new List<string>();
+
+            IReadOnlyList<SourceFile> files = DirectorySource.Enumerate(new DirectoryScanOptions(
+                root,
+                maxArchiveDepth: 1,
+                warningSink: warnings.Add));
+
+            SourceFile file = Assert.ContainsSingle(files);
+            Assert.AreEqual("secrets.zip!config.txt", file.DisplayPath);
+            CollectionAssert.AreEqual(content, file.ReadAllBytes());
+            Assert.IsEmpty(warnings);
         }
         finally
         {
@@ -1133,6 +1217,17 @@ public sealed class DirectorySourceTests
 
     private static void OverwriteZipCrc32(byte[] archive, string entryName, uint crc32)
     {
+        OverwriteZipEntryField(archive, entryName, fieldOffsetFromCrc32: 0, crc32);
+    }
+
+    private static void OverwriteZipUncompressedSize(byte[] archive, string entryName, uint uncompressedSize)
+    {
+        // The compressed and uncompressed sizes follow the CRC-32 in both local and central directory headers.
+        OverwriteZipEntryField(archive, entryName, fieldOffsetFromCrc32: 8, uncompressedSize);
+    }
+
+    private static void OverwriteZipEntryField(byte[] archive, string entryName, int fieldOffsetFromCrc32, uint value)
+    {
         byte[] name = Encoding.UTF8.GetBytes(entryName);
         for (int i = 0; i <= archive.Length - 4; i++)
         {
@@ -1162,7 +1257,7 @@ public sealed class DirectorySourceTests
             int nameLength = archive[i + nameLengthOffset] | (archive[i + nameLengthOffset + 1] << 8);
             if (archive.AsSpan(i + nameOffset, nameLength).SequenceEqual(name))
             {
-                WriteUInt32LittleEndian(archive.AsSpan(i + crcOffset, 4), unchecked((int)crc32));
+                WriteUInt32LittleEndian(archive.AsSpan(i + crcOffset + fieldOffsetFromCrc32, 4), unchecked((int)value));
             }
         }
     }

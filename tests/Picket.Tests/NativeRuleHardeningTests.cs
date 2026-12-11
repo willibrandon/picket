@@ -228,6 +228,40 @@ public sealed class NativeRuleHardeningTests
         Assert.IsEmpty(findings);
     }
 
+    /// <summary>
+    /// Verifies that a password key written inside a string literal is not read as an assignment of the code that
+    /// follows the literal.
+    /// </summary>
+    /// <param name="input">The code line to scan.</param>
+    /// <remarks>
+    /// The quote after the key closes the literal, so the "value" is code such as <c> &amp; txtPwd.Text &amp; </c>.
+    /// Found while adding regression tests for the review of https://github.com/willibrandon/picket/pull/70.
+    /// </remarks>
+    [TestMethod]
+    [DataRow("cn.ConnectionString = \"Server=db;User ID=sa;Password=\" & txtPwd.Text & \";\"")]
+    [DataRow("var cs = \"Server=db;User Id=sa;Password=\" + passwordTextBox.Text + \";\";")]
+    [DataRow("var cs = \"Server=db;User Id=sa;Password='\" + passwordTextBox.Text + \"';\";")]
+    public void NativeGeneratedPasswordRuleRejectsCodeBetweenLiterals(string input)
+    {
+        IReadOnlyList<Finding> findings = ScanNativeRule("picket-generated-password", input);
+
+        Assert.IsEmpty(findings);
+    }
+
+    /// <summary>
+    /// Verifies that a generated password nested in a connection-string literal is still reported.
+    /// </summary>
+    [TestMethod]
+    public void NativeGeneratedPasswordRuleFindsValueNestedInLiteral()
+    {
+        const string input = "var cs = \"Server=db;User Id=sa;Password='A7f9Q2v8Lm4Kx6Np3Rt5Yw7Bc9De1FgH';\";";
+
+        IReadOnlyList<Finding> findings = ScanNativeRule("picket-generated-password", input);
+
+        Assert.HasCount(1, findings);
+        Assert.AreEqual("A7f9Q2v8Lm4Kx6Np3Rt5Yw7Bc9De1FgH", findings[0].Secret);
+    }
+
     private static IReadOnlyList<Finding> ScanNativeRule(
         string ruleId,
         string input,

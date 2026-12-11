@@ -116,6 +116,13 @@ password key: keys ending in `password`, `passwd`, or `passphrase`, or in a
 - code assignments, typed declarations (`string`, `var`, `const`, Go, Python,
   TypeScript, and Visual Basic `As` forms), property initializers, named
   arguments, and object or dictionary members;
+- in code, a literal passed as the first argument to the assigned call, as in
+  `client.Password = Crypto.ShiftStringOut("...")`, unless the call is a decode
+  or decrypt helper (reported by `picket-strict-obfuscated-credential`) or a
+  lookup whose name starts with `get`, `read`, `load`, `fetch`, `find`,
+  `lookup`, `resolve`, `retrieve`, `query`, `prompt`, `input`, `ask`,
+  `request`, or `require`, or is `env`, `environ`, `nameof`, or a localization
+  call such as `T`, `_`, `tr`, or `gettext`;
 - `key`/`value` attribute pairs such as `<add key="SmtpPassword" value="..."/>`,
   argument pairs such as `define('DB_PASSWORD', '...')`, and XML elements such
   as `<password>...</password>`;
@@ -125,39 +132,64 @@ password key: keys ending in `password`, `passwd`, or `passphrase`, or in a
   similar), where an unquoted value is a literal rather than an identifier.
 
 The value must be a complete literal: comparisons (`==`), concatenation,
-interpolation holes, calls, member access, and variable or environment
-references are not reported. Key names that describe a password rather than
-hold one (for example `InvalidPassword`, `ForgotPassword`, `ShowPassword`, or
-`PasswordLength`) are excluded, as are values that echo the key name,
-placeholders and masks (`changeme`, `<your-password>`, `********`), sample
-passwords such as `P@ssw0rd123`, prose, paths and URLs, qualified names,
-environment-variable names, and protected or hashed values such as Jasypt
-`ENC(...)`, Ansible Vault, bcrypt, and PBKDF2. Short passwords are often weak
-human-chosen values, so this rule does not use a randomness threshold.
+interpolation holes, other calls, member access, and variable or environment
+references are not reported. A key written inside a string literal, as in
+`"Password=" & txtPwd.Text` or `print("Password:", value)`, is not followed by
+a value when the next quote closes that literal, and a value that starts or
+ends with an operator next to whitespace, such as `" + pwd + "`, is code. In
+configuration files, an unquoted value that starts with `,`, as in
+`password=,pwd=`, means no value was assigned. Key names that describe a
+password rather than hold one (for example `InvalidPassword`,
+`ForgotPassword`, `ShowPassword`, or `PasswordLength`) are excluded, as are
+values that echo the key name, placeholders and masks (`changeme`,
+`<your-password>`, `{DbPassword}`, `********`), sample passwords such as
+`P@ssw0rd123`, prose, paths and URLs, qualified names, environment-variable
+names, and protected or hashed values such as Jasypt `ENC(...)`, Ansible
+Vault, bcrypt, and PBKDF2.
+
+Words such as `password`, `secret`, `example`, `sample`, `test`, and `your`
+make a value a placeholder only when every letter in it spells placeholder or
+filler words, as in `your_password_here`, `MySecretPassword!`, or
+`ExamplePass1`. `TopSecret#2025` is still reported because `top` is not one of
+those words. ODBC quotes values with special characters in braces, so a braced
+value such as `{Xk9#mQ2p}` is reported, while `{DbPassword}` and
+`{config["pw"]}` are placeholders. Short passwords are often weak human-chosen
+values, so this rule does not use a randomness threshold.
 
 The `obfuscated-credential` detector backs
 `picket-strict-obfuscated-credential`. It reports a string literal of four to
 512 characters passed as the first argument to a decode, decrypt, deobfuscate,
 unprotect, unscramble, base64-decode, `atob`, or unhex helper when the result
 is assigned to a password, secret, token, credential, connection-string, or key
-name, for example `client.Password = Obfuscator.Decode("...")`. Obfuscation
-or reversible encoding does not protect a credential whose decoding key ships
-with the code. Calls whose argument is a variable, a configuration lookup, or
-an identifier-like name are not reported.
+name, for example `client.Password = Obfuscator.Decode("...")`. The literal
+can reach the helper through string and byte conversions such as
+`Encoding.UTF8.GetBytes("...")`. Obfuscation or reversible encoding does not
+protect a credential whose decoding key ships with the code. Calls whose
+argument is a variable, a configuration lookup, or an identifier-like name are
+not reported, including a lookup nested in a helper, such as
+`Decrypt(LoadSetting("..."))`.
 
 `picket-strict-connection-string-password` requires a connection-string
 context on the same line: a `password` or `pwd` key preceded by a
 semicolon-terminated key such as `Server`, `Data Source`, `User ID`,
 `Database`, `Driver`, or `Provider`. Code statements that happen to assign two
 variables, such as `user = string.Empty; password = options.Password;`, are
-not connection strings and are not reported. Values that are templates,
-placeholders, sample words, member access, or calls are allowlisted, and a
+not connection strings and are not reported. A value in ODBC braces, as in
+`Pwd={Xk9#mQ2p}`, is read to its closing brace, braces included. Values that
+are templates, placeholders such as `{0}`, `{DbPassword}`, or
+`your_password_here`, sample words, member access, or calls are allowlisted,
+with the same placeholder-word test as `picket-strict-generic-password`, and a
 literal `\n` or `\r` escape ends the value.
 
 Generic rules defer to specific ones, as in Gitleaks: a finding from a rule
 whose ID contains `generic` is dropped when a non-generic rule reports a secret
 on the same line and commit that contains it. A connection-string password is
-therefore reported once, by `picket-strict-connection-string-password`.
+therefore reported once, by `picket-strict-connection-string-password`. Native
+scans add one more step: a generic finding from a native structured detector,
+such as `picket-strict-generic-password`, takes precedence over a generic
+regex finding in the same way, so a password that `generic-api-key` also
+matches is reported once, by the password rule. Strict compatibility keeps
+Gitleaks' two-level precedence.
 
 ## Contextual Predicates
 

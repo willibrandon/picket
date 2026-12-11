@@ -793,12 +793,26 @@ public sealed class CliCompatibilityTests
             "-f",
             "jsonl").ConfigureAwait(false);
 
+        CliResult nativeWithTargetLimit = await RunCliAsync(
+            "git",
+            repositoryPath,
+            "--profile",
+            "picket",
+            "-c",
+            configPath,
+            "--max-target-megabytes",
+            "1",
+            "-f",
+            "jsonl").ConfigureAwait(false);
+
         Assert.AreEqual(0, compatibility.ExitCode, compatibility.Stderr);
         Assert.AreEqual("[]\n", compatibility.Stdout);
         Assert.AreEqual(1, native.ExitCode, native.Stderr);
         Assert.Contains("\"ruleId\":\"pkcs12-file\"", native.Stdout);
         Assert.Contains("\"file\":\"CodeSigning.pfx\"", native.Stdout);
         Assert.Contains($"\"commit\":\"{commit}\"", native.Stdout);
+        Assert.AreEqual(1, nativeWithTargetLimit.ExitCode, nativeWithTargetLimit.Stderr);
+        Assert.Contains("\"ruleId\":\"pkcs12-file\"", nativeWithTargetLimit.Stdout);
     }
 
     /// <summary>
@@ -875,6 +889,133 @@ public sealed class CliCompatibilityTests
         Assert.Contains(("picket-strict-obfuscated-credential", "GyHQrN+5P2", "ShortPasswords.cs"), findings, summary);
         Assert.Contains(("picket-strict-connection-string-password", "nt4wNm", "app.config"), findings, summary);
         Assert.HasCount(7, findings, summary);
+    }
+
+    /// <summary>
+    /// Verifies the strict-pack review cases for https://github.com/willibrandon/picket/pull/70: literals passed
+    /// through other calls, ODBC braced and word-containing connection-string passwords, keys written inside string
+    /// literals, nested configuration lookups, and one finding per password.
+    /// </summary>
+    [TestMethod]
+    public async Task NativeScanReportsStrictReviewExamplesOncePerSecret()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        File.WriteAllLines(
+            Path.Combine(root.Path, "Crypto.cs"),
+            [
+                "client.ClientCredentials.Windows.ClientCredential.Password = Crypto.ShiftStringOut(\"Kq7#xW2p\");",
+                "var builder = new FbConnectionStringBuilder { UserID = \"sysdba\", Password = Crypto.ShiftStringOut(\"Rm4$tZ9e\"), };",
+            ]);
+        File.WriteAllLines(
+            Path.Combine(root.Path, "Odbc.cs"),
+            [
+                "var cs = \"Driver={ODBC Driver 18 for SQL Server};Server=db;Uid=app;Pwd={Xk9#mQ2p};\";",
+                "var cs2 = \"Server=db;User Id=app;Password=TopSecret#2025;\";",
+            ]);
+        File.WriteAllLines(
+            Path.Combine(root.Path, "Code.cs"),
+            [
+                "var cs = \"Server=db;User Id=sa;Password='\" + pwd + \"';\";",
+                "token = Decrypt(LoadSetting(\"tok1\"));",
+                "private const string SMTP_PWD = \"Xk92mZq4LpRt7\";",
+            ]);
+        File.WriteAllText(
+            Path.Combine(root.Path, "Code.vb"),
+            "cn.ConnectionString = \"Server=db;User ID=sa;Password=\" & txtPwd.Text & \";\"\n");
+        File.WriteAllText(Path.Combine(root.Path, "code.py"), "print(\"Password:\", user[\"pw\"])\n");
+        File.WriteAllText(
+            Path.Combine(root.Path, "Docs.xml"),
+            "<member name=\"P:Resources.Pw\"><summary>Looks up a localized string similar to password=,pwd=.</summary></member>\n");
+
+        CliResult result = await RunCliAsync(
+            "scan",
+            root.Path,
+            "--rule-pack",
+            PicketRulePackNames.Strict,
+            "-f",
+            "jsonl").ConfigureAwait(false);
+
+        Assert.AreEqual(1, result.ExitCode, result.Stderr);
+        var findings = new List<(string RuleId, string Secret, string File, int Line)>();
+        foreach (string line in result.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            using JsonDocument document = JsonDocument.Parse(line);
+            if (document.RootElement.TryGetProperty("ruleId", out JsonElement ruleId))
+            {
+                findings.Add((
+                    ruleId.GetString() ?? string.Empty,
+                    document.RootElement.GetProperty("secret").GetString() ?? string.Empty,
+                    Path.GetFileName(document.RootElement.GetProperty("file").GetString() ?? string.Empty),
+                    document.RootElement.GetProperty("startLine").GetInt32()));
+            }
+        }
+
+        (string RuleId, string Secret, string File, int Line)[] expected =
+        [
+            ("picket-strict-generic-password", "Kq7#xW2p", "Crypto.cs", 1),
+            ("picket-strict-generic-password", "Rm4$tZ9e", "Crypto.cs", 2),
+            ("picket-strict-connection-string-password", "{Xk9#mQ2p}", "Odbc.cs", 1),
+            ("picket-strict-connection-string-password", "TopSecret#2025", "Odbc.cs", 2),
+            ("picket-strict-generic-password", "Xk92mZq4LpRt7", "Code.cs", 3),
+        ];
+        string summary = string.Join('\n', findings);
+        CollectionAssert.AreEquivalent(expected, findings, summary);
+    }
+
+    /// <summary>
+    /// Verifies that a separate --redact value that names an existing path is read as the path.
+    /// </summary>
+    /// <remarks>
+    /// A directory named like a percentage, such as <c>7</c> or <c>2024</c>, must still be scannable with
+    /// <c>--redact &lt;path&gt;</c>, and the default full redaction then applies.
+    /// </remarks>
+    [TestMethod]
+    public async Task NativeScanReadsSeparateRedactValueThatNamesPathAsPath()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string configPath = WriteTokenConfig(root.Path);
+        Directory.CreateDirectory(Path.Combine(root.Path, "7"));
+        Directory.CreateDirectory(Path.Combine(root.Path, "2024"));
+        File.WriteAllText(Path.Combine(root.Path, "7", "seven.txt"), "token-12345");
+        File.WriteAllText(Path.Combine(root.Path, "2024", "year.txt"), "token-67890");
+
+        CliResult percentDirectory = await RunCliWithInputFromDirectoryAsync(
+            root.Path,
+            null,
+            "scan",
+            "--redact",
+            "7",
+            "-c",
+            configPath,
+            "-f",
+            "jsonl").ConfigureAwait(false);
+        CliResult yearDirectory = await RunCliWithInputFromDirectoryAsync(
+            root.Path,
+            null,
+            "scan",
+            "--redact",
+            "2024",
+            "-c",
+            configPath,
+            "-f",
+            "jsonl").ConfigureAwait(false);
+        CliResult explicitPercent = await RunCliWithInputFromDirectoryAsync(
+            root.Path,
+            null,
+            "scan",
+            "--redact=0",
+            "7",
+            "-c",
+            configPath,
+            "-f",
+            "jsonl").ConfigureAwait(false);
+
+        Assert.AreEqual(1, percentDirectory.ExitCode, percentDirectory.Stderr);
+        Assert.AreEqual(("seven.txt", "REDACTED"), ReadSingleFindingFileAndSecret(percentDirectory.Stdout));
+        Assert.AreEqual(1, yearDirectory.ExitCode, yearDirectory.Stderr);
+        Assert.AreEqual(("year.txt", "REDACTED"), ReadSingleFindingFileAndSecret(yearDirectory.Stdout));
+        Assert.AreEqual(1, explicitPercent.ExitCode, explicitPercent.Stderr);
+        Assert.AreEqual(("seven.txt", "token-12345"), ReadSingleFindingFileAndSecret(explicitPercent.Stdout));
     }
 
     /// <summary>
@@ -6488,6 +6629,23 @@ public sealed class CliCompatibilityTests
         Assert.AreEqual(0, result.ExitCode);
         Assert.Contains("\"ruleId\":\"path-secret\"", result.Stdout);
         Assert.Contains("\"file\":\"secret.txt\"", result.Stdout);
+    }
+
+    private static (string File, string Secret) ReadSingleFindingFileAndSecret(string jsonLines)
+    {
+        var findings = new List<(string File, string Secret)>();
+        foreach (string line in jsonLines.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            using JsonDocument document = JsonDocument.Parse(line);
+            if (document.RootElement.TryGetProperty("ruleId", out _))
+            {
+                findings.Add((
+                    Path.GetFileName(document.RootElement.GetProperty("file").GetString() ?? string.Empty),
+                    document.RootElement.GetProperty("secret").GetString() ?? string.Empty));
+            }
+        }
+
+        return Assert.ContainsSingle(findings);
     }
 
     private static string WriteTokenConfig(string root, string fileName = "gitleaks.toml")

@@ -34,6 +34,15 @@ internal static class RandomnessCalibrationCorpus
         "token-",
     ];
 
+    /// <summary>The prefixes written before random version 4 UUIDs, such as HubSpot-style private app tokens.</summary>
+    private static readonly string[] s_uuidPrefixes =
+    [
+        "",
+        "pat-na1-",
+        "pat-eu1-",
+        "key-",
+    ];
+
     /// <summary>The benign vocabulary used to generate the structured class.</summary>
     private static readonly string[] s_words =
     [
@@ -133,6 +142,11 @@ internal static class RandomnessCalibrationCorpus
     /// <returns>The random sample.</returns>
     private static string CreateRandomSample(int index)
     {
+        if (index % 8 == 7)
+        {
+            return CreateRandomUuidSample(index);
+        }
+
         string alphabet = s_alphabets[index % s_alphabets.Length];
         int length = s_lengths[(index / s_alphabets.Length) % s_lengths.Length];
         string prefix = s_prefixes[(index / (s_alphabets.Length * s_lengths.Length)) % s_prefixes.Length];
@@ -166,6 +180,62 @@ internal static class RandomnessCalibrationCorpus
     }
 
     /// <summary>
+    /// Creates a deterministic random version 4 UUID, optionally prefixed or uppercase.
+    /// </summary>
+    /// <param name="index">The corpus index.</param>
+    /// <returns>The random UUID sample.</returns>
+    private static string CreateRandomUuidSample(int index)
+    {
+        byte[] digest = SHA256.HashData(Encoding.UTF8.GetBytes(string.Create(
+            CultureInfo.InvariantCulture,
+            $"picket-random-v2:uuid:{index}")));
+        digest[6] = (byte)((digest[6] & 0x0f) | 0x40);
+        digest[8] = (byte)((digest[8] & 0x3f) | 0x80);
+        string uuid = CreateUuidText(digest.AsSpan(0, 16));
+        if ((index / 8) % 3 == 2)
+        {
+            uuid = uuid.ToUpperInvariant();
+        }
+
+        return string.Concat(s_uuidPrefixes[(index / 24) % s_uuidPrefixes.Length], uuid);
+    }
+
+    /// <summary>
+    /// Creates a deterministic UUID-shaped value that is not random, such as a nil, repeated, or sequential test ID.
+    /// </summary>
+    /// <param name="index">The corpus index.</param>
+    /// <returns>The structured UUID sample.</returns>
+    private static string CreateStructuredUuidSample(int index)
+    {
+        char digit = "0123456789abcdef"[index % 16];
+        return ((index / 14) % 5) switch
+        {
+            0 => "00000000-0000-0000-0000-" + index.ToString("D12", CultureInfo.InvariantCulture),
+            1 => string.Join(
+                '-',
+                new string(digit, 8),
+                new string(digit, 4),
+                new string(digit, 4),
+                new string(digit, 4),
+                new string(digit, 12)),
+            2 => "12345678-1234-1234-1234-123456789" + (index % 1000).ToString("D3", CultureInfo.InvariantCulture),
+            3 => "01234567-89ab-cdef-0123-456789abcdef",
+            _ => "aaaaaaaa-bbbb-cccc-dddd-" + (index % 1_000_000).ToString("D6", CultureInfo.InvariantCulture) + "eeeeee",
+        };
+    }
+
+    /// <summary>
+    /// Formats 16 bytes as a lowercase canonical UUID.
+    /// </summary>
+    /// <param name="bytes">The UUID bytes in text order.</param>
+    /// <returns>The canonical 8-4-4-4-12 hexadecimal text.</returns>
+    private static string CreateUuidText(ReadOnlySpan<byte> bytes)
+    {
+        string hex = Convert.ToHexStringLower(bytes);
+        return string.Concat(hex[..8], "-", hex[8..12], "-", hex[12..16], "-", hex[16..20], "-", hex[20..]);
+    }
+
+    /// <summary>
     /// Creates a deterministic structured or human-authored token family member.
     /// </summary>
     /// <param name="index">The corpus index.</param>
@@ -175,8 +245,9 @@ internal static class RandomnessCalibrationCorpus
         string first = s_words[index % s_words.Length];
         string second = s_words[(index * 7 + 5) % s_words.Length];
         string third = s_words[(index * 13 + 11) % s_words.Length];
-        return (index % 13) switch
+        return (index % 14) switch
         {
+            13 => CreateStructuredUuidSample(index),
             0 => string.Concat(first, second, third),
             1 => string.Create(CultureInfo.InvariantCulture, $"{first}_{second}_{2020 + (index % 20)}"),
             2 => "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[..(16 + (index % 20))],

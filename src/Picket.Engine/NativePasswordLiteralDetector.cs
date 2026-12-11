@@ -8,12 +8,18 @@ namespace Picket.Engine;
 /// <remarks>
 /// <para>
 /// Keys end with <c>password</c>, <c>passwd</c>, or <c>passphrase</c>, or with a separate <c>pwd</c>, <c>pass</c>, or
-/// <c>pw</c> word. Recognized value shapes are assignments of quoted literals, unquoted values in configuration files,
-/// XML element content, .NET <c>appSettings</c>-style <c>key</c>/<c>value</c> attribute pairs, quoted key/value argument
-/// pairs such as PHP <c>define</c>, C <c>#define</c> directives, and SQL <c>PASSWORD 'value'</c> clauses.
+/// <c>pw</c> word. Recognized value shapes are assignments of quoted literals, a literal passed as the first argument to
+/// an assigned call in code, unquoted values in configuration files, XML element content, .NET <c>appSettings</c>-style
+/// <c>key</c>/<c>value</c> attribute pairs, quoted key/value argument pairs such as PHP <c>define</c>, C <c>#define</c>
+/// directives, and SQL <c>PASSWORD 'value'</c> clauses.
 /// </para>
 /// <para>
-/// Unquoted values in code are expressions and are never reported. Values must pass
+/// Calls to decode and decrypt helpers are left to <see cref="NativeObfuscatedCredentialDetector" />, and calls that
+/// look a value up by name, such as <c>GetSetting("...")</c>, are not reported. A key written inside a string literal
+/// is not followed by a value when the next quote closes that literal.
+/// </para>
+/// <para>
+/// Other unquoted values in code are expressions and are never reported. Values must pass
 /// <see cref="NativeCredentialValueFilter" />, which rejects references, templates, placeholders, protected values, and
 /// prose. Short human-chosen passwords are reported; randomness is not required.
 /// </para>
@@ -114,7 +120,12 @@ internal static class NativePasswordLiteralDetector
 
         if (TryReadQuotedValue(input, valueOffset, out valueStart, out valueEnd))
         {
-            return true;
+            return !NativeCredentialSyntax.CrossesEnclosingLiteral(input, valueOffset, valueStart, valueEnd);
+        }
+
+        if (syntax == NativeAssignmentSyntax.Code)
+        {
+            return TryReadCallArgumentValue(input, valueOffset, out valueStart, out valueEnd);
         }
 
         if (syntax != NativeAssignmentSyntax.Configuration
@@ -131,6 +142,40 @@ internal static class NativePasswordLiteralDetector
             MinValueLength,
             interpolated: false,
             unquoted: true);
+    }
+
+    private static bool TryReadCallArgumentValue(
+        ReadOnlySpan<byte> input,
+        int valueOffset,
+        out int valueStart,
+        out int valueEnd)
+    {
+        // A literal passed as the first argument to the assigned call, such as Crypto.ShiftStringOut("..."), is the
+        // password in another form. Decode and decrypt helpers belong to the obfuscated-credential detector, and
+        // lookups such as GetSetting("...") or getenv("...") receive a name rather than a value.
+        valueStart = 0;
+        valueEnd = 0;
+        int offset = NativeCredentialSyntax.SkipKeyword(input, valueOffset, "new"u8);
+        offset = NativeCredentialSyntax.SkipKeyword(input, offset, "await"u8);
+        if (!NativeCredentialSyntax.TryReadCallee(input, offset, out int nameStart, out int nameEnd, out int argumentsStart))
+        {
+            return false;
+        }
+
+        ReadOnlySpan<byte> name = input[nameStart..nameEnd];
+        if (NativeCredentialSyntax.IsDecodeHelperName(name) || NativeCredentialSyntax.IsLookupName(name))
+        {
+            return false;
+        }
+
+        offset = NativeCredentialSyntax.SkipHorizontalWhitespace(input, argumentsStart);
+        if (!TryReadQuotedValue(input, offset, out valueStart, out valueEnd))
+        {
+            return false;
+        }
+
+        offset = NativeCredentialSyntax.SkipHorizontalWhitespace(input, valueEnd + 1);
+        return offset < input.Length && input[offset] is (byte)',' or (byte)')';
     }
 
     private static bool TryReadQuotedValue(ReadOnlySpan<byte> input, int offset, out int valueStart, out int valueEnd)

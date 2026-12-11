@@ -34,6 +34,8 @@ public static class SecretRandomnessScorer
     private const int MinimumTokenSampleLength = 4;
     private const int MaximumCandidateInspectionLength = 4096;
     private const int MaximumTokenSampleLength = 512;
+    private const int UuidHexDigitCount = 32;
+    private const int UuidTextLength = 36;
 
     // The 100 most frequent English letter bigrams plus the source-vocabulary pairs in
     // "id" and "key". Identifiers, words, and host names concentrate on these pairs, while
@@ -48,18 +50,18 @@ public static class SecretRandomnessScorer
     private static readonly bool[] s_commonBigrams = CreateCommonBigrams();
 
     // Coefficients are regenerated and verified by scripts/Calibrate-RandomnessModel.cs.
-    private const double Intercept = -6.0209853674132567;
-    private const double LengthWeight = 2.7724392076569342;
-    private const double NormalizedEntropyWeight = 0.69976024974533424;
-    private const double ExpectedDistinctWeight = 2.772221553381772;
-    private const double TransitionDiversityWeight = 1.381425884550286;
-    private const double LongestRunWeight = -0.84582206486310751;
-    private const double SequentialPairWeight = -3.4651654652870296;
-    private const double RepeatedPatternWeight = -1.6315396739267884;
-    private const double CommonBigramWeight = -4.5344091945670835;
-    private const double CharacterClassBalanceWeight = 2.311041696453771;
-    private const double EncodedTextWeight = -3.1691161150666276;
-    private const double PlaceholderWeight = -2.2257182222223464;
+    private const double Intercept = -6.2103865106189486;
+    private const double LengthWeight = 2.6461712625853551;
+    private const double NormalizedEntropyWeight = 0.81477843667425187;
+    private const double ExpectedDistinctWeight = 2.8675638825020018;
+    private const double TransitionDiversityWeight = 1.587726600258984;
+    private const double LongestRunWeight = -0.86020053664968243;
+    private const double SequentialPairWeight = -3.6176800433417311;
+    private const double RepeatedPatternWeight = -1.5723343805196663;
+    private const double CommonBigramWeight = -4.4566017444466786;
+    private const double CharacterClassBalanceWeight = 2.2406533348365718;
+    private const double EncodedTextWeight = -2.9883722057915114;
+    private const double PlaceholderWeight = -2.2846465652337997;
 
     /// <summary>
     /// Assesses UTF-16 secret text after deterministic UTF-8 encoding.
@@ -139,7 +141,27 @@ public static class SecretRandomnessScorer
     public static SecretRandomnessFeatures ExtractFeatures(ReadOnlySpan<byte> value)
     {
         FindTokenSample(value, out int sampleOffset, out int sampleLength);
-        ReadOnlySpan<byte> sample = value.Slice(sampleOffset, sampleLength);
+        Span<byte> uuidDigits = stackalloc byte[UuidHexDigitCount];
+        try
+        {
+            // A canonical UUID is one 128-bit value written in five dash-separated groups. Sampling only its longest
+            // group would score 12 hexadecimal digits, so its 32 digits are sampled together unless a longer
+            // segment exists.
+            if (sampleLength < UuidHexDigitCount && TryFindUuid(value, uuidDigits, out int uuidOffset))
+            {
+                return ExtractSampleFeatures(uuidDigits, uuidOffset);
+            }
+
+            return ExtractSampleFeatures(value.Slice(sampleOffset, sampleLength), sampleOffset);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(uuidDigits);
+        }
+    }
+
+    private static SecretRandomnessFeatures ExtractSampleFeatures(ReadOnlySpan<byte> sample, int sampleOffset)
+    {
         if (sample.IsEmpty)
         {
             return new SecretRandomnessFeatures(0, 0, ByteAlphabet, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
@@ -550,6 +572,47 @@ public static class SecretRandomnessScorer
         }
     }
 
+    private static bool TryFindUuid(ReadOnlySpan<byte> value, Span<byte> digits, out int offset)
+    {
+        ReadOnlySpan<byte> inspected = value[..Math.Min(value.Length, MaximumCandidateInspectionLength)];
+        for (int start = 0; start + UuidTextLength <= inspected.Length; start++)
+        {
+            if ((start > 0 && IsAsciiLetterOrDigit(inspected[start - 1]))
+                || (start + UuidTextLength < inspected.Length && IsAsciiLetterOrDigit(inspected[start + UuidTextLength])))
+            {
+                continue;
+            }
+
+            int written = 0;
+            bool matched = true;
+            for (int i = 0; i < UuidTextLength && matched; i++)
+            {
+                byte current = inspected[start + i];
+                if (i is 8 or 13 or 18 or 23)
+                {
+                    matched = current == (byte)'-';
+                }
+                else if (IsHexDigit(current))
+                {
+                    digits[written++] = current;
+                }
+                else
+                {
+                    matched = false;
+                }
+            }
+
+            if (matched)
+            {
+                offset = start;
+                return true;
+            }
+        }
+
+        offset = 0;
+        return false;
+    }
+
     private static bool ContainsPlaceholder(ReadOnlySpan<byte> sample)
     {
         return ContainsAsciiIgnoreCase(sample, "placeholder"u8)
@@ -610,15 +673,20 @@ public static class SecretRandomnessScorer
     {
         foreach (byte value in sample)
         {
-            if (!((value is >= (byte)'0' and <= (byte)'9')
-                || (value is >= (byte)'A' and <= (byte)'F')
-                || (value is >= (byte)'a' and <= (byte)'f')))
+            if (!IsHexDigit(value))
             {
                 return false;
             }
         }
 
         return true;
+    }
+
+    private static bool IsHexDigit(byte value)
+    {
+        return value is >= (byte)'0' and <= (byte)'9'
+            or >= (byte)'A' and <= (byte)'F'
+            or >= (byte)'a' and <= (byte)'f';
     }
 
     private static bool IsAsciiLetterOrDigit(byte value)

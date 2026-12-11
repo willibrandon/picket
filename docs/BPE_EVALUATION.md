@@ -50,28 +50,31 @@ The deterministic holdout result is:
 
 | Metric | Existing model | BPE candidate |
 | --- | ---: | ---: |
-| Accuracy at 0.5 | 0.996094 | 0.996094 |
-| Brier score | 0.022822 | 0.019472 |
+| Accuracy at 0.5 | 0.998047 | 0.996094 |
+| Brier score | 0.022121 | 0.019529 |
 | Precision at `likely-random` | 1.000000 | 1.000000 |
-| Recall at `likely-random` | 0.910156 | 0.935547 |
-| Recall at `likely-structured` | 0.759766 | 0.802734 |
+| Recall at `likely-random` | 0.921875 | 0.945312 |
+| Recall at `likely-structured` | 0.746094 | 0.810547 |
 
-On the v2 corpus the candidate passes the quality gate: likely-random recall
-rises 2.5 percentage points and likely-structured recall 4.3 points without
-regressing accuracy or precision. The keep-or-drop accuracy at shipped
-thresholds does not follow:
+On the current v2 corpus, which includes canonical UUID samples, the candidate
+fails the quality gate. Likely-random recall rises 2.3 percentage points and
+likely-structured recall 6.4 points, but holdout accuracy drops by two samples.
+The keep-or-drop accuracy at shipped thresholds does not improve either:
 
 | Threshold | Existing model | BPE candidate |
 | ---: | ---: | ---: |
-| 0.50 | 0.996094 | 0.996094 |
-| 0.55 | 0.995117 | 0.997070 |
-| 0.60 | 0.996094 | 0.994141 |
+| 0.50 | 0.998047 | 0.996094 |
+| 0.55 | 0.998047 | 0.998047 |
+| 0.60 | 0.997070 | 0.995117 |
 
-The candidate gains two holdout samples at `0.55` and loses two at `0.6`, the
-threshold used by `picket-generated-password` and the native
-`square-access-token` rule, so it fails the shipped-threshold gate.
+The candidate loses two holdout samples at `0.5`, the threshold used by the
+native `generic-api-key` rule, and two at `0.6`, the threshold used by
+`picket-generated-password` and the native `square-access-token` rule, so it
+also fails the shipped-threshold gate. Before the UUID samples were added, the
+candidate passed the quality gate on the v2 corpus but failed the
+shipped-threshold gate the same way.
 
-Under `picket-random-v1`, the candidate failed the quality gate instead: it
+Under `picket-random-v1`, the candidate also failed the quality gate: it
 left accuracy, precision, and likely-random recall unchanged and regressed
 likely-structured recall by 3.125 percentage points.
 
@@ -113,8 +116,8 @@ executable-size comparison excludes PDBs and package-cache files.
 
 ## Decision
 
-The BPE candidate is rejected. Its recall lift does not improve keep-or-drop
-accuracy at shipped rule thresholds and regresses it at `0.6`, while it nearly
+The BPE candidate is rejected. Its recall lift costs holdout accuracy and does
+not improve keep-or-drop accuracy at any shipped rule threshold, while it nearly
 doubles per-finding time, more than triples managed allocation, adds about
 25 MiB of working set, and adds about 2.28 MiB to the minimal Native AOT
 executable. Reconsideration requires a candidate and corpus evidence that clear

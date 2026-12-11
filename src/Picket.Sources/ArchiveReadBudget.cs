@@ -114,7 +114,7 @@ internal sealed class ArchiveReadBudget(
             archivePath,
             ": ",
             actualByteCount.ToString(CultureInfo.InvariantCulture),
-            " decompressed bytes exceeded declared ",
+            actualByteCount > declaredByteCount ? " decompressed bytes exceeded declared " : " decompressed bytes fell short of declared ",
             declaredByteCount.ToString(CultureInfo.InvariantCulture),
             " bytes"));
         SizeMetadataMismatchReported = true;

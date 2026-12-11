@@ -18,6 +18,17 @@ internal static class EmbeddedPicketStrictConfig
         string basicAuthorization = CreateExample("cGlja2V0LXVzZXI6", "UzdyIWN0LU5hdGl2ZS00Mg==");
         string basicAuthorizationPlaceholder = CreateExample("dXNlcm5hbWU6", "cGFzc3dvcmQ=");
         string sasSignature = CreateExample("Q2hhbmdlTWVOb3RSZWFs", "U2lnbmF0dXJlMTIzNDU2Nzg5MA%3D%3D");
+        string odbcPassword = CreateExample("Xk9#", "mQ2p");
+        string connectionStringWordPassword = CreateExample("TopSecret", "#2025");
+        string callArgumentPassword = CreateExample("Kq7#", "xW2p");
+
+        // Mirrors NativeCredentialValueFilter: a value is a placeholder when its letters spell only placeholder and
+        // filler words and at least one placeholder word appears, as in "your_password_here" or "ExamplePass1".
+        string placeholderWords = "default|demo|dummy|example|fake|here|pass|passphrase|passwd|password|passwort|sample|secret|test|your";
+        string fillerWords = "account|actual|admin|api|app|application|be|database|db|enter|for|ftp|goes|insert|key|login|mail|my|new|own|put|pw|pwd|real|root|service|smtp|some|sql|strong|super|the|to|user|value|with";
+        string placeholderPhrase = string.Concat(
+            "(?i)^[^A-Za-z]*(?:(?:", fillerWords, "|", placeholderWords, ")[^A-Za-z]*)*(?:", placeholderWords,
+            ")[^A-Za-z]*(?:(?:", fillerWords, "|", placeholderWords, ")[^A-Za-z]*)*$");
 
         return $$"""
 title = "picket strict rule pack"
@@ -25,7 +36,7 @@ title = "picket strict rule pack"
 [[rules]]
 id = "picket-strict-connection-string-password"
 description = "Detected a password embedded in a semicolon-delimited connection string."
-regex = '''(?i)\b(?:server|data[ \t]+source|datasource|host|hostname|address|addr|network[ \t]+address|user[ \t]*id|userid|uid|user|username|database|databasename|initial[ \t]+catalog|port|provider|dsn|driver)[ \t]*=[^;\r\n]{0,256};(?:[ \t]*[a-z][a-z0-9 _.-]{0,40}=[^;\r\n]{0,256};){0,16}[ \t]*(?:password|pwd)[ \t]*=[ \t]*((?:[^\\;\r\n"'\x60]|\\[^nr;\r\n"'\x60]){5,256})'''
+regex = '''(?i)\b(?:server|data[ \t]+source|datasource|host|hostname|address|addr|network[ \t]+address|user[ \t]*id|userid|uid|user|username|database|databasename|initial[ \t]+catalog|port|provider|dsn|driver)[ \t]*=[^;\r\n]{0,256};(?:[ \t]*[a-z][a-z0-9 _.-]{0,40}=[^;\r\n]{0,256};){0,16}[ \t]*(?:password|pwd)[ \t]*=[ \t]*(\{(?:[^}\r\n]|\}\}){1,256}\}|(?:[^\\;\r\n"'\x60]|\\[^nr;\r\n"'\x60]){5,256})'''
 secretGroup = 1
 entropy = 2
 keywords = ["password", "pwd"]
@@ -38,12 +49,16 @@ documentationUrl = "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Manag
 examples = [
     "Server=db.internal;User Id=app;Password={{connectionStringPassword}};Encrypt=true",
     '''<add name="Default" connectionString="Data Source=db.internal;User ID=appuser;Password={{xmlConnectionStringPassword}};" />''',
+    "Driver={ODBC Driver 18 for SQL Server};Server=db;Uid=app;Pwd={{{odbcPassword}}};",
+    "Server=db;User Id=app;Password={{connectionStringWordPassword}};",
 ]
 negativeExamples = [
     "Server=db.internal;Integrated Security=true;Encrypt=true",
     "Server=db.internal;User Id=app;Password=${DATABASE_PASSWORD};Encrypt=true",
     "Server=db.internal;User Id=app;Password=ChangeMe123!;Encrypt=true",
     "Server=db.internal;User Id=app;Password={0};Encrypt=true",
+    "Server=db.internal;User Id=app;Password={DbPassword};Encrypt=true",
+    "Server=db.internal;User Id=app;Password=your_password_here;Encrypt=true",
     '''var connectionString = "Server=" + host + ";User Id=" + user + ";Password=" + password + ";";''',
     "builder.Password = options.Password;",
     "var password = txtPassword.Text.Trim();",
@@ -53,8 +68,9 @@ negativeExamples = [
 regexTarget = "secret"
 regexes = [
     '''(?i)^(?:change(?:it|me)|dummy|example|p[a@4][s$5]{2}w(?:[o0]r)?d|placeholder|test|secret|redacted|masked)[^a-z]*$''',
-    '''(?i)(?:password|passwd|secret|example|sample|dummy|placeholder|changeme|redacted|your[a-z0-9_-]*|[a-z0-9_-]*here\s*$)''',
-    '''^(?:<|\{|\$\{|\$\(|%[^%]*%|[@:$][A-Za-z_][A-Za-z0-9_]*\s*$|\*+\s*$|[xX]{4,}\s*$|\.+\s*$|#+\s*$)''',
+    '''{{placeholderPhrase}}''',
+    '''(?i)(?:changeme|change_me|change-me|changeit|placeholder|redacted|replace|xxxx|\*\*\*\*|hunter2)''',
+    '''^(?:<[^>\s]*>|\{[A-Za-z_][\w.:-]*(?:[\[(\s][^}]*)?\}$|\$\{|\$\(|%[^%]*%|[@:$][A-Za-z_][A-Za-z0-9_]*\s*$|\*+\s*$|[xX]{4,}\s*$|\.+\s*$|#+\s*$)''',
     '''(?:\$\{|#\{|\{\{|\{[0-9]+\})''',
     '''^[A-Za-z_][A-Za-z0-9_]*(?:\??\.[A-Za-z_][A-Za-z0-9_]*)+(?:\(.*)?\s*$''',
 ]
@@ -76,6 +92,7 @@ examples = [
     '''var password = "{{shortPassword}}";''',
     '''private const string SERVICE_PWD = "{{servicePassword}}";''',
     '''<add key="SmtpPassword" value="{{appSettingPassword}}" />''',
+    '''client.ClientCredential.Password = Crypto.ShiftStringOut("{{callArgumentPassword}}");''',
 ]
 negativeExamples = [
     "var password = txtPassword.Text.Trim();",
@@ -84,6 +101,9 @@ negativeExamples = [
     '''password = "changeme"''',
     '''"password": "Passwort"''',
     '''if (password == "{{shortPassword}}")''',
+    '''cn.ConnectionString = "Server=db;User ID=sa;Password=" & txtPwd.Text & ";"''',
+    '''print("Password:", user["pw"])''',
+    '''password = GetSetting("smtp1")''',
 ]
 
 [[rules]]
@@ -106,6 +126,7 @@ negativeExamples = [
     '''var password = Environment.GetEnvironmentVariable("DB_PASSWORD");''',
     '''var clientSecret = Decoder.Instance.Get("ClientSecret");''',
     "var token = Obfuscator.Decode(encodedToken);",
+    '''token = Decrypt(LoadSetting("tok1"));''',
 ]
 
 [[rules]]

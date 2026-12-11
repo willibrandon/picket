@@ -375,7 +375,7 @@ Enabled by the native default profile.
       <code>picket-generated-password</code><span>Password</span>
     </div>
     <p class="reference-summary-description">Detected a likely generated password in an assignment.</p>
-    <p class="reference-summary-meta"><span>Severity <code>high</code></span><span>Confidence <code>medium</code></span><span>Examples 2/3</span></p>
+    <p class="reference-summary-meta"><span>Severity <code>high</code></span><span>Confidence <code>medium</code></span><span>Examples 2/4</span></p>
     <p class="reference-summary-detail"><strong>Validation</strong>: -</p>
     <p class="reference-summary-detail"><strong>Revocation</strong>: -</p>
     <p class="reference-summary-detail"><strong>Tags</strong>: assignment, generated, password, picket</p>
@@ -512,7 +512,7 @@ Added with `--rule-pack picket-strict`.
       <code>picket-strict-obfuscated-credential</code><span>Credential</span>
     </div>
     <p class="reference-summary-description">Detected a credential literal passed through a decode, decrypt, or deobfuscation helper.</p>
-    <p class="reference-summary-meta"><span>Severity <code>high</code></span><span>Confidence <code>medium</code></span><span>Examples 2/3</span></p>
+    <p class="reference-summary-meta"><span>Severity <code>high</code></span><span>Confidence <code>medium</code></span><span>Examples 2/4</span></p>
     <p class="reference-summary-detail"><strong>Validation</strong>: -</p>
     <p class="reference-summary-detail"><strong>Revocation</strong>: -</p>
     <p class="reference-summary-detail"><strong>Tags</strong>: assignment, obfuscated, picket, strict</p>
@@ -522,7 +522,7 @@ Added with `--rule-pack picket-strict`.
       <code>picket-strict-connection-string-password</code><span>Database</span>
     </div>
     <p class="reference-summary-description">Detected a password embedded in a semicolon-delimited connection string.</p>
-    <p class="reference-summary-meta"><span>Severity <code>critical</code></span><span>Confidence <code>medium</code></span><span>Examples 2/7</span></p>
+    <p class="reference-summary-meta"><span>Severity <code>critical</code></span><span>Confidence <code>medium</code></span><span>Examples 4/9</span></p>
     <p class="reference-summary-detail"><strong>Validation</strong>: -</p>
     <p class="reference-summary-detail"><strong>Revocation</strong>: -</p>
     <p class="reference-summary-detail"><strong>Tags</strong>: connection-string, password, picket, strict</p>
@@ -542,7 +542,7 @@ Added with `--rule-pack picket-strict`.
       <code>picket-strict-generic-password</code><span>Password</span>
     </div>
     <p class="reference-summary-description">Detected a password literal assigned in code or configuration.</p>
-    <p class="reference-summary-meta"><span>Severity <code>high</code></span><span>Confidence <code>medium</code></span><span>Examples 3/6</span></p>
+    <p class="reference-summary-meta"><span>Severity <code>high</code></span><span>Confidence <code>medium</code></span><span>Examples 4/9</span></p>
     <p class="reference-summary-detail"><strong>Validation</strong>: -</p>
     <p class="reference-summary-detail"><strong>Revocation</strong>: -</p>
     <p class="reference-summary-detail"><strong>Tags</strong>: assignment, password, picket, strict</p>

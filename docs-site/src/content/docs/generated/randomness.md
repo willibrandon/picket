@@ -18,7 +18,7 @@ The score is not calibrated to the prevalence of generated tokens in production 
 
 The current model identifier is `picket-random-v2`. The scorer:
 
-1. Selects the longest ASCII letter-or-digit segment within the first 4,096 bytes and caps feature analysis at 512 bytes.
+1. Selects the longest ASCII letter-or-digit segment within the first 4,096 bytes and caps feature analysis at 512 bytes. A canonical UUID (8-4-4-4-12 hexadecimal digits) is one 128-bit value, so when no segment of 32 or more bytes exists, its 32 digits are sampled together; the sample offset is the UUID's first byte and the sample length is 32.
 2. Infers a hexadecimal, RFC 4648 base32, uppercase-alphanumeric, lowercase-alphanumeric, mixed-case alphanumeric, or byte alphabet. Single-case values are measured against their own 32- or 36-symbol alphabet, so the missing letter case is not counted as structure.
 3. Extracts normalized Shannon entropy, expected distinctness, adjacent-transition diversity, longest-run ratio, sequential-pair ratio, short-period repetition, common English source/text bigrams, character-class balance, bounded Base64 printable-text evidence, placeholder evidence, and normalized sample length.
 4. Applies fixed logistic coefficients generated from the committed deterministic calibration app.
@@ -34,38 +34,60 @@ The scorer never uses network access, provider credentials, repository history, 
 
 [`scripts/Calibrate-RandomnessModel.cs`](https://github.com/willibrandon/picket/blob/main/scripts/Calibrate-RandomnessModel.cs) is the reproducible corpus generator and trainer. It creates a balanced training set with 2,048 samples per class and an independent balanced holdout set with 512 samples per class.
 
-The random class uses SHA-256-derived deterministic streams sampled into lower-hexadecimal, upper-hexadecimal, mixed alphanumeric, uppercase and lowercase RFC 4648 base32, and uppercase and lowercase alphanumeric alphabets at lengths from 16 through 96, including the 26- and 52-character widths common for base32 tokens. It includes unprefixed values and provider-shaped prefixes such as `ghp_`, `github_pat_`, `sgp_`, and `sk_live_`.
+The random class uses SHA-256-derived deterministic streams sampled into lower-hexadecimal, upper-hexadecimal, mixed alphanumeric, uppercase and lowercase RFC 4648 base32, and uppercase and lowercase alphanumeric alphabets at lengths from 16 through 96, including the 26- and 52-character widths common for base32 tokens. It includes unprefixed values and provider-shaped prefixes such as `ghp_`, `github_pat_`, `sgp_`, and `sk_live_`. One in eight random samples is a version 4 UUID, in lowercase or uppercase, bare or prefixed with `pat-na1-`, `pat-eu1-`, or `key-`.
 
-The structured class combines benign source/configuration vocabulary into identifiers in lowercase, uppercase, PascalCase, and snake case, version strings, repeated runs, ascending sequences, periodic strings, year-suffixed values, internal host names, and Base64-encoded human text. It contains no captured production credential material.
+The structured class combines benign source/configuration vocabulary into identifiers in lowercase, uppercase, PascalCase, and snake case, version strings, repeated runs, ascending sequences, periodic strings, year-suffixed values, internal host names, Base64-encoded human text, and UUID-shaped values that are not random, such as nil, repeated-digit, sequential, and patterned test IDs. It contains no captured production credential material.
 
 The checked-in `picket-random-v2` fit has these independent holdout results:
 
 | Metric | Value |
 | --- | ---: |
-| Accuracy at 0.5 | 0.996094 |
-| Brier score | 0.022822 |
+| Accuracy at 0.5 | 0.998047 |
+| Brier score | 0.022121 |
 | Precision at `likely-random` | 1.000000 |
-| Recall at `likely-random` | 0.910156 |
-| Recall at `likely-structured` | 0.759766 |
+| Recall at `likely-random` | 0.921875 |
+| Recall at `likely-structured` | 0.746094 |
 
-These values are not directly comparable with `picket-random-v1` (accuracy 0.998047 and Brier score 0.014483 on a 256-per-class holdout). The v2 holdout adds single-case random alphabets and single-case or PascalCase structured identifiers, which are harder to separate than the v1 classes. Under v1, uppercase base32 tokens such as those reported in [issue #69](https://github.com/willibrandon/picket/issues/69) scored below the `0.5` threshold of the native `generic-api-key` rule because their missing lowercase letters were measured as structure; under v2 they score about `0.8`.
+These values are not directly comparable with `picket-random-v1` (accuracy 0.998047 and Brier score 0.014483 on a 256-per-class holdout). The v2 holdout adds single-case random alphabets, UUIDs, and single-case or PascalCase structured identifiers, which are harder to separate than the v1 classes. Under v1, uppercase base32 tokens such as those reported in [issue #69](https://github.com/willibrandon/picket/issues/69) scored below the `0.5` threshold of the native `generic-api-key` rule because their missing lowercase letters were measured as structure, and a UUID was scored on its last 12 hexadecimal digits.
 
-Out of 5,000 independently generated tokens per shape, the number scoring below `0.5` is:
+[`scripts/Evaluate-RandomnessShapes.cs`](https://github.com/willibrandon/picket/blob/main/scripts/Evaluate-RandomnessShapes.cs) measures token shapes from deterministic streams that are independent of the calibration corpus. It uses only the public scorer API, so copying it and `scripts/RandomnessCalibrationCorpus.cs` into a v0.2.12 checkout produces the `picket-random-v1` column from the same inputs. Out of 5,000 tokens per shape, the number scoring below `0.5` is:
 
 | Token shape | `picket-random-v1` | `picket-random-v2` |
 | --- | ---: | ---: |
-| 26-character uppercase base32 | 1,990 | 2 |
-| 51-character lowercase alphanumeric | 212 | 0 |
-| 19-character mixed-case alphanumeric | 3 | 10 |
+| 26-character uppercase base32 | 1,986 | 6 |
+| 51-character lowercase alphanumeric | 237 | 0 |
+| 19-character mixed-case alphanumeric | 3 | 8 |
 | 32-character mixed-case alphanumeric | 0 | 0 |
+| 32-character uppercase alphanumeric | 630 | 0 |
 | 40-character lowercase hexadecimal | 0 | 0 |
+| Base64 `user:password` credential | 2,210 | 0 |
+| Version 4 UUID | 213 | 1 |
+| `pat-na1-` prefixed version 4 UUID | 219 | 1 |
 
-Short mixed-case tokens lose slightly more than under v1 because the v2 structured class includes PascalCase identifiers, which share their character classes. Over 300-token samples of each shape from the issue, the native `generic-api-key` rule now reports the same tokens as Gitleaks.
+Short mixed-case tokens lose slightly more than under v1 because the v2 structured class includes PascalCase identifiers, which share their character classes.
+
+The same script scores 5,000 structured values from the calibration generators, outside the training and holdout ranges, to show the effect on rules that set a threshold. v2 classifies fewer of them as `likely-structured`, so more fall in the indeterminate band, but almost none cross the thresholds that shipped rules use:
+
+| Structured values | `picket-random-v1` | `picket-random-v2` |
+| --- | ---: | ---: |
+| Scored `likely-structured` (at or below 0.2) | 4,339 | 3,663 |
+| Kept by a 0.5 rule threshold | 37 | 40 |
+| Kept by a 0.6 rule threshold | 0 | 0 |
+
+The values kept at `0.5` are short version strings such as `v3.2.402` and word-year-word values such as `production2030!development`, whose longest letter-or-digit segment is short.
+
+With `--gitleaks <path> --picket <path>`, the script also writes 300 assignments per shape, such as `private const string API_KEY = "...";` or `private const string ACCESS_TOKEN = "pat-na1-...";`, scans them with both tools, and compares the `generic-api-key` findings line by line. With Gitleaks built from the pinned oracle source listed in [Upstream](upstream.md), Picket 0.2.12 missed 97 of the 296 base32 tokens, 131 of the 299 encoded credentials, 15 of the 280 bare UUIDs, and 11 of the 300 `pat-na1-` UUIDs that Gitleaks reported. With `picket-random-v2`, Picket reports exactly the tokens Gitleaks reports for every shape in that sample, and none that it does not. The 5,000-token table above gives the residual rate: for example, 8 of 5,000 19-character mixed-case tokens still score below `0.5`, so the native rule can miss about one such token in 600 that Gitleaks reports.
 
 Reproduce the fit and verify the checked-in coefficients with:
 
 ```powershell
 dotnet run --file ./scripts/Calibrate-RandomnessModel.cs -- --verify
+```
+
+Reproduce the shape tables, and optionally the Gitleaks comparison, with:
+
+```powershell
+dotnet run --file ./scripts/Evaluate-RandomnessShapes.cs -- --gitleaks <gitleaks> --picket <picket>
 ```
 
 Changing the corpus, features, coefficients, sampling rules, quantization, or thresholds requires a new model identifier and updated fixtures.

@@ -75,6 +75,19 @@ public sealed class NativeCredentialLiteralDetectorTests
     [DataRow("deploy.sh", "export PGPASSWORD='GiWJLp0b'", "GiWJLp0b")]
     [DataRow("Program.cs", "var password = \"+R2lXSkxwMGI+\";", "+R2lXSkxwMGI+")]
     [DataRow("application.properties", "db2.password=mY5ecureP4ss\\nndb.password=other", "mY5ecureP4ss")]
+    [DataRow(
+        "Crypto.cs",
+        "client.ClientCredentials.Windows.ClientCredential.Password = Crypto.ShiftStringOut(\"Kq7#xW2p\");",
+        "Kq7#xW2p")]
+    [DataRow(
+        "Crypto.cs",
+        "var builder = new FbConnectionStringBuilder { UserID = \"sysdba\", Password = Crypto.ShiftStringOut(\"Rm4$tZ9e\"), };",
+        "Rm4$tZ9e")]
+    [DataRow("Program.cs", "var password = new SecureText(\"Kq7#xW2p\");", "Kq7#xW2p")]
+    [DataRow("Program.cs", "var password = \"TopSecret#2025\";", "TopSecret#2025")]
+    [DataRow("Program.cs", "var password = \"{Xk9#mQ2p}\";", "{Xk9#mQ2p}")]
+    [DataRow("Db.cs", "var connection = \"Host=db;Password='Xk9#mQ2p';\";", "Xk9#mQ2p")]
+    [DataRow("odbc.ini", "PWD={Xk9#mQ2p}", "{Xk9#mQ2p}")]
     public void PasswordLiteralDetectorFindsLiteralAssignments(string fileName, string input, string secret)
     {
         IReadOnlyList<Finding> findings = ScanStrict(fileName, input);
@@ -125,6 +138,19 @@ public sealed class NativeCredentialLiteralDetectorTests
     [DataRow("handler.py", "password = request.form['password']")]
     [DataRow("handler.js", "var _password = \"+new Buffer(\" + value + \")\";")]
     [DataRow("handler.js", "url = 'password=' + pw + '&user=' + user;")]
+    [DataRow("Code.cs", "var cs = \"Server=db;User Id=sa;Password='\" + pwd + \"';\";")]
+    [DataRow("Code.vb", "cn.ConnectionString = \"Server=db;User ID=sa;Password=\" & txtPwd.Text & \";\"")]
+    [DataRow("code.py", "print(\"Password:\", user[\"pw\"])")]
+    [DataRow("code.php", "$dsn = \"mysql:host=db;password=\" . $pwd . \";\";")]
+    [DataRow("Docs.xml", "<summary>Looks up a localized string similar to password=,pwd=.</summary>")]
+    [DataRow("Settings.cs", "password = GetSetting(\"smtp1\");")]
+    [DataRow("Settings.cs", "password = Environment.GetEnvironmentVariable(\"SmtpPwd1\");")]
+    [DataRow("Settings.cs", "password = T(\"Kq7#xW2p\");")]
+    [DataRow("Settings.cs", "password = Obfuscator.Decode(encodedPassword);")]
+    [DataRow("Settings.cs", "Password = \"your_password_here\";")]
+    [DataRow("Settings.cs", "Password = \"MySecretPassword!\";")]
+    [DataRow("Settings.cs", "Password = \"ExamplePass1\";")]
+    [DataRow("Settings.cs", "Password = \"{DbPassword}\";")]
     public void PasswordLiteralDetectorRejectsExpressionsReferencesAndSamples(string fileName, string input)
     {
         IReadOnlyList<Finding> findings = ScanStrict(fileName, input);
@@ -179,6 +205,7 @@ public sealed class NativeCredentialLiteralDetectorTests
     [DataRow("client.py", "SECRET_KEY = base64.b64decode(\"R2lXSkxwMGI=\").decode()", "R2lXSkxwMGI=")]
     [DataRow("client.js", "const token = atob('R2lXSkxwMGI=');", "R2lXSkxwMGI=")]
     [DataRow("Crypto.cs", "var connectionString = await Vault.DecryptAsync(\"vGk3nX9qLm2\", key);", "vGk3nX9qLm2")]
+    [DataRow("Crypto.cs", "var apiKey = Cipher.Decrypt(Encoding.UTF8.GetBytes(\"vGk3nX9qLm2\"));", "vGk3nX9qLm2")]
     public void ObfuscatedCredentialDetectorFindsHelperLiterals(string fileName, string input, string secret)
     {
         IReadOnlyList<Finding> findings = ScanStrict(fileName, input);
@@ -200,6 +227,8 @@ public sealed class NativeCredentialLiteralDetectorTests
     [DataRow("var publicKey = Convert.FromBase64String(\"MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\");")]
     [DataRow("var message = Obfuscator.Decode(\"R2lXSkxwMGI=\");")]
     [DataRow("var password = Obfuscator.Decode(\"Password\");")]
+    [DataRow("token = Decrypt(LoadSetting(\"tok1\"));")]
+    [DataRow("var secret = Unprotect(Config.Get(\"vGk3nX9qLm2\"));")]
     public void ObfuscatedCredentialDetectorRejectsLookupsAndVariables(string input)
     {
         IReadOnlyList<Finding> findings = ScanStrict("Program.cs", input);
@@ -225,6 +254,15 @@ public sealed class NativeCredentialLiteralDetectorTests
     [DataRow("Server=db;User Id=app;Password=</$DB_Credential></Value>", null)]
     [DataRow("Server=db;User Id=app;Password=PLACEHOLDER#;", null)]
     [DataRow("Server=db;User Id=app;Password=tempCredential?.Password", null)]
+    [DataRow("var cs = \"Driver={ODBC Driver 18 for SQL Server};Server=db;Uid=app;Pwd={Xk9#mQ2p};\";", "{Xk9#mQ2p}")]
+    [DataRow("Driver={SQL Server};Server=db;Uid=app;Pwd={Xk9;mQ2p}}x};", "{Xk9;mQ2p}}x}")]
+    [DataRow("var cs = \"Server=db;User Id=app;Password=TopSecret#2025;\";", "TopSecret#2025")]
+    [DataRow("Server=db;User Id=app;Password=SampleXk9#2025;", "SampleXk9#2025")]
+    [DataRow("Server=db;User Id=app;Password=your_password_here;", null)]
+    [DataRow("Server=db;User Id=app;Password=MySecretPassword;", null)]
+    [DataRow("Server=db;User Id=app;Password={DbPassword};", null)]
+    [DataRow("var cs = $\"Server=db;Password={config[\"pw\"]};\";", null)]
+    [DataRow("Server=db;User Id=app;Password={0};", null)]
     public void ConnectionStringRuleRequiresConnectionStringContext(string input, string? secret)
     {
         IReadOnlyList<Finding> findings = [.. ScanStrict("Program.cs", input)
@@ -240,12 +278,40 @@ public sealed class NativeCredentialLiteralDetectorTests
         }
     }
 
-    private static IReadOnlyList<Finding> ScanStrict(string fileName, string input)
+    /// <summary>
+    /// Verifies that a password matched by both <c>generic-api-key</c> and the strict password rule is reported once,
+    /// by the password rule.
+    /// </summary>
+    /// <remarks>
+    /// Regression coverage for the review of https://github.com/willibrandon/picket/pull/70. Gitleaks only lets a
+    /// non-generic rule take precedence over a generic one; native scans also rank a generic structured detector
+    /// above a generic regex.
+    /// </remarks>
+    [TestMethod]
+    public void GenericPasswordRuleTakesPrecedenceOverGenericApiKey()
+    {
+        const string Input = "private const string SMTP_PWD = \"Xk92mZq4LpRt7\";";
+        RuleSet defaultRules = PicketConfigLoader.LoadDefaultRuleSet();
+        RuleSet strictRules = PicketConfigLoader.LoadBuiltInRulePack(PicketRulePackNames.Strict);
+        CompiledRuleSet defaultOnly = CompiledRuleSet.Compile(defaultRules);
+        CompiledRuleSet combined = CompiledRuleSet.Compile(new RuleSet(
+            [.. defaultRules.Rules, .. strictRules.Rules],
+            [.. defaultRules.Allowlists, .. strictRules.Allowlists]));
+
+        Finding generic = Assert.ContainsSingle(ScanNative("Mail.cs", Input, defaultOnly));
+        Finding password = Assert.ContainsSingle(ScanNative("Mail.cs", Input, combined));
+
+        Assert.AreEqual("generic-api-key", generic.RuleID);
+        Assert.AreEqual(GenericPasswordRuleId, password.RuleID);
+        Assert.AreEqual("Xk92mZq4LpRt7", password.Secret);
+    }
+
+    private static IReadOnlyList<Finding> ScanNative(string fileName, string input, CompiledRuleSet rules)
     {
         return SecretScanner.Scan(new ScanRequest(
             Encoding.UTF8.GetBytes(input),
             fileName,
-            s_strictRules.Value,
+            rules,
             maxDecodeDepth: 0)
         {
             EnableNativeDetectors = true,
@@ -253,5 +319,10 @@ public sealed class NativeCredentialLiteralDetectorTests
             EnableRandomnessScoring = true,
             PositionKind = FindingPositionKind.UnicodeCodePointsExclusive,
         });
+    }
+
+    private static IReadOnlyList<Finding> ScanStrict(string fileName, string input)
+    {
+        return ScanNative(fileName, input, s_strictRules.Value);
     }
 }

@@ -190,21 +190,27 @@ Provides bounded byte-level parsing shared by credential assignment detectors.
 
 ### Methods
 
+- `CrossesEnclosingLiteral(ReadOnlySpan<byte> input, int valueOffset, int valueStart, int valueEnd)` - Returns whether a value read after an assignment operator crosses the string literal that encloses the key.
 - `EqualsAsciiIgnoreCase(ReadOnlySpan<byte> left, ReadOnlySpan<byte> lowercase)` - Compares ASCII text without regard to case.
+- `GetEnclosingQuote(ReadOnlySpan<byte> input, int offset)` - Returns the quote of a string literal that is still open at an offset.
 - `IsAsciiDigit(byte value)` - Returns whether a byte is an ASCII digit.
 - `IsAsciiLetter(byte value)` - Returns whether a byte is an ASCII letter.
 - `IsAsciiLower(byte value)` - Returns whether a byte is an ASCII lowercase letter.
 - `IsAsciiUpper(byte value)` - Returns whether a byte is an ASCII uppercase letter.
+- `IsConversionName(ReadOnlySpan<byte> name)` - Returns whether a method name converts its argument between strings and bytes.
 - `IsCredentialKey(ReadOnlySpan<byte> key)` - Returns whether a key names a password, secret, token, key, or other credential.
+- `IsDecodeHelperName(ReadOnlySpan<byte> name)` - Returns whether a method name decodes, decrypts, or deobfuscates its argument.
 - `IsExpansionParameter(ReadOnlySpan<byte> input, int keyStart)` - Returns whether a key is the parameter name of a ${name} or ${name:-default} expansion.
 - `IsKeyEcho(ReadOnlySpan<byte> key, ReadOnlySpan<byte> value)` - Returns whether a value repeats its key, ignoring case and separators.
 - `IsKeyStart(byte value)` - Returns whether a byte can start an assignment key.
 - `IsLiteralTerminated(ReadOnlySpan<byte> input, int offset)` - Returns whether a quoted literal ends the assigned expression.
+- `IsLookupName(ReadOnlySpan<byte> name)` - Returns whether a method name looks a value up by the name passed to it.
 - `IsPasswordKey(ReadOnlySpan<byte> key)` - Returns whether a key names a password.
 - `LineStartsWith(ReadOnlySpan<byte> input, int offset, ReadOnlySpan<byte> directive)` - Returns whether the line containing an offset starts with the given directive before the offset.
 - `ReadKeyEnd(ReadOnlySpan<byte> input, int offset)` - Returns the exclusive end of an assignment key or identifier run.
 - `SkipHorizontalWhitespace(ReadOnlySpan<byte> input, int offset)` - Skips spaces and tabs.
 - `SkipIdentifierContinuation(ReadOnlySpan<byte> input, int offset)` - Returns the exclusive end of a run that starts with a digit and cannot be a key.
+- `SkipKeyword(ReadOnlySpan<byte> input, int offset, ReadOnlySpan<byte> keyword)` - Skips a keyword, such as new or await, and the whitespace after it.
 - `ToLowerAscii(byte value)` - Converts an ASCII uppercase letter to lowercase.
 #### `TryReadAssignmentOperator(...)`
 
@@ -218,6 +224,20 @@ TryReadAssignmentOperator(
 ```
 
 Reads the assignment operator after a key and returns where its value starts.
+
+#### `TryReadCallee(...)`
+
+```csharp
+TryReadCallee(
+    ReadOnlySpan<byte> input,
+    int offset,
+    out int nameStart,
+    out int nameEnd,
+    out int argumentsStart
+)
+```
+
+Reads a called method name, such as Obfuscator.Decode( or Base64.getDecoder().decode(.
 
 #### `TryReadQuotedLiteral(...)`
 
@@ -593,6 +613,7 @@ Byte-oriented secret scanner.
 
 ### Methods
 
+- `ApplyGenericRulePrecedence(List<Finding> findings, bool preferStructuredGenericRules)` - Drops generic-rule findings whose secret is reported on the same line by a rule that takes precedence.
 - `Scan(ScanRequest)` - Scans a byte buffer and returns findings in rule evaluation order.
 
 ### Fields

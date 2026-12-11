@@ -278,8 +278,10 @@ as deliberate.
 - **Picket behavior:** Strict `git`, `dir`, and `stdin` reproduce that parsing,
   including how `dir` and `stdin` treat positional arguments. Native commands
   and compatibility commands selected with `--profile picket` also accept
-  `--redact <n>` when the next argument is an integer, and they reject
-  unexpected positional arguments.
+  `--redact <n>` when the next argument is an integer that does not name an
+  existing file or directory, and they reject unexpected positional arguments.
+  An integer that names an existing path, such as a directory named `2024`,
+  stays a path and the default full redaction applies.
 - **Mode/profile affected:** Picket-native commands and `--profile picket`.
 - **Reason:** `--redact 0` is a common way to write the option, and native
   commands should not silently redact everything or misread the value as a
@@ -288,6 +290,7 @@ as deliberate.
   strict mode, `picket dir --redact 0 .` still redacts all secrets, as Gitleaks
   does.
 - **Test name:** `NativeScanAcceptsSeparateRedactValue`,
+  `NativeScanReadsSeparateRedactValueThatNamesPathAsPath`,
   `DirectoryScanMatchesGitleaksSeparateRedactValueContract`,
   `StdinIgnoresPositionalArgumentsOnlyInCompatibilityMode`.
 - **Migration guidance:** Use `--redact=<n>` in scripts that must behave the
@@ -296,32 +299,46 @@ as deliberate.
 ## Archive Entry Integrity
 
 - **Upstream behavior:** With `--max-archive-depth`, Gitleaks reads ZIP
-  entries through `mholt/archives` and `klauspost/compress/zip`. That reader
-  fails an entry that decompresses past its declared size (`zip: not a valid
-  zip file`) and fails at the end of an entry whose CRC-32 does not match (`zip:
-  checksum error`). Gitleaks logs the error and drops the fragment that hit it
-  (`sources/file.go` `fileFragments`, `detect/detect.go` `DetectSource`). An
-  entry that fits in one fragment produces no findings, but fragments of a
-  larger entry that were read before the error are still scanned.
-- **Picket behavior:** Picket skips any ZIP entry that decompresses past its
-  declared size or whose content does not match the CRC-32 in the central
-  directory. It writes at most one warning of each kind per archive file:
-  `archive size metadata mismatch while reading <archive>: ...` or `archive
-  checksum mismatch while reading <archive>: <entry> has CRC-32 <actual> but
-  declares <declared>`.
+  entries through `mholt/archives` and `klauspost/compress/zip`. That reader's
+  `checksumReader` fails an entry that decompresses past its declared size
+  (`zip: not a valid zip file`), one that ends before its declared size
+  (`unexpected EOF`), and one whose CRC-32 does not match (`zip: checksum
+  error`). Without a data descriptor, a stored CRC-32 of zero is treated as
+  unset and not compared; with one, the descriptor's CRC-32 must equal the
+  central directory's and the content must match it. Gitleaks logs the error
+  and drops the fragment that hit it (`sources/file.go` `fileFragments`,
+  `detect/detect.go` `DetectSource`). An entry that fits in one fragment
+  produces no findings, but fragments of a larger entry that were read before
+  the error are still scanned.
+- **Picket behavior:** Picket skips any ZIP entry that decompresses past or
+  short of its declared size, or whose content does not match a nonzero CRC-32
+  in the central directory. It writes at most one warning of each kind per
+  archive file: `archive size metadata mismatch while reading <archive>: ...`
+  or `archive checksum mismatch while reading <archive>: <entry> has CRC-32
+  <actual> but declares <declared>`. Like Gitleaks, it scans an entry whose
+  stored CRC-32 is zero.
 - **Mode/profile affected:** All modes that read archives, including strict
   `dir --max-archive-depth`.
 - **Reason:** .NET 10 stops decoding a deflated entry at its declared
   size, and .NET 10.0.16 (CVE-2026-133285) does the same for stored entries, so
   an understated size truncates the entry instead of over-reading it. The
   CRC-32 is what still reveals the hidden bytes. Dropping the whole entry also
-  matches .NET 11, which rejects CRC-32 mismatches itself.
-- **User impact:** A damaged ZIP entry produces a warning and no findings. For
-  entries larger than one Gitleaks fragment (about 100 KB), Gitleaks can still
-  report findings, and exit with the leaks code, from the part it read before
-  the error.
+  matches .NET 11, which rejects CRC-32 mismatches itself. .NET 10 does not
+  expose an entry's data descriptor flag.
+- **User impact:** A damaged ZIP entry produces a warning and no findings. Three
+  cases still differ, all in damaged or crafted archives:
+  - For entries larger than one Gitleaks fragment (about 100 KB), Gitleaks can
+    still report findings, and exit with the leaks code, from the part it read
+    before the error. Picket reports none.
+  - An entry with a stored CRC-32 of zero and an understated size is truncated
+    to its declared size by .NET, so Picket scans that declared content, while
+    Gitleaks reports the over-read and scans nothing.
+  - An entry with a data descriptor whose central directory CRC-32 is zero is
+    scanned by Picket, while Gitleaks reports a checksum error.
 - **Test name:** `EnumerateRejectsZipEntryWithUnderstatedUncompressedSize`,
   `EnumerateRejectsDeflatedZipEntryWithUnderstatedUncompressedSize`,
-  `EnumerateRejectsZipEntryWithChecksumMismatch`.
+  `EnumerateRejectsZipEntryWithOverstatedUncompressedSize`,
+  `EnumerateRejectsZipEntryWithChecksumMismatch`,
+  `EnumerateScansZipEntryWithZeroChecksum`.
 - **Migration guidance:** Repair or re-create the archive, or extract it with a
   tool that reports the damage and scan the extracted files.

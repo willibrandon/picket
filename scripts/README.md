@@ -68,6 +68,7 @@ Current utilities:
 | `Build-ZstandardMusl.cs` | Build the pinned decompression-only zstandard runtime used by musl release artifacts. |
 | `Calibrate-RandomnessModel.cs` | Reproduce and verify the native randomness model coefficients and holdout metrics. |
 | `Evaluate-BpeRandomness.cs` | Reproduce and verify the reviewed BPE randomness evaluation without adding tokenizer packages to shipped projects. |
+| `Evaluate-RandomnessShapes.cs` | Measure how the native randomness model scores generated token shapes and structured values, and optionally compare native `generic-api-key` findings with a Gitleaks binary. |
 | `Capture-UpstreamPins.cs` | Refresh or print upstream reference clone pins. |
 | `Capture-GitleaksOracle.cs` | Capture pinned Gitleaks oracle reports. |
 | `Capture-CompatibilityOracle.cs` | Capture side-by-side Gitleaks/Picket oracle bundles. |

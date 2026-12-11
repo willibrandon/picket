@@ -15,9 +15,78 @@ internal static class NativeCredentialSyntax
     internal const int MaxKeyLength = 128;
 
     private const int MaxAccessorListLength = 48;
+    private const int MaxCalleeLength = 128;
+    private const int MaxGenericArgumentLength = 32;
     private const int MaxKeyTerminatorLength = 4;
+    private const int MaxLineLookbehind = 1024;
     private const int MaxPaddingLength = 64;
     private const int MaxTypeAnnotationLength = 64;
+
+    private static readonly byte[][] s_decodeHelperNames =
+    [
+        "decode"u8.ToArray(),
+        "decrypt"u8.ToArray(),
+        "deobfuscate"u8.ToArray(),
+        "unobfuscate"u8.ToArray(),
+        "unprotect"u8.ToArray(),
+        "unscramble"u8.ToArray(),
+        "descramble"u8.ToArray(),
+        "frombase64"u8.ToArray(),
+        "atob"u8.ToArray(),
+        "unhex"u8.ToArray(),
+    ];
+
+    // Calls that convert a literal between strings and bytes without changing what it holds, such as
+    // Encoding.UTF8.GetBytes("...") inside a decrypt call.
+    private static readonly byte[][] s_conversionNames =
+    [
+        "bytearray"u8.ToArray(),
+        "bytes"u8.ToArray(),
+        "encode"u8.ToArray(),
+        "from"u8.ToArray(),
+        "getbytes"u8.ToArray(),
+        "getstring"u8.ToArray(),
+        "str"u8.ToArray(),
+        "string"u8.ToArray(),
+        "toarray"u8.ToArray(),
+        "tobytes"u8.ToArray(),
+        "tochararray"u8.ToArray(),
+    ];
+
+    // Calls whose literal argument names where a value comes from, such as GetSetting("..."), getenv("..."),
+    // ReadAllText("..."), Prompt("..."), or a localization lookup such as T("...").
+    private static readonly byte[][] s_lookupNamePrefixes =
+    [
+        "ask"u8.ToArray(),
+        "fetch"u8.ToArray(),
+        "find"u8.ToArray(),
+        "get"u8.ToArray(),
+        "input"u8.ToArray(),
+        "load"u8.ToArray(),
+        "lookup"u8.ToArray(),
+        "prompt"u8.ToArray(),
+        "query"u8.ToArray(),
+        "read"u8.ToArray(),
+        "request"u8.ToArray(),
+        "require"u8.ToArray(),
+        "resolve"u8.ToArray(),
+        "retrieve"u8.ToArray(),
+    ];
+
+    private static readonly byte[][] s_lookupNames =
+    [
+        "_"u8.ToArray(),
+        "env"u8.ToArray(),
+        "environ"u8.ToArray(),
+        "gettext"u8.ToArray(),
+        "i18n"u8.ToArray(),
+        "l"u8.ToArray(),
+        "localize"u8.ToArray(),
+        "nameof"u8.ToArray(),
+        "t"u8.ToArray(),
+        "tr"u8.ToArray(),
+        "translate"u8.ToArray(),
+    ];
 
     private static readonly byte[][] s_passwordKeySuffixes =
     [
@@ -477,6 +546,251 @@ internal static class NativeCredentialSyntax
     }
 
     /// <summary>
+    /// Skips a keyword, such as <c>new</c> or <c>await</c>, and the whitespace after it.
+    /// </summary>
+    /// <param name="input">The scanned input.</param>
+    /// <param name="offset">The first byte to inspect.</param>
+    /// <param name="keyword">The lowercase keyword.</param>
+    /// <returns>The offset after the keyword and its whitespace, or <paramref name="offset" /> when it is absent.</returns>
+    internal static int SkipKeyword(ReadOnlySpan<byte> input, int offset, ReadOnlySpan<byte> keyword)
+    {
+        int end = offset + keyword.Length;
+        return end < input.Length
+            && input.Slice(offset, keyword.Length).SequenceEqual(keyword)
+            && input[end] is (byte)' ' or (byte)'\t'
+                ? SkipHorizontalWhitespace(input, end)
+                : offset;
+    }
+
+    /// <summary>
+    /// Reads a called method name, such as <c>Obfuscator.Decode(</c> or <c>Base64.getDecoder().decode(</c>.
+    /// </summary>
+    /// <param name="input">The scanned input.</param>
+    /// <param name="offset">The first byte of the callee.</param>
+    /// <param name="nameStart">The first byte of the invoked method name, excluding its receiver.</param>
+    /// <param name="nameEnd">The exclusive end of the invoked method name.</param>
+    /// <param name="argumentsStart">The offset after the opening parenthesis.</param>
+    /// <returns><see langword="true" /> when a member-access chain ending in a call was read.</returns>
+    /// <remarks>
+    /// Receivers can use <c>.</c> and <c>::</c>, generic arguments such as <c>Get&lt;string&gt;</c>, and empty calls
+    /// inside the chain.
+    /// </remarks>
+    internal static bool TryReadCallee(
+        ReadOnlySpan<byte> input,
+        int offset,
+        out int nameStart,
+        out int nameEnd,
+        out int argumentsStart)
+    {
+        nameStart = 0;
+        nameEnd = 0;
+        argumentsStart = 0;
+        int limit = Math.Min(input.Length, offset + MaxCalleeLength);
+        while (offset < limit && IsKeyStart(input[offset]))
+        {
+            int segmentStart = offset;
+            while (offset < limit && (IsKeyStart(input[offset]) || IsAsciiDigit(input[offset])))
+            {
+                offset++;
+            }
+
+            int segmentEnd = offset;
+            if (offset < limit && input[offset] == (byte)'<')
+            {
+                int genericEnd = input.Slice(offset, Math.Min(MaxGenericArgumentLength, limit - offset)).IndexOf((byte)'>');
+                if (genericEnd < 0)
+                {
+                    return false;
+                }
+
+                offset += genericEnd + 1;
+            }
+
+            if (offset >= limit)
+            {
+                return false;
+            }
+
+            if (input[offset] == (byte)'(')
+            {
+                // Empty calls inside a member chain, such as Base64.getDecoder().decode(...).
+                if (offset + 2 < input.Length && input[offset + 1] == (byte)')' && input[offset + 2] == (byte)'.')
+                {
+                    offset += 3;
+                    continue;
+                }
+
+                nameStart = segmentStart;
+                nameEnd = segmentEnd;
+                argumentsStart = offset + 1;
+                return true;
+            }
+
+            if (input[offset] == (byte)'.')
+            {
+                offset++;
+            }
+            else if (input[offset] == (byte)':' && offset + 1 < input.Length && input[offset + 1] == (byte)':')
+            {
+                offset += 2;
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Returns whether a method name decodes, decrypts, or deobfuscates its argument.
+    /// </summary>
+    /// <param name="name">The invoked method name.</param>
+    /// <returns>
+    /// <see langword="true" /> when the name contains <c>decode</c>, <c>decrypt</c>, <c>deobfuscate</c>,
+    /// <c>unobfuscate</c>, <c>unprotect</c>, <c>unscramble</c>, <c>descramble</c>, <c>frombase64</c>, <c>atob</c>, or
+    /// <c>unhex</c>.
+    /// </returns>
+    internal static bool IsDecodeHelperName(ReadOnlySpan<byte> name)
+    {
+        foreach (byte[] helperName in s_decodeHelperNames)
+        {
+            if (ContainsAsciiIgnoreCase(name, helperName))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Returns whether a method name converts its argument between strings and bytes.
+    /// </summary>
+    /// <param name="name">The invoked method name.</param>
+    /// <returns><see langword="true" /> for conversions such as <c>GetBytes</c>, <c>Buffer.from</c>, or <c>bytes</c>.</returns>
+    internal static bool IsConversionName(ReadOnlySpan<byte> name)
+    {
+        foreach (byte[] conversionName in s_conversionNames)
+        {
+            if (EqualsAsciiIgnoreCase(name, conversionName))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Returns whether a method name looks a value up by the name passed to it.
+    /// </summary>
+    /// <param name="name">The invoked method name.</param>
+    /// <returns>
+    /// <see langword="true" /> for configuration, environment, file, prompt, and localization lookups such as
+    /// <c>GetSetting</c>, <c>getenv</c>, <c>ReadAllText</c>, <c>Prompt</c>, or <c>T</c>.
+    /// </returns>
+    internal static bool IsLookupName(ReadOnlySpan<byte> name)
+    {
+        foreach (byte[] lookupName in s_lookupNames)
+        {
+            if (EqualsAsciiIgnoreCase(name, lookupName))
+            {
+                return true;
+            }
+        }
+
+        foreach (byte[] prefix in s_lookupNamePrefixes)
+        {
+            if (name.Length >= prefix.Length && EqualsAsciiIgnoreCase(name[..prefix.Length], prefix))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Returns the quote of a string literal that is still open at an offset.
+    /// </summary>
+    /// <param name="input">The scanned input.</param>
+    /// <param name="offset">The offset to inspect.</param>
+    /// <returns>
+    /// The opening quote byte, or <c>0</c> when no literal is open or the line start lies beyond the lookbehind bound.
+    /// </returns>
+    /// <remarks>
+    /// Literal state is read from the start of the line. Backslash escapes are skipped, and doubled quotes close and
+    /// reopen a literal, which leaves the state unchanged. This lets detectors recognize a key written inside a
+    /// literal, such as <c>"Password=" &amp; value</c> or <c>print("Password:", value)</c>, where the next quote
+    /// closes that literal instead of opening a value.
+    /// </remarks>
+    internal static byte GetEnclosingQuote(ReadOnlySpan<byte> input, int offset)
+    {
+        int lineStart = offset;
+        int limit = Math.Max(0, offset - MaxLineLookbehind);
+        while (lineStart > limit && input[lineStart - 1] is not ((byte)'\r' or (byte)'\n'))
+        {
+            lineStart--;
+        }
+
+        if (lineStart > 0 && input[lineStart - 1] is not ((byte)'\r' or (byte)'\n'))
+        {
+            return 0;
+        }
+
+        byte quote = 0;
+        for (int i = lineStart; i < offset; i++)
+        {
+            byte current = input[i];
+            if (quote == 0)
+            {
+                if (current is (byte)'"' or (byte)'\'' or (byte)'`')
+                {
+                    quote = current;
+                }
+            }
+            else if (current == (byte)'\\')
+            {
+                i++;
+            }
+            else if (current == quote)
+            {
+                quote = 0;
+            }
+        }
+
+        return quote;
+    }
+
+    /// <summary>
+    /// Returns whether a value read after an assignment operator crosses the string literal that encloses the key.
+    /// </summary>
+    /// <param name="input">The scanned input.</param>
+    /// <param name="valueOffset">The offset after the assignment operator and before any value quote.</param>
+    /// <param name="valueStart">The value start, after its opening quote when it is quoted.</param>
+    /// <param name="valueEnd">The exclusive value end.</param>
+    /// <returns>
+    /// <see langword="true" /> when the value opens with the enclosing quote or contains it, so it is code between
+    /// two literals rather than a value.
+    /// </returns>
+    /// <remarks>
+    /// A key written inside a literal, as in <c>"Password=" &amp; txtPwd.Text</c> or
+    /// <c>print("Password:", user["pw"])</c>, is followed by the quote that closes that literal, not by a value. A
+    /// nested value in the other quote style, as in <c>"...;Password='Xk9#mQ2p';"</c>, stays inside the enclosing
+    /// literal; one that contains its quote, as in <c>"...;Password='" + pwd + "';"</c>, spans code between two
+    /// literals.
+    /// </remarks>
+    internal static bool CrossesEnclosingLiteral(ReadOnlySpan<byte> input, int valueOffset, int valueStart, int valueEnd)
+    {
+        byte enclosingQuote = GetEnclosingQuote(input, valueOffset);
+        return enclosingQuote != 0
+            && ((valueStart > 0 && input[valueStart - 1] == enclosingQuote)
+                || input[valueStart..valueEnd].IndexOf(enclosingQuote) >= 0);
+    }
+
+    /// <summary>
     /// Returns whether the line containing an offset starts with the given directive before the offset.
     /// </summary>
     /// <param name="input">The scanned input.</param>
@@ -573,6 +887,19 @@ internal static class NativeCredentialSyntax
     internal static bool IsAsciiDigit(byte value)
     {
         return value is >= (byte)'0' and <= (byte)'9';
+    }
+
+    private static bool ContainsAsciiIgnoreCase(ReadOnlySpan<byte> value, ReadOnlySpan<byte> lowercase)
+    {
+        for (int i = 0; i <= value.Length - lowercase.Length; i++)
+        {
+            if (EqualsAsciiIgnoreCase(value.Slice(i, lowercase.Length), lowercase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static int FindNormalizedSuffix(ReadOnlySpan<byte> key, ReadOnlySpan<byte> suffix)

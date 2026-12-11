@@ -2424,7 +2424,7 @@ public sealed partial class RepositoryConventionTests
     {
         string root = FindRepositoryRoot();
         string[] scripts = [.. EnumerateFileBasedAppFiles(root).Order(StringComparer.Ordinal)];
-        Assert.HasCount(16, scripts);
+        Assert.HasCount(17, scripts);
 
         foreach (string scriptPath in scripts)
         {
@@ -2708,8 +2708,8 @@ public sealed partial class RepositoryConventionTests
             (string stdout, string stderr) = await WaitForExitAndReadOutputAsync(process, TestContext.CancellationToken).ConfigureAwait(false);
 
             Assert.AreEqual(0, process.ExitCode, string.Concat(stdout, stderr));
-            Assert.Contains("accuracy: 0.996094", stdout);
-            Assert.Contains("brier score: 0.022822", stdout);
+            Assert.Contains("accuracy: 0.998047", stdout);
+            Assert.Contains("brier score: 0.022121", stdout);
             Assert.Contains("likely-random precision: 1.000000", stdout);
             Assert.Contains("maximum checked-in score delta: 0.000000", stdout);
         }
@@ -2742,10 +2742,10 @@ public sealed partial class RepositoryConventionTests
 
             Assert.AreEqual(0, process.ExitCode, string.Concat(stdout, stderr));
             Assert.Contains("baseline", stdout);
-            Assert.Contains("  likely-structured recall: 0.759766", stdout);
+            Assert.Contains("  likely-structured recall: 0.746094", stdout);
             Assert.Contains("candidate", stdout);
-            Assert.Contains("  likely-structured recall: 0.802734", stdout);
-            Assert.Contains("quality gate: pass", stdout);
+            Assert.Contains("  likely-structured recall: 0.810547", stdout);
+            Assert.Contains("quality gate: fail", stdout);
             Assert.Contains("shipped-threshold gate: fail", stdout);
             Assert.Contains("decision: reject", stdout);
 

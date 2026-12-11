@@ -1252,7 +1252,7 @@ Use the grouped index to jump to the workflow you need.
               <td data-label="Option"><code>--redact</code></td>
               <td data-label="Value"><code>n</code></td>
               <td data-label="Required">Optional</td>
-              <td data-label="Description">Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%. Without n, hides 100%.</td>
+              <td data-label="Description">Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%. Without n, hides 100%. A separate n that names an existing file or directory is read as a path; use --redact=n there.</td>
             </tr>
             <tr>
               <td data-label="Option"><code>-?, -h, --help</code></td>
@@ -2329,7 +2329,7 @@ Use the grouped index to jump to the workflow you need.
               <td data-label="Option"><code>--redact</code></td>
               <td data-label="Value"><code>n</code></td>
               <td data-label="Required">Optional</td>
-              <td data-label="Description">Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%. Without n, hides 100%.</td>
+              <td data-label="Description">Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%. Without n, hides 100%. A separate n that names an existing file or directory is read as a path; use --redact=n there.</td>
             </tr>
             <tr>
               <td data-label="Option"><code>-?, -h, --help</code></td>
@@ -3094,7 +3094,7 @@ Use the grouped index to jump to the workflow you need.
               <td data-label="Option"><code>--redact</code></td>
               <td data-label="Value"><code>n</code></td>
               <td data-label="Required">Optional</td>
-              <td data-label="Description">Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%. Without n, hides 100%. Strict Gitleaks-compatible scans read n only from --redact=n; with --profile picket, --redact n is also accepted.</td>
+              <td data-label="Description">Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%. Without n, hides 100%. Strict Gitleaks-compatible scans read n only from --redact=n; with --profile picket, --redact n is also accepted unless n names an existing file or directory.</td>
             </tr>
             <tr>
               <td data-label="Option"><code>-?, -h, --help</code></td>
@@ -3317,7 +3317,7 @@ Use the grouped index to jump to the workflow you need.
               <td data-label="Option"><code>--redact</code></td>
               <td data-label="Value"><code>n</code></td>
               <td data-label="Required">Optional</td>
-              <td data-label="Description">Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%. Without n, hides 100%. Strict Gitleaks-compatible scans read n only from --redact=n; with --profile picket, --redact n is also accepted.</td>
+              <td data-label="Description">Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%. Without n, hides 100%. Strict Gitleaks-compatible scans read n only from --redact=n; with --profile picket, --redact n is also accepted unless n names an existing file or directory.</td>
             </tr>
             <tr>
               <td data-label="Option"><code>-?, -h, --help</code></td>
@@ -3505,7 +3505,7 @@ Use the grouped index to jump to the workflow you need.
               <td data-label="Option"><code>--redact</code></td>
               <td data-label="Value"><code>n</code></td>
               <td data-label="Required">Optional</td>
-              <td data-label="Description">Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%. Without n, hides 100%. Strict Gitleaks-compatible scans read n only from --redact=n; with --profile picket, --redact n is also accepted.</td>
+              <td data-label="Description">Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%. Without n, hides 100%. Strict Gitleaks-compatible scans read n only from --redact=n; with --profile picket, --redact n is also accepted unless n names an existing file or directory.</td>
             </tr>
             <tr>
               <td data-label="Option"><code>-?, -h, --help</code></td>
@@ -3788,7 +3788,7 @@ Use the grouped index to jump to the workflow you need.
               <td data-label="Option"><code>--redact</code></td>
               <td data-label="Value"><code>n</code></td>
               <td data-label="Required">Optional</td>
-              <td data-label="Description">Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%. Without n, hides 100%.</td>
+              <td data-label="Description">Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%. Without n, hides 100%. A separate n that names an existing file or directory is read as a path; use --redact=n there.</td>
             </tr>
             <tr>
               <td data-label="Option"><code>-?, -h, --help</code></td>

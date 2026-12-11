@@ -29,17 +29,17 @@ public sealed class SecretRandomnessReportTests
         string html = PicketHtmlReportWriter.Write([finding], [rule]);
         string junit = PicketJunitReportWriter.Write([finding], [rule]);
 
-        Assert.Contains("\"randomness\":{\"model\":\"picket-random-v2\",\"score\":0.916768", json);
+        Assert.Contains("\"randomness\":{\"model\":\"picket-random-v2\",\"score\":0.922528", json);
         Assert.Contains("\"randomnessThreshold\":0.8", json);
-        Assert.Contains("\"randomness\":{\"model\":\"picket-random-v2\",\"score\":0.916768", jsonl);
+        Assert.Contains("\"randomness\":{\"model\":\"picket-random-v2\",\"score\":0.922528", jsonl);
         Assert.Contains("RandomnessModel,RandomnessScore,RandomnessClassification", csv);
-        Assert.Contains("picket-random-v2,0.916768,likely-random", csv);
+        Assert.Contains("picket-random-v2,0.922528,likely-random", csv);
         Assert.Contains("randomnessModel,randomnessScore,randomnessClassification", toon);
-        Assert.Contains("picket-random-v2,0.916768,likely-random", toon);
+        Assert.Contains("picket-random-v2,0.922528,likely-random", toon);
         Assert.Contains("\"randomness\": {", sarif);
         Assert.Contains("\"encodedTextSignal\": 0", sarif);
         Assert.Contains("Randomness Model", html);
-        Assert.Contains("0.916768 (likely-random)", html);
+        Assert.Contains("0.922528 (likely-random)", html);
         Assert.Contains("&#34;randomness&#34;:{", junit);
     }
 

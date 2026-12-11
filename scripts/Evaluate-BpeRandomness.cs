@@ -117,9 +117,9 @@ internal static class BpeRandomnessEvaluationApp
         }
 
         bool metricsMatch = MatchesExpectedMetrics(baseline, candidate)
-            && MatchesExpectedThresholdAccuracy(baselineThresholdAccuracy, [0.996094, 0.995117, 0.996094])
-            && MatchesExpectedThresholdAccuracy(candidateThresholdAccuracy, [0.996094, 0.997070, 0.994141]);
-        if (!metricsMatch || !qualityGate || accepted)
+            && MatchesExpectedThresholdAccuracy(baselineThresholdAccuracy, [0.998047, 0.998047, 0.997070])
+            && MatchesExpectedThresholdAccuracy(candidateThresholdAccuracy, [0.996094, 0.998047, 0.995117]);
+        if (!metricsMatch || qualityGate || thresholdGate || accepted)
         {
             Console.Error.WriteLine("BPE randomness evaluation no longer matches the reviewed decision");
             return 1;
@@ -379,16 +379,16 @@ internal static class BpeRandomnessEvaluationApp
         (double Accuracy, double Brier, double RandomPrecision, double RandomRecall, double StructuredRecall) baseline,
         (double Accuracy, double Brier, double RandomPrecision, double RandomRecall, double StructuredRecall) candidate)
     {
-        return IsClose(baseline.Accuracy, 0.996094)
-            && IsClose(baseline.Brier, 0.022822)
+        return IsClose(baseline.Accuracy, 0.998047)
+            && IsClose(baseline.Brier, 0.022121)
             && IsClose(baseline.RandomPrecision, 1)
-            && IsClose(baseline.RandomRecall, 0.910156)
-            && IsClose(baseline.StructuredRecall, 0.759766)
+            && IsClose(baseline.RandomRecall, 0.921875)
+            && IsClose(baseline.StructuredRecall, 0.746094)
             && IsClose(candidate.Accuracy, 0.996094)
-            && IsClose(candidate.Brier, 0.019472)
+            && IsClose(candidate.Brier, 0.019529)
             && IsClose(candidate.RandomPrecision, 1)
-            && IsClose(candidate.RandomRecall, 0.935547)
-            && IsClose(candidate.StructuredRecall, 0.802734);
+            && IsClose(candidate.RandomRecall, 0.945312)
+            && IsClose(candidate.StructuredRecall, 0.810547);
     }
 
     /// <summary>

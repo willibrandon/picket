@@ -90,6 +90,7 @@ internal static class NativePasswordAssignmentDetector
             offset++;
         }
 
+        int valueOffset = offset;
         byte quote = 0;
         if (offset < input.Length && input[offset] is (byte)'\'' or (byte)'"' or (byte)'`')
         {
@@ -106,7 +107,8 @@ internal static class NativePasswordAssignmentDetector
         valueEnd = offset;
         return valueEnd > valueStart
             && valueEnd - valueStart <= MaxValueLength
-            && (quote == 0 || offset < input.Length && input[offset] == quote);
+            && (quote == 0 || offset < input.Length && input[offset] == quote)
+            && !NativeCredentialSyntax.CrossesEnclosingLiteral(input, valueOffset, valueStart, valueEnd);
     }
 
     private static bool IsCandidateValue(ReadOnlySpan<byte> value)

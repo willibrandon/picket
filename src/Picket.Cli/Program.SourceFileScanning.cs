@@ -499,7 +499,7 @@ internal static partial class Program
             }
 
             AddUniqueFindings(findings, seen, deferredFindings);
-            return SecretScanner.ApplyGitleaksGenericRulePrecedence(findings);
+            return SecretScanner.ApplyGenericRulePrecedence(findings, preferStructuredGenericRules: true);
         }
         finally
         {

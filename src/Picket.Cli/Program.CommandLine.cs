@@ -1234,10 +1234,14 @@ internal static partial class Program
         {
             // Gitleaks declares --redact with NoOptDefVal = "100", so strict compatibility
             // commands treat a following token as a positional argument. Picket-native
-            // commands follow the advertised "--redact <n>" form when the next token is an integer.
+            // commands follow the advertised "--redact <n>" form when the next token is an integer
+            // that does not name an existing file or directory, so "--redact 2024" still scans a
+            // directory named 2024, with the default full redaction.
             if (!allowSeparateValue
                 || index + 1 >= args.Length
-                || !IsIntegerToken(args[index + 1]))
+                || !IsIntegerToken(args[index + 1])
+                || File.Exists(args[index + 1])
+                || Directory.Exists(args[index + 1]))
             {
                 redactionPercent = 100;
                 return true;
