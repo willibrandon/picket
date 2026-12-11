@@ -210,6 +210,7 @@
         "dependencies": {
           "Scout.IO.Globbing": "[0.4.8, )",
           "Scout.IO.Ignore": "[0.4.8, )",
+          "System.IO.Hashing": "[10.0.16, )",
           "ZstdNet": "[1.5.7, )"
         }
       },
@@ -263,6 +264,12 @@
         "requested": "[5.0.0, )",
         "resolved": "5.0.0",
         "contentHash": "SxHB3nuNrpptVk+vZ/F+7OHEpoHUIKKMl02bUmYHQr1r+glbZQxs7pRtsf4ENO29TVm2TH3AEeep2fJcy92oYw=="
+      },
+      "System.IO.Hashing": {
+        "type": "CentralTransitive",
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "bu1jJucgnXHL1SYdQhNoIc996eWpeq8VibqDpXvd2k31/jpSpBCJHk+ABh78tI0OuUcPtMv0ZX9apZS0h70P8w=="
       },
       "ZstdNet": {
         "type": "CentralTransitive",

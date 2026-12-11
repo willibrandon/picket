@@ -61,6 +61,15 @@ public sealed class GitPatchFragment(
     /// </summary>
     public string Message { get; } = message ?? string.Empty;
 
+    /// <summary>
+    /// Gets a value indicating whether the fragment stands for an added binary file rather than added patch lines.
+    /// </summary>
+    /// <remarks>
+    /// Binary fragments are produced only when <see cref="GitScanOptions.ReportBinaryFiles" /> is enabled. Their
+    /// <see cref="Input" /> is empty because scanners evaluate only path-only rules for them.
+    /// </remarks>
+    public bool IsBinary { get; init; }
+
     private static string RequireText(string value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);

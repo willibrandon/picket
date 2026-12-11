@@ -2,7 +2,7 @@ namespace Picket.Compat;
 
 internal static class EmbeddedPicketConfig
 {
-    internal const string SourceVersion = "picket-2026-07-28";
+    internal const string SourceVersion = "picket-2026-12-10";
 
     internal static string Toml { get; } = CreateToml();
 
@@ -245,6 +245,7 @@ negativeExamples = [
     "password = \"correct horse battery staple\"",
     "password = \"${DATABASE_PASSWORD}\"",
     '''{{passwordTemplateReference}}''',
+    '''cn.ConnectionString = "Server=db;User ID=sa;Password=" & txtPassword.Text & ";"''',
 ]
 
 [[rules]]

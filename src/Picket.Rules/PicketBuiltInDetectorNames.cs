@@ -41,9 +41,19 @@ public static class PicketBuiltInDetectorNames
     public const string NpmCredentials = "npm-credentials";
 
     /// <summary>
+    /// Gets the detector for credential literals passed through decode, decrypt, or deobfuscation helpers.
+    /// </summary>
+    public const string ObfuscatedCredential = "obfuscated-credential";
+
+    /// <summary>
     /// Gets the detector for generated password assignments.
     /// </summary>
     public const string PasswordAssignment = "password-assignment";
+
+    /// <summary>
+    /// Gets the detector for password literals assigned in code or configuration.
+    /// </summary>
+    public const string PasswordLiteral = "password-literal";
 
     /// <summary>
     /// Returns whether a name identifies a built-in detector.
@@ -61,6 +71,8 @@ public static class PicketBuiltInDetectorNames
             or KubernetesSecret
             or McpServerCredentials
             or NpmCredentials
-            or PasswordAssignment;
+            or ObfuscatedCredential
+            or PasswordAssignment
+            or PasswordLiteral;
     }
 }

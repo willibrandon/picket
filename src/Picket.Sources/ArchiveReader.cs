@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Formats.Tar;
 using System.IO.Compression;
+using System.IO.Hashing;
 
 namespace Picket.Sources;
 
@@ -197,6 +198,27 @@ internal static class ArchiveReader
             using Stream entryStream = entry.Open();
             if (!TryReadStreamBytes(displayPath, entryStream, entry.Length, entry.CompressedLength, maxEntryBytes, budget, out byte[] entryContent))
             {
+                continue;
+            }
+
+            // Gitleaks reads ZIP entries through mholt/archives and klauspost/compress/zip, whose checksumReader fails an
+            // entry that ends before its declared size (io.ErrUnexpectedEOF). .NET returns the shorter content instead.
+            if (entryContent.LongLength != entry.Length)
+            {
+                budget.ReportSizeMetadataMismatch(displayPath, entry.Length, entryContent.LongLength);
+                continue;
+            }
+
+            // An entry that decompresses to more than its declared size is not always visible as an over-read:
+            // deflate entries stop at the declared size, and .NET 10.0.16 (CVE-2026-133285) bounds stored entries
+            // the same way. The central directory CRC-32 still covers the real content, so a truncated or altered
+            // entry fails this check. Like klauspost/compress/zip for an entry without a data descriptor, a stored
+            // CRC-32 of zero is treated as unset and not compared. .NET 11 (dotnet/runtime#124766) validates the
+            // same checksum.
+            uint actualCrc32 = entry.Crc32 == 0 ? 0 : Crc32.HashToUInt32(entryContent);
+            if (actualCrc32 != entry.Crc32)
+            {
+                budget.ReportChecksumMismatch(displayPath, normalizedEntryPath, entry.Crc32, actualCrc32);
                 continue;
             }
 

@@ -16,10 +16,10 @@ return RandomnessModelCalibrationApp.Run(args);
 internal static class RandomnessModelCalibrationApp
 {
     /// <summary>The number of independent holdout samples generated for each class.</summary>
-    private const int HoldoutSamplesPerClass = 256;
+    private const int HoldoutSamplesPerClass = 512;
 
     /// <summary>The number of training samples generated for each class.</summary>
-    private const int TrainingSamplesPerClass = 1024;
+    private const int TrainingSamplesPerClass = 2048;
 
     /// <summary>The maximum accepted score difference from checked-in coefficients.</summary>
     private const double MaximumVerificationDelta = 0.000002;

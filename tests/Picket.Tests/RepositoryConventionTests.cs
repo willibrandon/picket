@@ -737,7 +737,7 @@ public sealed partial class RepositoryConventionTests
         Assert.Contains("Build-ZstandardMusl.cs", releaseWorkflow);
         Assert.Contains("Publish-LinuxMusl.cs", ciWorkflow);
         Assert.Contains("Publish-LinuxMusl.cs", releaseWorkflow);
-        Assert.Contains("mcr.microsoft.com/dotnet/sdk@sha256:8a339f2175a99aad64cd618450303b8361d565eebbdf8aad95cdf8e6b54ab9d3", ReadRepositoryFile("scripts/Publish-LinuxMusl.cs"));
+        Assert.Contains("mcr.microsoft.com/dotnet/sdk@sha256:e4be83b20d621e67254c8f1f196565b9e1a00d4a5c40f5134261c9026d7f2901", ReadRepositoryFile("scripts/Publish-LinuxMusl.cs"));
         Assert.Contains("Smoke test Linux musl zstandard scan", ciWorkflow);
         Assert.Contains("Smoke test Linux musl zstandard scan", releaseWorkflow);
         Assert.Contains("musl-tools zstd", ciWorkflow);
@@ -827,8 +827,9 @@ public sealed partial class RepositoryConventionTests
         Assert.Contains("npm exec -- tfx extension create", workflow);
         Assert.DoesNotContain("npx --yes", workflow);
         Assert.Contains("\"brace-expansion\": \"5.0.12\"", azureDevOpsPackage);
-        Assert.Contains("\"glob\": \"14.0.3\"", azureDevOpsPackage);
-        Assert.Contains("\"minimatch\": \"11.0.4\"", azureDevOpsPackage);
+        Assert.Contains("\"cross-spawn\": \"7.1.2\"", azureDevOpsPackage);
+        Assert.Contains("\"glob\": \"14.0.9\"", azureDevOpsPackage);
+        Assert.Contains("\"minimatch\": \"11.0.12\"", azureDevOpsPackage);
         Assert.Contains("\"tfx-cli\": \"0.23.4\"", azureDevOpsPackage);
         Assert.Contains("\"node_modules/tfx-cli\"", azureDevOpsLock);
         Assert.Contains("--manifest-globs vss-extension.json", workflow);
@@ -2207,11 +2208,13 @@ public sealed partial class RepositoryConventionTests
         Assert.Contains("Gitleaks-compatible default", ruleCatalog);
         Assert.Contains("Picket-native additions", ruleCatalog);
         Assert.Contains("`picket-default` | 45", ruleCatalog);
-        Assert.Contains("`picket-strict` | 3", ruleCatalog);
+        Assert.Contains("`picket-strict` | 5", ruleCatalog);
         Assert.Contains("`picket-experimental` | 2", ruleCatalog);
         Assert.Contains("picket-aws-access-key-pair", ruleCatalog);
         Assert.Contains("picket-cast-ai-api-key", ruleCatalog);
         Assert.Contains("picket-strict-basic-authorization", ruleCatalog);
+        Assert.Contains("picket-strict-generic-password", ruleCatalog);
+        Assert.Contains("picket-strict-obfuscated-credential", ruleCatalog);
         Assert.Contains("picket-experimental-bearer-token", ruleCatalog);
         Assert.Contains("picket-github-fine-grained-personal-access-token", ruleCatalog);
         Assert.Contains("offline:aws-access-key-pair", ruleCatalog);
@@ -2421,7 +2424,7 @@ public sealed partial class RepositoryConventionTests
     {
         string root = FindRepositoryRoot();
         string[] scripts = [.. EnumerateFileBasedAppFiles(root).Order(StringComparer.Ordinal)];
-        Assert.HasCount(16, scripts);
+        Assert.HasCount(17, scripts);
 
         foreach (string scriptPath in scripts)
         {
@@ -2706,7 +2709,7 @@ public sealed partial class RepositoryConventionTests
 
             Assert.AreEqual(0, process.ExitCode, string.Concat(stdout, stderr));
             Assert.Contains("accuracy: 0.998047", stdout);
-            Assert.Contains("brier score: 0.014483", stdout);
+            Assert.Contains("brier score: 0.022121", stdout);
             Assert.Contains("likely-random precision: 1.000000", stdout);
             Assert.Contains("maximum checked-in score delta: 0.000000", stdout);
         }
@@ -2739,9 +2742,11 @@ public sealed partial class RepositoryConventionTests
 
             Assert.AreEqual(0, process.ExitCode, string.Concat(stdout, stderr));
             Assert.Contains("baseline", stdout);
-            Assert.Contains("  likely-structured recall: 0.906250", stdout);
+            Assert.Contains("  likely-structured recall: 0.746094", stdout);
             Assert.Contains("candidate", stdout);
-            Assert.Contains("  likely-structured recall: 0.875000", stdout);
+            Assert.Contains("  likely-structured recall: 0.810547", stdout);
+            Assert.Contains("quality gate: fail", stdout);
+            Assert.Contains("shipped-threshold gate: fail", stdout);
             Assert.Contains("decision: reject", stdout);
 
             using Process invalidProcess = CreateFileBasedAppProcess(ScriptPath, noBuild: true);

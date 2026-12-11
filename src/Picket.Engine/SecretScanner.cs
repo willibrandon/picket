@@ -12,7 +12,11 @@ public sealed class SecretScanner
     /// <summary>
     /// Gets the stable version of matching behavior that participates in cache and checkpoint identities.
     /// </summary>
-    public const string MatchingBehaviorVersion = "picket.matching.v9";
+    public const string MatchingBehaviorVersion = "picket.matching.v10";
+
+    private const int SpecificPrecedenceRank = 0;
+    private const int StructuredGenericPrecedenceRank = 1;
+    private const int GenericPrecedenceRank = 2;
 
     private static readonly List<CompiledAllowlist> s_emptyAllowlists = [];
 
@@ -99,10 +103,12 @@ public sealed class SecretScanner
             request.EnableNativeDetectors,
             request.EnableNativePredicates,
             request.EnableRandomnessScoring,
+            request.EvaluateContentRules,
             predicateContext,
             isCancellationRequested);
 
         if (request.MaxDecodeDepth == 0
+            || !request.EvaluateContentRules
             || IsTooLargeForContentScan(originalInput.Length, maxTargetBytes)
             || IsCancellationRequested(isCancellationRequested))
         {
@@ -142,6 +148,7 @@ public sealed class SecretScanner
                 request.EnableNativeDetectors,
                 request.EnableNativePredicates,
                 request.EnableRandomnessScoring,
+                evaluateContentRules: true,
                 predicateContext,
                 isCancellationRequested);
             if (IsTooLargeForContentScan(decoded.Bytes.Length, maxTargetBytes)
@@ -168,7 +175,7 @@ public sealed class SecretScanner
         List<Finding> completedFindings = request.EnableRandomnessScoring
             ? SecretRandomnessFindingProcessor.Apply(resolvedFindings, request.RuleSet)
             : resolvedFindings;
-        return ApplyGitleaksGenericRulePrecedence(completedFindings);
+        return ApplyGenericRulePrecedence(completedFindings, preferStructuredGenericRules: request.EnableNativeDetectors);
     }
 
     private static Dictionary<string, List<Finding>>? CreateRequiredFindingsByRuleId(
@@ -189,32 +196,52 @@ public sealed class SecretScanner
 
     internal static List<Finding> ApplyGitleaksGenericRulePrecedence(List<Finding> findings)
     {
+        return ApplyGenericRulePrecedence(findings, preferStructuredGenericRules: false);
+    }
+
+    /// <summary>
+    /// Drops generic-rule findings whose secret is reported on the same line by a rule that takes precedence.
+    /// </summary>
+    /// <param name="findings">The findings to filter.</param>
+    /// <param name="preferStructuredGenericRules">
+    /// A value indicating whether a generic finding from a native structured detector also takes precedence over a
+    /// generic regex finding, as when <c>picket-strict-generic-password</c> and <c>generic-api-key</c> report the same
+    /// password. Strict Gitleaks compatibility passes <see langword="false" />.
+    /// </param>
+    /// <returns>The retained findings.</returns>
+    /// <remarks>
+    /// Gitleaks drops a generic finding when a non-generic rule on the same line and commit reports a secret that
+    /// contains it (<c>detect/utils.go</c> <c>filter</c>). Native scans rank non-generic rules first, then generic
+    /// rules matched by a native structured detector, then other generic rules.
+    /// </remarks>
+    internal static List<Finding> ApplyGenericRulePrecedence(List<Finding> findings, bool preferStructuredGenericRules)
+    {
         if (findings.Count < 2)
         {
             return findings;
         }
 
-        Dictionary<(int StartLine, string Commit), List<Finding>>? specificFindingsByLocation = null;
+        Dictionary<(int StartLine, string Commit), List<Finding>>? precedingFindingsByLocation = null;
         for (int i = 0; i < findings.Count; i++)
         {
             Finding finding = findings[i];
-            if (IsGenericRule(finding.RuleID))
+            if (GetPrecedenceRank(finding, preferStructuredGenericRules) == GenericPrecedenceRank)
             {
                 continue;
             }
 
-            specificFindingsByLocation ??= [];
+            precedingFindingsByLocation ??= [];
             (int StartLine, string Commit) key = (finding.StartLine, finding.Commit);
-            if (!specificFindingsByLocation.TryGetValue(key, out List<Finding>? specificFindings))
+            if (!precedingFindingsByLocation.TryGetValue(key, out List<Finding>? precedingFindings))
             {
-                specificFindings = [];
-                specificFindingsByLocation.Add(key, specificFindings);
+                precedingFindings = [];
+                precedingFindingsByLocation.Add(key, precedingFindings);
             }
 
-            specificFindings.Add(finding);
+            precedingFindings.Add(finding);
         }
 
-        if (specificFindingsByLocation is null)
+        if (precedingFindingsByLocation is null)
         {
             return findings;
         }
@@ -223,9 +250,10 @@ public sealed class SecretScanner
         for (int i = 0; i < findings.Count; i++)
         {
             Finding finding = findings[i];
-            if (IsGenericRule(finding.RuleID)
-                && specificFindingsByLocation.TryGetValue((finding.StartLine, finding.Commit), out List<Finding>? specificFindings)
-                && ContainsSpecificSecret(specificFindings, finding.Secret))
+            int rank = GetPrecedenceRank(finding, preferStructuredGenericRules);
+            if (rank != SpecificPrecedenceRank
+                && precedingFindingsByLocation.TryGetValue((finding.StartLine, finding.Commit), out List<Finding>? precedingFindings)
+                && ContainsPrecedingSecret(precedingFindings, finding, rank, preferStructuredGenericRules))
             {
                 if (filteredFindings is null)
                 {
@@ -245,11 +273,43 @@ public sealed class SecretScanner
         return filteredFindings ?? findings;
     }
 
-    private static bool ContainsSpecificSecret(List<Finding> specificFindings, string genericSecret)
+    private static bool ContainsPrecedingSecret(
+        List<Finding> precedingFindings,
+        Finding finding,
+        int rank,
+        bool preferStructuredGenericRules)
     {
-        for (int i = 0; i < specificFindings.Count; i++)
+        for (int i = 0; i < precedingFindings.Count; i++)
         {
-            if (specificFindings[i].Secret.Contains(genericSecret, StringComparison.Ordinal))
+            Finding precedingFinding = precedingFindings[i];
+            if (GetPrecedenceRank(precedingFinding, preferStructuredGenericRules) < rank
+                && !string.Equals(precedingFinding.RuleID, finding.RuleID, StringComparison.Ordinal)
+                && precedingFinding.Secret.Contains(finding.Secret, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static int GetPrecedenceRank(Finding finding, bool preferStructuredGenericRules)
+    {
+        if (!IsGenericRule(finding.RuleID))
+        {
+            return SpecificPrecedenceRank;
+        }
+
+        return preferStructuredGenericRules && HasStructuredDetectorTag(finding.Tags)
+            ? StructuredGenericPrecedenceRank
+            : GenericPrecedenceRank;
+    }
+
+    private static bool HasStructuredDetectorTag(IReadOnlyList<string> tags)
+    {
+        for (int i = 0; i < tags.Count; i++)
+        {
+            if (tags[i].StartsWith("structured:", StringComparison.Ordinal))
             {
                 return true;
             }
@@ -306,6 +366,7 @@ public sealed class SecretScanner
         bool enableNativeDetectors,
         bool enableNativePredicates,
         bool enableRandomnessScoring,
+        bool evaluateContentRules,
         NativePredicateEvaluationContext predicateContext,
         Func<bool>? isCancellationRequested)
     {
@@ -368,6 +429,7 @@ public sealed class SecretScanner
                 detectorContext,
                 includeSkipReport,
                 enableRandomnessScoring,
+                evaluateContentRules,
                 isCancellationRequested);
             if (enableNativePredicates && ruleFindings.Count != 0)
             {
@@ -450,6 +512,7 @@ public sealed class SecretScanner
         NativeDetectorScanContext? detectorContext,
         bool includeSkipReport,
         bool enableRandomnessScoring,
+        bool evaluateContentRules,
         Func<bool>? isCancellationRequested)
     {
         var findings = new List<Finding>();
@@ -494,7 +557,7 @@ public sealed class SecretScanner
             return findings;
         }
 
-        if (IsTooLargeForContentScan(input.Length, maxTargetBytes))
+        if (!evaluateContentRules || IsTooLargeForContentScan(input.Length, maxTargetBytes))
         {
             return findings;
         }
@@ -950,7 +1013,7 @@ public sealed class SecretScanner
         Func<bool>? isCancellationRequested)
     {
         SecretRule rule = compiledRule.Rule;
-        IReadOnlyList<NativeDetectorMatch> matches = detectorContext.GetMatches(rule, input, isCancellationRequested);
+        IReadOnlyList<NativeDetectorMatch> matches = detectorContext.GetMatches(rule, input, fileName, isCancellationRequested);
         for (int i = 0; i < matches.Count; i++)
         {
             if (IsCancellationRequested(isCancellationRequested))

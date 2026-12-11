@@ -248,7 +248,7 @@ internal static partial class Program
 
             if (IsRedactFlag(arg))
             {
-                if (!TryReadRedactionPercent(args, ref i, out redactionPercent))
+                if (!TryReadRedactionPercent(args, ref i, allowSeparateValue: nativeMode, out redactionPercent))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -424,7 +424,8 @@ internal static partial class Program
                         ? Console.Error.WriteLine
                         : warning => CompatibilityConsoleWriter.WriteWarning(consoleOptions, warning),
                     isCancellationRequested: () => IsTimedOut(timeoutTimestamp),
-                    identifyArchivesByContent: nativeMode);
+                    identifyArchivesByContent: nativeMode,
+                    reportBinaryFiles: nativeMode);
             (commitCount, fragmentCount, timedOut) = ScanGitFragments(
                 sourceOptions,
                 nativeMode ? 1 : GetScanDegree(int.MaxValue, diagnosticsSession),

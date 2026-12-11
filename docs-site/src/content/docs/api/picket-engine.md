@@ -13,6 +13,10 @@ Generated from XML documentation for `Picket.Engine`.
 - [CompiledRuleSet](#compiledruleset) - Represents a rule set with precompiled Scout regexes and keyword prefilters.
 - [Finding](#finding) - Represents a detected secret finding using the Gitleaks-compatible field model.
 - [FindingPositionKind](#findingpositionkind) - Identifies the coordinate system used by a finding's source positions.
+- [NativeAssignmentSyntax](#nativeassignmentsyntax) - Describes how a source file writes assignment values.
+- [NativeAssignmentSyntaxClassifier](#nativeassignmentsyntaxclassifier) - Classifies source paths by how their assignment values are written.
+- [NativeCredentialSyntax](#nativecredentialsyntax) - Provides bounded byte-level parsing shared by credential assignment detectors.
+- [NativeCredentialValueFilter](#nativecredentialvaluefilter) - Decides whether a literal assigned to a credential key can be a credential.
 - [NativeDetectorMatch](#nativedetectormatch) - Describes a structured detector match in the current scan-pass input.
 - [NativeDetectorScanContext](#nativedetectorscancontext) - Caches structured parsing products for one scanner pass.
 - [NativeJsonCredentialDetector](#nativejsoncredentialdetector) - Produces credential spans from a shared streaming JSON index.
@@ -22,7 +26,9 @@ Generated from XML documentation for `Picket.Engine`.
 - [NativeNpmCredentialDetector](#nativenpmcredentialdetector) - Produces credential spans from parsed npm configuration assignments.
 - [NativeNpmrcIndex](#nativenpmrcindex) - Parses bounded npm configuration assignments without interpolation.
 - [NativeNpmrcProperty](#nativenpmrcproperty) - Represents one bounded npm configuration assignment.
+- [NativeObfuscatedCredentialDetector](#nativeobfuscatedcredentialdetector) - Finds credential literals passed through decode, decrypt, or deobfuscation helpers.
 - [NativePasswordAssignmentDetector](#nativepasswordassignmentdetector) - Finds bounded password assignments without constraining the password alphabet.
+- [NativePasswordLiteralDetector](#nativepasswordliteraldetector) - Finds password literals assigned in code and configuration.
 - [NativeYamlContainerFrame](#nativeyamlcontainerframe) - Tracks one YAML mapping or sequence while consuming parser events.
 - [NativeYamlIndex](#nativeyamlindex) - Indexes YAML mappings through the low-level event API without alias expansion.
 - [NativeYamlMapping](#nativeyamlmapping) - Represents one YAML mapping in the event index.
@@ -154,6 +160,116 @@ Identifies the coordinate system used by a finding's source positions.
 - `GitleaksUtf8BytesInclusive` - Uses Gitleaks-compatible UTF-8 byte columns and inclusive end positions.
 - `UnicodeCodePointsExclusive` - Uses Unicode code-point columns and exclusive end positions.
 
+## NativeAssignmentSyntax
+
+`Picket.Engine.NativeAssignmentSyntax`
+
+Describes how a source file writes assignment values.
+
+### Fields
+
+- `Code` - Program source, where unquoted assignment values are expressions.
+- `Configuration` - Configuration, environment, build, and shell files, where unquoted assignment values are literal text.
+- `Sql` - SQL scripts, where password clauses can take a string literal without an assignment operator.
+
+## NativeAssignmentSyntaxClassifier
+
+`Picket.Engine.NativeAssignmentSyntaxClassifier`
+
+Classifies source paths by how their assignment values are written.
+
+### Methods
+
+- `Classify(string fileName)` - Classifies a source path.
+
+## NativeCredentialSyntax
+
+`Picket.Engine.NativeCredentialSyntax`
+
+Provides bounded byte-level parsing shared by credential assignment detectors.
+
+### Methods
+
+- `CrossesEnclosingLiteral(ReadOnlySpan<byte> input, int valueOffset, int valueStart, int valueEnd)` - Returns whether a value read after an assignment operator crosses the string literal that encloses the key.
+- `EqualsAsciiIgnoreCase(ReadOnlySpan<byte> left, ReadOnlySpan<byte> lowercase)` - Compares ASCII text without regard to case.
+- `GetEnclosingQuote(ReadOnlySpan<byte> input, int offset)` - Returns the quote of a string literal that is still open at an offset.
+- `IsAsciiDigit(byte value)` - Returns whether a byte is an ASCII digit.
+- `IsAsciiLetter(byte value)` - Returns whether a byte is an ASCII letter.
+- `IsAsciiLower(byte value)` - Returns whether a byte is an ASCII lowercase letter.
+- `IsAsciiUpper(byte value)` - Returns whether a byte is an ASCII uppercase letter.
+- `IsConversionName(ReadOnlySpan<byte> name)` - Returns whether a method name converts its argument between strings and bytes.
+- `IsCredentialKey(ReadOnlySpan<byte> key)` - Returns whether a key names a password, secret, token, key, or other credential.
+- `IsDecodeHelperName(ReadOnlySpan<byte> name)` - Returns whether a method name decodes, decrypts, or deobfuscates its argument.
+- `IsExpansionParameter(ReadOnlySpan<byte> input, int keyStart)` - Returns whether a key is the parameter name of a ${name} or ${name:-default} expansion.
+- `IsKeyEcho(ReadOnlySpan<byte> key, ReadOnlySpan<byte> value)` - Returns whether a value repeats its key, ignoring case and separators.
+- `IsKeyStart(byte value)` - Returns whether a byte can start an assignment key.
+- `IsLiteralTerminated(ReadOnlySpan<byte> input, int offset)` - Returns whether a quoted literal ends the assigned expression.
+- `IsLookupName(ReadOnlySpan<byte> name)` - Returns whether a method name looks a value up by the name passed to it.
+- `IsPasswordKey(ReadOnlySpan<byte> key)` - Returns whether a key names a password.
+- `LineStartsWith(ReadOnlySpan<byte> input, int offset, ReadOnlySpan<byte> directive)` - Returns whether the line containing an offset starts with the given directive before the offset.
+- `ReadKeyEnd(ReadOnlySpan<byte> input, int offset)` - Returns the exclusive end of an assignment key or identifier run.
+- `SkipHorizontalWhitespace(ReadOnlySpan<byte> input, int offset)` - Skips spaces and tabs.
+- `SkipIdentifierContinuation(ReadOnlySpan<byte> input, int offset)` - Returns the exclusive end of a run that starts with a digit and cannot be a key.
+- `SkipKeyword(ReadOnlySpan<byte> input, int offset, ReadOnlySpan<byte> keyword)` - Skips a keyword, such as new or await, and the whitespace after it.
+- `ToLowerAscii(byte value)` - Converts an ASCII uppercase letter to lowercase.
+#### `TryReadAssignmentOperator(...)`
+
+```csharp
+TryReadAssignmentOperator(
+    ReadOnlySpan<byte> input,
+    int keyEnd,
+    NativeAssignmentSyntax syntax,
+    out int valueOffset
+)
+```
+
+Reads the assignment operator after a key and returns where its value starts.
+
+#### `TryReadCallee(...)`
+
+```csharp
+TryReadCallee(
+    ReadOnlySpan<byte> input,
+    int offset,
+    out int nameStart,
+    out int nameEnd,
+    out int argumentsStart
+)
+```
+
+Reads a called method name, such as Obfuscator.Decode( or Base64.getDecoder().decode(.
+
+#### `TryReadQuotedLiteral(...)`
+
+```csharp
+TryReadQuotedLiteral(
+    ReadOnlySpan<byte> input,
+    int offset,
+    int maxLength,
+    out int valueStart,
+    out int valueEnd,
+    out bool interpolated
+)
+```
+
+Reads a single-line quoted string literal.
+
+- `TryReadUnquotedValue(ReadOnlySpan<byte> input, int offset, int maxLength, out int valueEnd)` - Reads an unquoted configuration value that runs to whitespace, a delimiter, an escaped line break, or a comma that starts another key= pair.
+
+### Fields
+
+- `MaxKeyLength` - The longest assignment key considered by credential detectors.
+
+## NativeCredentialValueFilter
+
+`Picket.Engine.NativeCredentialValueFilter`
+
+Decides whether a literal assigned to a credential key can be a credential.
+
+### Methods
+
+- `IsCandidate(ReadOnlySpan<byte> value, int minimumLength, bool interpolated, bool unquoted)` - Returns whether a literal can be a credential value.
+
 ## NativeDetectorMatch
 
 `Picket.Engine.NativeDetectorMatch`
@@ -236,11 +352,23 @@ Represents one bounded npm configuration assignment.
 
 - `NativeNpmrcProperty(string, string, string, int, int)` - Represents one bounded npm configuration assignment.
 
+## NativeObfuscatedCredentialDetector
+
+`Picket.Engine.NativeObfuscatedCredentialDetector`
+
+Finds credential literals passed through decode, decrypt, or deobfuscation helpers.
+
 ## NativePasswordAssignmentDetector
 
 `Picket.Engine.NativePasswordAssignmentDetector`
 
 Finds bounded password assignments without constraining the password alphabet.
+
+## NativePasswordLiteralDetector
+
+`Picket.Engine.NativePasswordLiteralDetector`
+
+Finds password literals assigned in code and configuration.
 
 ## NativeYamlContainerFrame
 
@@ -354,6 +482,7 @@ Initializes a new scan request and compiles the supplied source rules.
 - `EnableNativeDetectors` - Gets a value indicating whether rules may execute built-in native structured detectors.
 - `EnableNativePredicates` - Gets a value indicating whether native prefilter and post-match predicates are evaluated.
 - `EnableRandomnessScoring` - Gets a value indicating whether native scans calculate and apply deterministic randomness scores.
+- `EvaluateContentRules` - Gets a value indicating whether rules with content patterns inspect .
 - `FileName` - Gets the logical file name used in reports and fingerprints, or an empty string for stdin compatibility.
 - `IgnoreGitleaksAllow` - Gets a value indicating whether inline gitleaks:allow suppression comments are ignored.
 - `Input` - Gets the input bytes to scan.
@@ -468,6 +597,7 @@ Scores whether byte-oriented secret material resembles a uniformly generated tok
 - `Assess(ReadOnlySpan<byte> value)` - Assesses byte-oriented secret material.
 - `Assess(string value)` - Assesses UTF-16 secret text after deterministic UTF-8 encoding.
 - `ExtractFeatures(ReadOnlySpan<byte> value)` - Extracts the non-secret feature vector used by the randomness model.
+- `IsCredentialPair(ReadOnlySpan<byte>)` - Recognizes decoded identity:secret pairs, the HTTP Basic credential shape.
 
 ### Fields
 
@@ -483,6 +613,7 @@ Byte-oriented secret scanner.
 
 ### Methods
 
+- `ApplyGenericRulePrecedence(List<Finding> findings, bool preferStructuredGenericRules)` - Drops generic-rule findings whose secret is reported on the same line by a rule that takes precedence.
 - `Scan(ScanRequest)` - Scans a byte buffer and returns findings in rule evaluation order.
 
 ### Fields

@@ -13,7 +13,7 @@ public static class SecretRandomnessScorer
     /// <summary>
     /// Identifies the coefficients, feature definitions, and calibration corpus used by this model.
     /// </summary>
-    public const string ModelVersion = "picket-random-v1";
+    public const string ModelVersion = "picket-random-v2";
 
     /// <summary>
     /// Gets the inclusive score threshold classified as likely random.
@@ -26,25 +26,42 @@ public static class SecretRandomnessScorer
     public const double LikelyStructuredThreshold = 0.2;
 
     private const string AlphanumericAlphabet = "alphanumeric";
+    private const string Base32Alphabet = "base32";
     private const string ByteAlphabet = "bytes";
     private const string HexAlphabet = "hex";
+    private const string LowercaseAlphanumericAlphabet = "lowercase-alphanumeric";
+    private const string UppercaseAlphanumericAlphabet = "uppercase-alphanumeric";
     private const int MinimumTokenSampleLength = 4;
     private const int MaximumCandidateInspectionLength = 4096;
     private const int MaximumTokenSampleLength = 512;
+    private const int UuidHexDigitCount = 32;
+    private const int UuidTextLength = 36;
+
+    // The 100 most frequent English letter bigrams plus the source-vocabulary pairs in
+    // "id" and "key". Identifiers, words, and host names concentrate on these pairs, while
+    // uniformly sampled letters hit about 15% of them by chance.
+    private const string CommonBigrams =
+        "th he in er an re on at en nd ti es or te of ed is it al ar st to nt ng se "
+        + "ha as ou io le ve co me de hi ri ro ic ne ea ra ce li ch ll be ma si om ur "
+        + "ca el ta la ns di fo ho pe ec pr no ct us ac ot il tr ly nc et ut ss so rs "
+        + "un lo wa ge ie wh ee wi em ad ol rt po we na ul ni ts mo ow pa im mi ai sh "
+        + "id ke ey";
+
+    private static readonly bool[] s_commonBigrams = CreateCommonBigrams();
 
     // Coefficients are regenerated and verified by scripts/Calibrate-RandomnessModel.cs.
-    private const double Intercept = -7.8723183968631716;
-    private const double LengthWeight = 2.2867492630181623;
-    private const double NormalizedEntropyWeight = 0.6140012917520794;
-    private const double ExpectedDistinctWeight = 2.6765546170578518;
-    private const double TransitionDiversityWeight = 1.1562954323571997;
-    private const double LongestRunWeight = -0.5343608704226237;
-    private const double SequentialPairWeight = -2.829404791383813;
-    private const double RepeatedPatternWeight = -1.643366679536477;
-    private const double CommonBigramWeight = -2.4778590005602474;
-    private const double CharacterClassBalanceWeight = 5.1687411338760532;
-    private const double EncodedTextWeight = -3.4148003163772298;
-    private const double PlaceholderWeight = -1.6595559422126624;
+    private const double Intercept = -6.2103865106189486;
+    private const double LengthWeight = 2.6461712625853551;
+    private const double NormalizedEntropyWeight = 0.81477843667425187;
+    private const double ExpectedDistinctWeight = 2.8675638825020018;
+    private const double TransitionDiversityWeight = 1.587726600258984;
+    private const double LongestRunWeight = -0.86020053664968243;
+    private const double SequentialPairWeight = -3.6176800433417311;
+    private const double RepeatedPatternWeight = -1.5723343805196663;
+    private const double CommonBigramWeight = -4.4566017444466786;
+    private const double CharacterClassBalanceWeight = 2.2406533348365718;
+    private const double EncodedTextWeight = -2.9883722057915114;
+    private const double PlaceholderWeight = -2.2846465652337997;
 
     /// <summary>
     /// Assesses UTF-16 secret text after deterministic UTF-8 encoding.
@@ -124,7 +141,27 @@ public static class SecretRandomnessScorer
     public static SecretRandomnessFeatures ExtractFeatures(ReadOnlySpan<byte> value)
     {
         FindTokenSample(value, out int sampleOffset, out int sampleLength);
-        ReadOnlySpan<byte> sample = value.Slice(sampleOffset, sampleLength);
+        Span<byte> uuidDigits = stackalloc byte[UuidHexDigitCount];
+        try
+        {
+            // A canonical UUID is one 128-bit value written in five dash-separated groups. Sampling only its longest
+            // group would score 12 hexadecimal digits, so its 32 digits are sampled together unless a longer
+            // segment exists.
+            if (sampleLength < UuidHexDigitCount && TryFindUuid(value, uuidDigits, out int uuidOffset))
+            {
+                return ExtractSampleFeatures(uuidDigits, uuidOffset);
+            }
+
+            return ExtractSampleFeatures(value.Slice(sampleOffset, sampleLength), sampleOffset);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(uuidDigits);
+        }
+    }
+
+    private static SecretRandomnessFeatures ExtractSampleFeatures(ReadOnlySpan<byte> sample, int sampleOffset)
+    {
         if (sample.IsEmpty)
         {
             return new SecretRandomnessFeatures(0, 0, ByteAlphabet, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
@@ -201,9 +238,8 @@ public static class SecretRandomnessScorer
             }
         }
 
-        bool isHex = IsHex(sample);
-        string alphabet = isHex ? HexAlphabet : IsAsciiAlphanumeric(sample) ? AlphanumericAlphabet : ByteAlphabet;
-        int alphabetSize = isHex ? 16 : alphabet == AlphanumericAlphabet ? 62 : 256;
+        string alphabet = InferAlphabet(sample, uppercaseCount, lowercaseCount);
+        int alphabetSize = GetAlphabetSize(alphabet);
         double entropyDenominator = Math.Log2(Math.Min(alphabetSize, sample.Length));
         double normalizedEntropy = entropyDenominator == 0
             ? 0
@@ -289,6 +325,59 @@ public static class SecretRandomnessScorer
         return signals;
     }
 
+    private static string InferAlphabet(ReadOnlySpan<byte> sample, int uppercaseCount, int lowercaseCount)
+    {
+        if (IsHex(sample))
+        {
+            return HexAlphabet;
+        }
+
+        if (!IsAsciiAlphanumeric(sample))
+        {
+            return ByteAlphabet;
+        }
+
+        // Single-case alphabets such as RFC 4648 base32 and uppercase or lowercase alphanumeric
+        // tokens are sampled from fewer symbols. Scoring them against the mixed-case alphabet
+        // would treat the missing case as structure.
+        if (uppercaseCount != 0 && lowercaseCount != 0)
+        {
+            return AlphanumericAlphabet;
+        }
+
+        if (ContainsOnlyBase32Digits(sample))
+        {
+            return Base32Alphabet;
+        }
+
+        return uppercaseCount != 0 ? UppercaseAlphanumericAlphabet : LowercaseAlphanumericAlphabet;
+    }
+
+    private static int GetAlphabetSize(string alphabet)
+    {
+        return alphabet switch
+        {
+            HexAlphabet => 16,
+            Base32Alphabet => 32,
+            UppercaseAlphanumericAlphabet or LowercaseAlphanumericAlphabet => 36,
+            AlphanumericAlphabet => 62,
+            _ => 256,
+        };
+    }
+
+    private static bool ContainsOnlyBase32Digits(ReadOnlySpan<byte> sample)
+    {
+        foreach (byte value in sample)
+        {
+            if (value is (byte)'0' or (byte)'1' or (byte)'8' or (byte)'9')
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private static double CreateCharacterClassBalance(
         int length,
         string alphabet,
@@ -300,6 +389,18 @@ public static class SecretRandomnessScorer
         {
             double observedDigits = digitCount / (double)length;
             return 1 - Math.Abs(observedDigits - (10d / 16));
+        }
+
+        if (alphabet == Base32Alphabet)
+        {
+            double observedDigits = digitCount / (double)length;
+            return 1 - Math.Abs(observedDigits - (6d / 32));
+        }
+
+        if (alphabet is UppercaseAlphanumericAlphabet or LowercaseAlphanumericAlphabet)
+        {
+            double observedDigits = digitCount / (double)length;
+            return 1 - Math.Abs(observedDigits - (10d / 36));
         }
 
         if (alphabet == AlphanumericAlphabet)
@@ -356,7 +457,9 @@ public static class SecretRandomnessScorer
             out _,
             out int bytesWritten,
             isFinalBlock: true);
-        if (status != OperationStatus.Done || bytesWritten < 8)
+        if (status != OperationStatus.Done
+            || bytesWritten < 8
+            || IsCredentialPair(decoded[..bytesWritten]))
         {
             CryptographicOperations.ZeroMemory(padded[..(sample.Length + paddingLength)]);
             CryptographicOperations.ZeroMemory(decoded[..bytesWritten]);
@@ -388,6 +491,47 @@ public static class SecretRandomnessScorer
         CryptographicOperations.ZeroMemory(padded[..(sample.Length + paddingLength)]);
         CryptographicOperations.ZeroMemory(decoded[..bytesWritten]);
         return signal;
+    }
+
+    /// <summary>
+    /// Recognizes decoded <c>identity:secret</c> pairs, the HTTP Basic credential shape.
+    /// </summary>
+    /// <remarks>
+    /// Encoding a credential pair preserves the randomness of its secret half, so the pair is not treated as
+    /// encoded human text. URLs and values containing whitespace or control bytes remain eligible for the signal.
+    /// </remarks>
+    private static bool IsCredentialPair(ReadOnlySpan<byte> decoded)
+    {
+        int separator = decoded.IndexOf((byte)':');
+        if (separator < 1 || separator > 64 || decoded.Length - separator - 1 < 4)
+        {
+            return false;
+        }
+
+        ReadOnlySpan<byte> identity = decoded[..separator];
+        foreach (byte value in identity)
+        {
+            if (!(IsAsciiLetterOrDigit(value) || value is (byte)'.' or (byte)'_' or (byte)'-' or (byte)'@' or (byte)'+'))
+            {
+                return false;
+            }
+        }
+
+        ReadOnlySpan<byte> secret = decoded[(separator + 1)..];
+        if (secret.StartsWith("//"u8))
+        {
+            return false;
+        }
+
+        foreach (byte value in secret)
+        {
+            if (value is <= 0x20 or >= 0x7F)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static void FindTokenSample(ReadOnlySpan<byte> value, out int offset, out int length)
@@ -426,6 +570,47 @@ public static class SecretRandomnessScorer
             offset = bestOffset;
             length = Math.Min(bestLength, MaximumTokenSampleLength);
         }
+    }
+
+    private static bool TryFindUuid(ReadOnlySpan<byte> value, Span<byte> digits, out int offset)
+    {
+        ReadOnlySpan<byte> inspected = value[..Math.Min(value.Length, MaximumCandidateInspectionLength)];
+        for (int start = 0; start + UuidTextLength <= inspected.Length; start++)
+        {
+            if ((start > 0 && IsAsciiLetterOrDigit(inspected[start - 1]))
+                || (start + UuidTextLength < inspected.Length && IsAsciiLetterOrDigit(inspected[start + UuidTextLength])))
+            {
+                continue;
+            }
+
+            int written = 0;
+            bool matched = true;
+            for (int i = 0; i < UuidTextLength && matched; i++)
+            {
+                byte current = inspected[start + i];
+                if (i is 8 or 13 or 18 or 23)
+                {
+                    matched = current == (byte)'-';
+                }
+                else if (IsHexDigit(current))
+                {
+                    digits[written++] = current;
+                }
+                else
+                {
+                    matched = false;
+                }
+            }
+
+            if (matched)
+            {
+                offset = start;
+                return true;
+            }
+        }
+
+        offset = 0;
+        return false;
     }
 
     private static bool ContainsPlaceholder(ReadOnlySpan<byte> sample)
@@ -488,15 +673,20 @@ public static class SecretRandomnessScorer
     {
         foreach (byte value in sample)
         {
-            if (!((value is >= (byte)'0' and <= (byte)'9')
-                || (value is >= (byte)'A' and <= (byte)'F')
-                || (value is >= (byte)'a' and <= (byte)'f')))
+            if (!IsHexDigit(value))
             {
                 return false;
             }
         }
 
         return true;
+    }
+
+    private static bool IsHexDigit(byte value)
+    {
+        return value is >= (byte)'0' and <= (byte)'9'
+            or >= (byte)'A' and <= (byte)'F'
+            or >= (byte)'a' and <= (byte)'f';
     }
 
     private static bool IsAsciiLetterOrDigit(byte value)
@@ -519,44 +709,29 @@ public static class SecretRandomnessScorer
 
     private static bool IsCommonBigram(byte first, byte second)
     {
-        int pair = (ToAsciiLower(first) << 8) | ToAsciiLower(second);
-        return pair == (('a' << 8) | 'l')
-            || pair == (('a' << 8) | 'n')
-            || pair == (('a' << 8) | 'r')
-            || pair == (('a' << 8) | 's')
-            || pair == (('a' << 8) | 't')
-            || pair == (('c' << 8) | 'o')
-            || pair == (('d' << 8) | 'e')
-            || pair == (('e' << 8) | 'd')
-            || pair == (('e' << 8) | 'n')
-            || pair == (('e' << 8) | 'r')
-            || pair == (('e' << 8) | 's')
-            || pair == (('e' << 8) | 'y')
-            || pair == (('h' << 8) | 'a')
-            || pair == (('h' << 8) | 'e')
-            || pair == (('i' << 8) | 'd')
-            || pair == (('i' << 8) | 'n')
-            || pair == (('i' << 8) | 'o')
-            || pair == (('i' << 8) | 's')
-            || pair == (('i' << 8) | 't')
-            || pair == (('k' << 8) | 'e')
-            || pair == (('l' << 8) | 'e')
-            || pair == (('n' << 8) | 'd')
-            || pair == (('n' << 8) | 'g')
-            || pair == (('n' << 8) | 't')
-            || pair == (('o' << 8) | 'f')
-            || pair == (('o' << 8) | 'n')
-            || pair == (('o' << 8) | 'r')
-            || pair == (('o' << 8) | 'u')
-            || pair == (('p' << 8) | 'a')
-            || pair == (('r' << 8) | 'e')
-            || pair == (('s' << 8) | 'e')
-            || pair == (('s' << 8) | 't')
-            || pair == (('t' << 8) | 'e')
-            || pair == (('t' << 8) | 'h')
-            || pair == (('t' << 8) | 'i')
-            || pair == (('t' << 8) | 'o')
-            || pair == (('v' << 8) | 'e');
+        // A lowercase-to-uppercase pair is a camel-case word boundary, not a bigram within a word. Random mixed-case
+        // tokens produce such pairs a quarter of the time, so counting them would read chance matches as text.
+        if (first is >= (byte)'a' and <= (byte)'z' && second is >= (byte)'A' and <= (byte)'Z')
+        {
+            return false;
+        }
+
+        int firstIndex = ToAsciiLower(first) - 'a';
+        int secondIndex = ToAsciiLower(second) - 'a';
+        return (uint)firstIndex < 26
+            && (uint)secondIndex < 26
+            && s_commonBigrams[(firstIndex * 26) + secondIndex];
+    }
+
+    private static bool[] CreateCommonBigrams()
+    {
+        var table = new bool[26 * 26];
+        foreach (string bigram in CommonBigrams.Split(' '))
+        {
+            table[((bigram[0] - 'a') * 26) + (bigram[1] - 'a')] = true;
+        }
+
+        return table;
     }
 
     private static byte ToAsciiLower(byte value)

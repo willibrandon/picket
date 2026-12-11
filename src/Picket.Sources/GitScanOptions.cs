@@ -16,6 +16,7 @@ namespace Picket.Sources;
 /// <param name="maxArchiveCompressionRatio">The maximum archive expansion ratio, or 0 for no cap.</param>
 /// <param name="isCancellationRequested">An optional predicate that stops enumeration when it returns <see langword="true" />.</param>
 /// <param name="identifyArchivesByContent">A value indicating whether binary archives are identified from content instead of Gitleaks-compatible path names.</param>
+/// <param name="reportBinaryFiles">A value indicating whether added non-archive binary files are yielded as binary fragments so path-only rules can evaluate them.</param>
 public sealed class GitScanOptions(
     string root,
     string? logOptions = null,
@@ -29,7 +30,8 @@ public sealed class GitScanOptions(
     Action<string>? warningSink = null,
     int maxArchiveCompressionRatio = ArchiveScanDefaults.DefaultMaxCompressionRatio,
     Func<bool>? isCancellationRequested = null,
-    bool identifyArchivesByContent = false)
+    bool identifyArchivesByContent = false,
+    bool reportBinaryFiles = false)
 {
     /// <summary>
     /// Gets the full git repository path.
@@ -80,6 +82,16 @@ public sealed class GitScanOptions(
     /// Gets a value indicating whether binary archives are identified from content instead of Gitleaks-compatible path names.
     /// </summary>
     public bool IdentifyArchivesByContent { get; } = identifyArchivesByContent;
+
+    /// <summary>
+    /// Gets a value indicating whether added non-archive binary files are yielded as binary fragments.
+    /// </summary>
+    /// <remarks>
+    /// Gitleaks skips non-archive binary patches, so strict compatibility leaves this disabled. Picket-native scans
+    /// enable it so path-only rules such as <c>pkcs12-file</c> report committed binary files without text-scanning
+    /// their bytes.
+    /// </remarks>
+    public bool ReportBinaryFiles { get; } = reportBinaryFiles;
 
     internal Func<string, bool>? IsPathAllowed { get; } = isPathAllowed;
 

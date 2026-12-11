@@ -378,7 +378,7 @@ public static class GitSource
             {
                 if (!diffDeleted && !diffBinaryProcessed && diffFilePath is not null)
                 {
-                    if (AddArchiveFragments(
+                    bool yielded = AddArchiveFragments(
                         options,
                         fragmentSink,
                         diffFilePath,
@@ -386,8 +386,23 @@ public static class GitSource
                         author,
                         email,
                         date,
-                        message)
-                        && commit.Length != 0)
+                        message,
+                        out byte[]? blob);
+                    if (!yielded && options.ReportBinaryFiles)
+                    {
+                        yielded = AddBinaryFileFragment(
+                            options,
+                            fragmentSink,
+                            diffFilePath,
+                            commit,
+                            author,
+                            email,
+                            date,
+                            message,
+                            blob);
+                    }
+
+                    if (yielded && commit.Length != 0)
                     {
                         commits.Add(commit);
                     }
@@ -475,8 +490,10 @@ public static class GitSource
         string author,
         string email,
         string date,
-        string message)
+        string message,
+        out byte[]? blob)
     {
+        blob = null;
         if (options.MaxArchiveDepth == 0)
         {
             return false;
@@ -492,7 +509,7 @@ public static class GitSource
             return false;
         }
 
-        byte[]? blob = ReadGitBlob(options, commit, filePath);
+        blob = ReadGitBlob(options, commit, filePath);
         if (blob is null || !ArchiveReader.IsArchiveContent(blob))
         {
             return false;
@@ -529,6 +546,57 @@ public static class GitSource
         }
 
         return entries.Count != 0;
+    }
+
+    private static bool AddBinaryFileFragment(
+        GitScanOptions options,
+        Action<GitPatchFragment> fragmentSink,
+        string filePath,
+        string commit,
+        string author,
+        string email,
+        string date,
+        string message,
+        byte[]? blob)
+    {
+        // Path-only rules do not read content, so the fragment carries no bytes. The blob is read only when archive
+        // identification already needed it, and its size is looked up only when --max-target-megabytes applies.
+        if (IsCancellationRequested(options))
+        {
+            return false;
+        }
+
+        if (options.MaxTargetBytes.HasValue)
+        {
+            long size;
+            if (blob is not null)
+            {
+                size = blob.LongLength;
+            }
+            else if (!TryReadGitBlobSize(options, commit, filePath, out size))
+            {
+                return false;
+            }
+
+            if (size > options.MaxTargetBytes.Value)
+            {
+                return false;
+            }
+        }
+
+        fragmentSink(new GitPatchFragment(
+            ReadOnlyMemory<byte>.Empty,
+            filePath,
+            0,
+            commit,
+            author,
+            email,
+            date,
+            message)
+        {
+            IsBinary = true,
+        });
+        return true;
     }
 
     private static bool IsNoNewlineMarker(ReadOnlySpan<byte> line)
@@ -594,6 +662,52 @@ public static class GitSource
         process.WaitForExit();
         _ = stderrTask.GetAwaiter().GetResult();
         return process.ExitCode == 0 && !IsCancellationRequested(options) ? stream.ToArray() : null;
+    }
+
+    private static bool TryReadGitBlobSize(GitScanOptions options, string commit, string filePath, out long size)
+    {
+        size = 0;
+        if (commit.Length == 0 && options.PreCommit && !options.Staged)
+        {
+            string path = Path.GetFullPath(Path.Combine(options.Root, filePath.Replace('/', Path.DirectorySeparatorChar)));
+            if (!IsPathWithinRoot(options.Root, path) || !File.Exists(path))
+            {
+                return false;
+            }
+
+            size = new FileInfo(path).Length;
+            return true;
+        }
+
+        string revision = commit.Length == 0 ? $":{filePath}" : $"{commit}:{filePath}";
+        using var process = new Process
+        {
+            StartInfo = new ProcessStartInfo("git")
+            {
+                RedirectStandardError = true,
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+            },
+        };
+        AddArguments(process.StartInfo, "-C", options.Root, "cat-file", "-s", revision);
+        try
+        {
+            if (!process.Start())
+            {
+                return false;
+            }
+        }
+        catch (Win32Exception)
+        {
+            return false;
+        }
+
+        Task<string> stderrTask = process.StandardError.ReadToEndAsync();
+        string output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        _ = stderrTask.GetAwaiter().GetResult();
+        return process.ExitCode == 0
+            && long.TryParse(output.AsSpan().Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out size);
     }
 
     private static Process CreateGitShowProcess(string root, string revision)

@@ -181,7 +181,7 @@ internal static partial class Program
 
             if (IsRedactFlag(arg))
             {
-                if (!TryReadRedactionPercent(args, ref i, out redactionPercent))
+                if (!TryReadRedactionPercent(args, ref i, allowSeparateValue: nativeMode, out redactionPercent))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -261,6 +261,19 @@ internal static partial class Program
             if (handledCommonFlag)
             {
                 continue;
+            }
+
+            if (!arg.StartsWith('-'))
+            {
+                // Gitleaks stdin declares no argument validator and ignores positional arguments
+                // (gitleaks cmd/stdin.go); native stdin rejects them.
+                if (!nativeMode)
+                {
+                    continue;
+                }
+
+                Console.Error.WriteLine($"unexpected argument: {arg}");
+                return GetOperationalExitCode(nativeMode);
             }
 
             Console.Error.WriteLine($"unknown flag: {arg}");

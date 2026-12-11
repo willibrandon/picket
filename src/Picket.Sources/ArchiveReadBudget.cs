@@ -29,6 +29,8 @@ internal sealed class ArchiveReadBudget(
 
     internal bool SizeMetadataMismatchReported { get; private set; }
 
+    internal bool ChecksumMismatchReported { get; private set; }
+
     internal bool TryContinue(string archivePath)
     {
         if (isCancellationRequested is null || !isCancellationRequested())
@@ -112,10 +114,29 @@ internal sealed class ArchiveReadBudget(
             archivePath,
             ": ",
             actualByteCount.ToString(CultureInfo.InvariantCulture),
-            " decompressed bytes exceeded declared ",
+            actualByteCount > declaredByteCount ? " decompressed bytes exceeded declared " : " decompressed bytes fell short of declared ",
             declaredByteCount.ToString(CultureInfo.InvariantCulture),
             " bytes"));
         SizeMetadataMismatchReported = true;
+    }
+
+    internal void ReportChecksumMismatch(string archivePath, string entryPath, uint declaredCrc32, uint actualCrc32)
+    {
+        if (ChecksumMismatchReported)
+        {
+            return;
+        }
+
+        warningSink?.Invoke(string.Concat(
+            "archive checksum mismatch while reading ",
+            archivePath,
+            ": ",
+            entryPath,
+            " has CRC-32 ",
+            actualCrc32.ToString("x8", CultureInfo.InvariantCulture),
+            " but declares ",
+            declaredCrc32.ToString("x8", CultureInfo.InvariantCulture)));
+        ChecksumMismatchReported = true;
     }
 
     private bool TryConsumeBytesCore(string archivePath, long byteCount, bool consume)

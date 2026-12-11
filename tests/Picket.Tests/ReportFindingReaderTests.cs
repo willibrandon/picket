@@ -73,7 +73,7 @@ public sealed class ReportFindingReaderTests
         Assert.HasCount(1, findings);
         SecretRandomnessAssessment assessment = findings[0].Randomness
             ?? throw new InvalidOperationException("Report finding did not preserve randomness metadata.");
-        Assert.AreEqual(0.902542, assessment.Score);
+        Assert.AreEqual(0.922528, assessment.Score);
         Assert.AreEqual("likely-random", assessment.Classification);
         Assert.AreEqual("alphanumeric", assessment.Features.Alphabet);
         Assert.Contains("balanced-character-classes", assessment.Signals);
@@ -115,7 +115,7 @@ public sealed class ReportFindingReaderTests
         using TempDirectory root = TempDirectory.Create();
         Finding finding = CreateFinding("picket-rule", "auth.py", "a8F2kL9mQ4xT7vN1zR6pW3cY", includeRandomness: true);
         string report = PicketJsonlReportWriter.Write([finding]).Replace(
-            "\"score\":0.902542",
+            "\"score\":0.922528",
             "\"score\":2",
             StringComparison.Ordinal);
         string reportPath = WriteReport(root.Path, "report.jsonl", report);

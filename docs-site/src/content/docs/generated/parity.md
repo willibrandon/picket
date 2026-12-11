@@ -241,3 +241,104 @@ as deliberate.
   expected working directory when using relative `extend.path` values. Treat
   repository-provided configs the same way you treat any executable CI scanner
   configuration.
+
+## Native Binary Path-Only Rules In Git History
+
+- **Upstream behavior:** Gitleaks `dir` evaluates path-only rules such as
+  `pkcs12-file` for binary files, but Gitleaks `git` skips non-archive binary
+  diffs before any rule runs (`sources/git.go`, "skip non-archive binary
+  files"), so a committed `.pfx` or `.p12` file is never reported from history.
+- **Picket behavior:** Strict `git`, `dir`, and `stdin` keep the upstream
+  behavior. Native `scan`, `dir --profile picket`, and `git --profile picket`
+  evaluate rules that have a `path` and no content `regex` against binary
+  files, including binary files added in git history, without text-scanning
+  their bytes. Content rules still skip binary files.
+- **Mode/profile affected:** Picket-native filesystem and git-history scans.
+- **Reason:** A committed PKCS#12 bundle is a private-key leak whether or not
+  it is still in the current tree. Native git-history scans should not miss a
+  finding that native filesystem scans report.
+- **User impact:** Native git-history reports can include path-only findings
+  for binary files added in earlier commits. Native filesystem scans now
+  report the same binary path-only findings as strict `dir`.
+- **Test name:** `NativeScanReportsPathOnlyRuleForBinaryFile`,
+  `NativeGitScanReportsPathOnlyRuleForCommittedBinaryFile`,
+  `DirectoryScanKeepsPathOnlyFindingForBinaryFile`.
+- **Migration guidance:** Use strict `picket git` for Gitleaks-identical
+  history results. Remove or rotate the certificate and add a baseline entry or
+  native ignore when a reported binary file is an intentional test fixture.
+
+## Native Separate Redaction Value
+
+- **Upstream behavior:** Gitleaks declares `--redact` as an optional-value
+  integer with a default of `100` (`cmd/root.go`). Only `--redact=<n>` sets a
+  percentage; in `--redact 0`, the flag means 100 percent and `0` becomes a
+  positional argument. `gitleaks dir` scans its path argument only when exactly
+  one is present and otherwise scans the current directory, and `gitleaks
+  stdin` ignores positional arguments.
+- **Picket behavior:** Strict `git`, `dir`, and `stdin` reproduce that parsing,
+  including how `dir` and `stdin` treat positional arguments. Native commands
+  and compatibility commands selected with `--profile picket` also accept
+  `--redact <n>` when the next argument is an integer that does not name an
+  existing file or directory, and they reject unexpected positional arguments.
+  An integer that names an existing path, such as a directory named `2024`,
+  stays a path and the default full redaction applies.
+- **Mode/profile affected:** Picket-native commands and `--profile picket`.
+- **Reason:** `--redact 0` is a common way to write the option, and native
+  commands should not silently redact everything or misread the value as a
+  scan path.
+- **User impact:** `picket scan --redact 0 .` shows unredacted secrets. In
+  strict mode, `picket dir --redact 0 .` still redacts all secrets, as Gitleaks
+  does.
+- **Test name:** `NativeScanAcceptsSeparateRedactValue`,
+  `NativeScanReadsSeparateRedactValueThatNamesPathAsPath`,
+  `DirectoryScanMatchesGitleaksSeparateRedactValueContract`,
+  `StdinIgnoresPositionalArgumentsOnlyInCompatibilityMode`.
+- **Migration guidance:** Use `--redact=<n>` in scripts that must behave the
+  same under Gitleaks and Picket.
+
+## Archive Entry Integrity
+
+- **Upstream behavior:** With `--max-archive-depth`, Gitleaks reads ZIP
+  entries through `mholt/archives` and `klauspost/compress/zip`. That reader's
+  `checksumReader` fails an entry that decompresses past its declared size
+  (`zip: not a valid zip file`), one that ends before its declared size
+  (`unexpected EOF`), and one whose CRC-32 does not match (`zip: checksum
+  error`). Without a data descriptor, a stored CRC-32 of zero is treated as
+  unset and not compared; with one, the descriptor's CRC-32 must equal the
+  central directory's and the content must match it. Gitleaks logs the error
+  and drops the fragment that hit it (`sources/file.go` `fileFragments`,
+  `detect/detect.go` `DetectSource`). An entry that fits in one fragment
+  produces no findings, but fragments of a larger entry that were read before
+  the error are still scanned.
+- **Picket behavior:** Picket skips any ZIP entry that decompresses past or
+  short of its declared size, or whose content does not match a nonzero CRC-32
+  in the central directory. It writes at most one warning of each kind per
+  archive file: `archive size metadata mismatch while reading <archive>: ...`
+  or `archive checksum mismatch while reading <archive>: <entry> has CRC-32
+  <actual> but declares <declared>`. Like Gitleaks, it scans an entry whose
+  stored CRC-32 is zero.
+- **Mode/profile affected:** All modes that read archives, including strict
+  `dir --max-archive-depth`.
+- **Reason:** .NET 10 stops decoding a deflated entry at its declared
+  size, and .NET 10.0.16 (CVE-2026-133285) does the same for stored entries, so
+  an understated size truncates the entry instead of over-reading it. The
+  CRC-32 is what still reveals the hidden bytes. Dropping the whole entry also
+  matches .NET 11, which rejects CRC-32 mismatches itself. .NET 10 does not
+  expose an entry's data descriptor flag.
+- **User impact:** A damaged ZIP entry produces a warning and no findings. Three
+  cases still differ, all in damaged or crafted archives:
+  - For entries larger than one Gitleaks fragment (about 100 KB), Gitleaks can
+    still report findings, and exit with the leaks code, from the part it read
+    before the error. Picket reports none.
+  - An entry with a stored CRC-32 of zero and an understated size is truncated
+    to its declared size by .NET, so Picket scans that declared content, while
+    Gitleaks reports the over-read and scans nothing.
+  - An entry with a data descriptor whose central directory CRC-32 is zero is
+    scanned by Picket, while Gitleaks reports a checksum error.
+- **Test name:** `EnumerateRejectsZipEntryWithUnderstatedUncompressedSize`,
+  `EnumerateRejectsDeflatedZipEntryWithUnderstatedUncompressedSize`,
+  `EnumerateRejectsZipEntryWithOverstatedUncompressedSize`,
+  `EnumerateRejectsZipEntryWithChecksumMismatch`,
+  `EnumerateScansZipEntryWithZeroChecksum`.
+- **Migration guidance:** Repair or re-create the archive, or extract it with a
+  tool that reports the damage and scan the extracted files.
