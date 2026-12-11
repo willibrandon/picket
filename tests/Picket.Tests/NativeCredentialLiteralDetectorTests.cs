@@ -88,6 +88,13 @@ public sealed class NativeCredentialLiteralDetectorTests
     [DataRow("Program.cs", "var password = \"{Xk9#mQ2p}\";", "{Xk9#mQ2p}")]
     [DataRow("Db.cs", "var connection = \"Host=db;Password='Xk9#mQ2p';\";", "Xk9#mQ2p")]
     [DataRow("odbc.ini", "PWD={Xk9#mQ2p}", "{Xk9#mQ2p}")]
+    [DataRow("Vulnerable.java", "private static String passwd = new String(\"9043hfdlasf023\");", "9043hfdlasf023")]
+    [DataRow("Archive.cs", "string password = \"Zip64Password!\";", "Zip64Password!")]
+    [DataRow("Vault.cs", "var password = \"Secur3Vault#77\";", "Secur3Vault#77")]
+    [DataRow("Settings.cs", "string password = \"s3cr3tp@ssw0rd\";", "s3cr3tp@ssw0rd")]
+    [DataRow(".env", "AZURE_SQL_PASSWORD=MyStr0ngP@ssword!", "MyStr0ngP@ssword!")]
+    [DataRow("Settings.cs", "password = \"super$ecret\"", "super$ecret")]
+    [DataRow("redis.yml", "connection: db=0,password=Kq7xW2pLm9,host=redis-server.local,port=6380", "Kq7xW2pLm9")]
     public void PasswordLiteralDetectorFindsLiteralAssignments(string fileName, string input, string secret)
     {
         IReadOnlyList<Finding> findings = ScanStrict(fileName, input);
@@ -151,6 +158,10 @@ public sealed class NativeCredentialLiteralDetectorTests
     [DataRow("Settings.cs", "Password = \"MySecretPassword!\";")]
     [DataRow("Settings.cs", "Password = \"ExamplePass1\";")]
     [DataRow("Settings.cs", "Password = \"{DbPassword}\";")]
+    [DataRow("app.js", "this.addPassword = '#add-password';")]
+    [DataRow("rules.json", "\"password\": \"&lt;YOURPASSWORD&gt;\"")]
+    [DataRow("policy.tf", "IAMUserChangePassword = \"arn:aws:iam::aws:policy/IAMUserChangePassword\"")]
+    [DataRow("redis.yml", "- \"<Redis(<SSLConnection(db=0,password=EXAMPLEsecretKey123,host=redis-server.local,port=6380)>)>\"")]
     public void PasswordLiteralDetectorRejectsExpressionsReferencesAndSamples(string fileName, string input)
     {
         IReadOnlyList<Finding> findings = ScanStrict(fileName, input);
@@ -263,6 +274,11 @@ public sealed class NativeCredentialLiteralDetectorTests
     [DataRow("Server=db;User Id=app;Password={DbPassword};", null)]
     [DataRow("var cs = $\"Server=db;Password={config[\"pw\"]};\";", null)]
     [DataRow("Server=db;User Id=app;Password={0};", null)]
+    [DataRow("SERVER=server_name;DATABASE=database_name;user=user_name;pwd=plaintextpassword;Timeout=120;", null)]
+    [DataRow("SERVER=server_name;DATABASE=testdb;user=username;password=badpassword;encrypt=true;", null)]
+    [DataRow("Server=db;User Id=app;Password=s3cr3tP@ssw0rd!;", "s3cr3tP@ssw0rd!")]
+    [DataRow("Host=myserver;Username=mylogin;Password=mypass;Database=mydatabase", null)]
+    [DataRow("Server=db;User Id=app;Password=Secur3Vault#77;", "Secur3Vault#77")]
     public void ConnectionStringRuleRequiresConnectionStringContext(string input, string? secret)
     {
         IReadOnlyList<Finding> findings = [.. ScanStrict("Program.cs", input)

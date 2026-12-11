@@ -25,7 +25,10 @@ internal static class EmbeddedPicketStrictConfig
         // Mirrors NativeCredentialValueFilter: a value is a placeholder when its letters spell only placeholder and
         // filler words and at least one placeholder word appears, as in "your_password_here" or "ExamplePass1".
         string placeholderWords = "default|demo|dummy|example|fake|here|pass|passphrase|passwd|password|passwort|sample|secret|test|your";
-        string fillerWords = "account|actual|admin|api|app|application|be|database|db|enter|for|ftp|goes|insert|key|login|mail|my|new|own|put|pw|pwd|real|root|service|smtp|some|sql|strong|super|the|to|user|value|with";
+        string fillerWords = string.Concat(
+            "account|actual|add|admin|api|app|application|bad|be|database|db|enter|for|ftp|goes|incorrect|insert|",
+            "invalid|key|login|mail|my|new|own|plain|plaintext|put|pw|pwd|real|root|secure|service|smtp|some|sql|",
+            "strong|super|text|the|to|user|value|with|wrong");
         string placeholderPhrase = string.Concat(
             "(?i)^[^A-Za-z]*(?:(?:", fillerWords, "|", placeholderWords, ")[^A-Za-z]*)*(?:", placeholderWords,
             ")[^A-Za-z]*(?:(?:", fillerWords, "|", placeholderWords, ")[^A-Za-z]*)*$");

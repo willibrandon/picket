@@ -254,7 +254,7 @@ TryReadQuotedLiteral(
 
 Reads a single-line quoted string literal.
 
-- `TryReadUnquotedValue(ReadOnlySpan<byte> input, int offset, int maxLength, out int valueEnd)` - Reads an unquoted configuration value that runs to whitespace, a delimiter, or an escaped line break.
+- `TryReadUnquotedValue(ReadOnlySpan<byte> input, int offset, int maxLength, out int valueEnd)` - Reads an unquoted configuration value that runs to whitespace, a delimiter, an escaped line break, or a comma that starts another key= pair.
 
 ### Fields
 

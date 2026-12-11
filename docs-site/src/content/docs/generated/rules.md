@@ -137,7 +137,9 @@ password key: keys ending in `password`, `passwd`, or `passphrase`, or in a
 - `#define` lines and SQL `PASSWORD '...'` clauses;
 - unquoted values only in configuration files (`.env*`, `.ini`, `.conf`,
   `.properties`, `.yaml`, `.toml`, shell scripts, Dockerfiles, Makefiles, and
-  similar), where an unquoted value is a literal rather than an identifier.
+  similar), where an unquoted value is a literal rather than an identifier. A
+  comma followed by another `key=` pair ends the value, as in
+  `db=0,password=...,host=...`.
 
 The value must be a complete literal: comparisons (`==`), concatenation,
 interpolation holes, other calls, member access, and variable or environment
@@ -150,16 +152,19 @@ configuration files, an unquoted value that starts with `,`, as in
 password rather than hold one (for example `InvalidPassword`,
 `ForgotPassword`, `ShowPassword`, or `PasswordLength`) are excluded, as are
 values that echo the key name, placeholders and masks (`changeme`,
-`<your-password>`, `{DbPassword}`, `********`), sample passwords such as
-`P@ssw0rd123`, prose, paths and URLs, qualified names, environment-variable
-names, and protected or hashed values such as Jasypt `ENC(...)`, Ansible
-Vault, bcrypt, and PBKDF2.
+`<your-password>`, `&lt;your-password&gt;`, `{DbPassword}`, `********`),
+sample passwords such as `P@ssw0rd123`, prose, paths, URLs, and AWS ARNs,
+qualified names, environment-variable names, and protected or hashed values
+such as Jasypt `ENC(...)`, Ansible Vault, bcrypt, and PBKDF2.
 
 Words such as `password`, `secret`, `example`, `sample`, `test`, and `your`
 make a value a placeholder only when every letter in it spells placeholder or
-filler words, as in `your_password_here`, `MySecretPassword!`, or
-`ExamplePass1`. `TopSecret#2025` is still reported because `top` is not one of
-those words. ODBC quotes values with special characters in braces, so a braced
+filler words, as in `your_password_here`, `MySecretPassword!`,
+`plaintextpassword`, or `ExamplePass1`. `TopSecret#2025` is still reported
+because `top` is not one of those words. Only plain spellings count: a
+leetspeak value such as `s3cr3tP@ssw0rd` or `super$ecret` is a chosen
+password and is reported, except for a single sample word followed by digits
+or punctuation, such as `P@ssw0rd123`. ODBC quotes values with special characters in braces, so a braced
 value such as `{Xk9#mQ2p}` is reported, while `{DbPassword}` and
 `{config["pw"]}` are placeholders. Short passwords are often weak human-chosen
 values, so this rule does not use a randomness threshold.

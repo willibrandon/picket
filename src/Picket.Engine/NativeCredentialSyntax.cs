@@ -492,20 +492,25 @@ internal static class NativeCredentialSyntax
     }
 
     /// <summary>
-    /// Reads an unquoted configuration value that runs to whitespace, a delimiter, or an escaped line break.
+    /// Reads an unquoted configuration value that runs to whitespace, a delimiter, an escaped line break, or a comma
+    /// that starts another <c>key=</c> pair.
     /// </summary>
     /// <param name="input">The scanned input.</param>
     /// <param name="offset">The first byte of the value.</param>
     /// <param name="maxLength">The longest accepted value.</param>
     /// <param name="valueEnd">The exclusive end of the value.</param>
     /// <returns>
-    /// <see langword="true" /> when a value was read and only a delimiter, comment, or line end follows it.
+    /// <see langword="true" /> when a value was read and only a delimiter, comment, another <c>key=</c> pair, or line
+    /// end follows it.
     /// </returns>
     internal static bool TryReadUnquotedValue(ReadOnlySpan<byte> input, int offset, int maxLength, out int valueEnd)
     {
         int limit = Math.Min(input.Length, offset + maxLength + 1);
         int end = offset;
-        while (end < limit && !IsUnquotedTerminator(input[end]) && !IsEscapedLineBreak(input, end))
+        while (end < limit
+            && !IsUnquotedTerminator(input[end])
+            && !IsEscapedLineBreak(input, end)
+            && !StartsKeyValuePair(input, end))
         {
             end++;
         }
@@ -514,6 +519,11 @@ internal static class NativeCredentialSyntax
         if (end == offset || end - offset > maxLength)
         {
             return false;
+        }
+
+        if (end < input.Length && input[end] == (byte)',')
+        {
+            return true;
         }
 
         int rest = SkipHorizontalWhitespace(input, end);
@@ -526,6 +536,32 @@ internal static class NativeCredentialSyntax
         return next is (byte)'\r' or (byte)'\n' or (byte)';' or (byte)'"' or (byte)'\'' or (byte)'<' or (byte)'#'
             || next == (byte)'/' && rest + 1 < input.Length && input[rest + 1] == (byte)'/'
             || IsEscapedLineBreak(input, rest);
+    }
+
+    private static bool StartsKeyValuePair(ReadOnlySpan<byte> input, int offset)
+    {
+        // A comma followed by another key and '=' separates pairs in a list such as db=0,password=...,host=...
+        if (input[offset] != (byte)',')
+        {
+            return false;
+        }
+
+        int keyStart = SkipHorizontalWhitespace(input, offset + 1);
+        int keyEnd = keyStart;
+        while (keyEnd < input.Length
+            && keyEnd - keyStart <= MaxKeyLength
+            && (IsAsciiLetter(input[keyEnd])
+                || IsAsciiDigit(input[keyEnd])
+                || input[keyEnd] is (byte)'_' or (byte)'.' or (byte)'-'))
+        {
+            keyEnd++;
+        }
+
+        int operatorOffset = SkipHorizontalWhitespace(input, keyEnd);
+        return keyEnd > keyStart
+            && IsAsciiLetter(input[keyStart])
+            && operatorOffset < input.Length
+            && input[operatorOffset] == (byte)'=';
     }
 
     /// <summary>

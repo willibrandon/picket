@@ -48,7 +48,8 @@ internal static class NativeCredentialValueFilter
 
     // Words that make a value a placeholder only when every letter in it spells placeholder words, as in
     // "your_password_here", "MySecretPassword!", or "ExamplePass1". "TopSecret#2025" also contains "secret", but "top"
-    // is not a placeholder word, so the value remains a candidate.
+    // is not a placeholder word, so the value remains a candidate. Leetspeak spellings such as "s3cr3tP@ssw0rd" are
+    // deliberately chosen passwords rather than placeholders, so only the plain spellings count.
     private static readonly byte[][] s_placeholderWords =
     [
         "default"u8.ToArray(),
@@ -73,10 +74,12 @@ internal static class NativeCredentialValueFilter
     [
         "account"u8.ToArray(),
         "actual"u8.ToArray(),
+        "add"u8.ToArray(),
         "admin"u8.ToArray(),
         "api"u8.ToArray(),
         "app"u8.ToArray(),
         "application"u8.ToArray(),
+        "bad"u8.ToArray(),
         "be"u8.ToArray(),
         "database"u8.ToArray(),
         "db"u8.ToArray(),
@@ -84,29 +87,36 @@ internal static class NativeCredentialValueFilter
         "for"u8.ToArray(),
         "ftp"u8.ToArray(),
         "goes"u8.ToArray(),
+        "incorrect"u8.ToArray(),
         "insert"u8.ToArray(),
+        "invalid"u8.ToArray(),
         "key"u8.ToArray(),
         "login"u8.ToArray(),
         "mail"u8.ToArray(),
         "my"u8.ToArray(),
         "new"u8.ToArray(),
         "own"u8.ToArray(),
+        "plain"u8.ToArray(),
+        "plaintext"u8.ToArray(),
         "put"u8.ToArray(),
         "pw"u8.ToArray(),
         "pwd"u8.ToArray(),
         "real"u8.ToArray(),
         "root"u8.ToArray(),
+        "secure"u8.ToArray(),
         "service"u8.ToArray(),
         "smtp"u8.ToArray(),
         "some"u8.ToArray(),
         "sql"u8.ToArray(),
         "strong"u8.ToArray(),
         "super"u8.ToArray(),
+        "text"u8.ToArray(),
         "the"u8.ToArray(),
         "to"u8.ToArray(),
         "user"u8.ToArray(),
         "value"u8.ToArray(),
         "with"u8.ToArray(),
+        "wrong"u8.ToArray(),
     ];
 
     private static readonly byte[][] s_sampleWords =
@@ -282,8 +292,9 @@ internal static class NativeCredentialValueFilter
 
     private static bool IsEnclosed(ReadOnlySpan<byte> value)
     {
-        // Placeholders such as <password>, [password], and {password}. ODBC quotes values with special characters in
-        // braces, as in Pwd={Xk9#mQ2p}, so other braced values remain candidates; an unclosed brace is a fragment.
+        // Placeholders such as <password>, &lt;password&gt;, [password], and {password}. ODBC quotes values with
+        // special characters in braces, as in Pwd={Xk9#mQ2p}, so other braced values remain candidates; an unclosed
+        // brace is a fragment.
         if (value[0] == (byte)'{')
         {
             return value.Length < 2
@@ -293,7 +304,8 @@ internal static class NativeCredentialValueFilter
         }
 
         return value[0] == (byte)'<' && value[^1] == (byte)'>'
-            || value[0] == (byte)'[' && value[^1] == (byte)']';
+            || value[0] == (byte)'[' && value[^1] == (byte)']'
+            || value.StartsWith("&lt;"u8) && value.EndsWith("&gt;"u8);
     }
 
     private static bool IsPlaceholderName(ReadOnlySpan<byte> value)
@@ -339,65 +351,39 @@ internal static class NativeCredentialValueFilter
 
     private static bool IsPlaceholderPhrase(ReadOnlySpan<byte> value)
     {
-        // Every run of letters must spell placeholder or filler words, and at least one placeholder word must appear.
-        // Digits and punctuation between and after the words are ignored.
-        bool hasPlaceholderWord = false;
-        int offset = 0;
-        while (offset < value.Length)
-        {
-            if (!NativeCredentialSyntax.IsAsciiLetter(value[offset]))
-            {
-                offset++;
-                continue;
-            }
-
-            int runStart = offset;
-            while (offset < value.Length && NativeCredentialSyntax.IsAsciiLetter(value[offset]))
-            {
-                offset++;
-            }
-
-            if (!TrySegmentPlaceholderWords(value[runStart..offset], out bool runHasPlaceholderWord))
-            {
-                return false;
-            }
-
-            hasPlaceholderWord |= runHasPlaceholderWord;
-        }
-
-        return hasPlaceholderWord;
-    }
-
-    private static bool TrySegmentPlaceholderWords(ReadOnlySpan<byte> run, out bool hasPlaceholderWord)
-    {
-        // reachable[i] is 0 when run[..i] cannot be split into words, 1 when it splits into filler words only, and 2
-        // when a split includes a placeholder word.
-        hasPlaceholderWord = false;
-        if (run.Length > MaxValueLength)
+        // Every letter must belong to a placeholder or filler word, and at least one placeholder word must appear.
+        // Digits and punctuation separate words. reachable[i] is 0 when value[..i] cannot be split this way, 1 when it
+        // splits into filler words and separators only, and 2 when a split includes a placeholder word.
+        if (value.Length > MaxValueLength)
         {
             return false;
         }
 
-        Span<byte> reachable = stackalloc byte[run.Length + 1];
+        Span<byte> reachable = stackalloc byte[value.Length + 1];
         reachable.Clear();
         reachable[0] = 1;
-        for (int start = 0; start < run.Length; start++)
+        for (int start = 0; start < value.Length; start++)
         {
-            if (reachable[start] == 0)
+            byte state = reachable[start];
+            if (state == 0)
             {
                 continue;
             }
 
-            MarkWordEnds(run, start, s_placeholderWords, 2, reachable);
-            MarkWordEnds(run, start, s_placeholderFillerWords, reachable[start], reachable);
+            if (!NativeCredentialSyntax.IsAsciiLetter(value[start]) && reachable[start + 1] < state)
+            {
+                reachable[start + 1] = state;
+            }
+
+            MarkWordEnds(value, start, s_placeholderWords, 2, reachable);
+            MarkWordEnds(value, start, s_placeholderFillerWords, state, reachable);
         }
 
-        hasPlaceholderWord = reachable[run.Length] == 2;
-        return reachable[run.Length] != 0;
+        return reachable[value.Length] == 2;
     }
 
     private static void MarkWordEnds(
-        ReadOnlySpan<byte> run,
+        ReadOnlySpan<byte> value,
         int start,
         byte[][] words,
         byte state,
@@ -406,9 +392,9 @@ internal static class NativeCredentialValueFilter
         foreach (byte[] word in words)
         {
             int end = start + word.Length;
-            if (end <= run.Length
+            if (end <= value.Length
                 && reachable[end] < state
-                && NativeCredentialSyntax.EqualsAsciiIgnoreCase(run[start..end], word))
+                && NativeCredentialSyntax.EqualsAsciiIgnoreCase(value[start..end], word))
             {
                 reachable[end] = state;
             }
@@ -499,7 +485,9 @@ internal static class NativeCredentialValueFilter
 
     private static bool IsPathOrUrl(ReadOnlySpan<byte> value)
     {
+        // Paths, URLs, and Amazon Resource Names such as arn:aws:iam::aws:policy/IAMUserChangePassword.
         return value[0] == (byte)'/'
+            || value.StartsWith("arn:aws"u8)
             || value.StartsWith("~/"u8)
             || value.StartsWith("./"u8)
             || value.StartsWith("../"u8)
