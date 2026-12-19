@@ -5,6 +5,7 @@ using Picket.Rules;
 using Picket.Verify;
 using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
@@ -3829,6 +3830,56 @@ public sealed class CliCompatibilityTests
 
         Assert.AreEqual(0, result.ExitCode);
         Assert.IsEmpty(result.Stdout);
+    }
+
+    /// <summary>
+    /// Verifies that a native scan keeps a multi-line secret that starts before the next fragment's overlap and runs into
+    /// it, which the next fragment's scan cannot find again because it starts at the overlap.
+    /// </summary>
+    [TestMethod]
+    public async Task NativeFragmentedScanKeepsSecretThatRunsIntoOverlap()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string largePath = Path.Combine(root.Path, "large.txt");
+        var content = new StringBuilder();
+        int fillerLine = 0;
+        void AppendFillerTo(int length)
+        {
+            while (content.Length < length)
+            {
+                content.Append(CultureInfo.InvariantCulture, $"filler line {fillerLine++:D6} lorem ipsum dolor sit amet\n");
+            }
+        }
+
+        const int KeyCount = 12;
+        AppendFillerTo(50_000);
+        for (int key = 0; key < KeyCount; key++)
+        {
+            content.Append("-----BEGIN RSA PRIVATE KEY-----\n");
+            for (int line = 0; line < 30; line++)
+            {
+                for (int i = 0; i < 64; i++)
+                {
+                    content.Append((char)('A' + ((key * 31 + line * 7 + i * 13) % 26)));
+                }
+
+                content.Append('\n');
+            }
+
+            content.Append("-----END RSA PRIVATE KEY-----\n");
+            content.Append(CultureInfo.InvariantCulture, $"filler line {fillerLine++:D6} lorem ipsum dolor sit amet\n");
+        }
+
+        AppendFillerTo(260_000);
+        File.WriteAllText(largePath, content.ToString());
+
+        CliResult result = await RunCliAsync("scan", largePath, "-f", "jsonl").ConfigureAwait(false);
+
+        Assert.AreEqual(1, result.ExitCode, result.Stderr);
+        int privateKeyFindings = result.Stdout
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Count(static line => line.Contains("\"ruleId\":\"private-key\"", StringComparison.Ordinal));
+        Assert.AreEqual(KeyCount, privateKeyFindings, result.Stdout);
     }
 
     /// <summary>

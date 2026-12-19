@@ -247,11 +247,12 @@ Rules rank from most to least specific:
 A `generic` finding is dropped when a higher-ranked finding's secret contains
 it at the same place. A finding from a rule that is not `generic` is dropped only
 for the same secret, so a credential that contains a different token keeps both
-findings. Of two equally ranked findings for the same secret, the one whose
-match is inside the other's wins, so `slack-user-token` beats `curl-auth-header`
-for the token in a curl command; otherwise the rule listed first wins. A rule that
-reports one secret more than once, as written and through decoders, keeps the
-copy with the fewest decode steps.
+findings. Of two equally ranked findings for the same secret, the copy as
+written wins over a decoded copy; then the one whose match is inside the
+other's wins, so `slack-user-token` beats `curl-auth-header` for the token in a
+curl command; then the rule listed first. A rule that reports one secret more
+than once, as written and through decoders, keeps the copy with the fewest
+decode steps.
 
 A connection-string password is therefore reported once, by
 `picket-strict-connection-string-password`, and a password that

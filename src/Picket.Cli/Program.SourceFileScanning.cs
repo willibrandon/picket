@@ -759,12 +759,14 @@ internal static partial class Program
         int overlapStartLine,
         int overlapStartColumn)
     {
+        // The next scan starts at the overlap, so it can find again only the findings that start inside it. A finding
+        // that starts earlier is final here even when it runs into the overlap; deferring it would lose it.
         var deferred = new List<Finding>();
         for (int i = 0; i < findings.Count; i++)
         {
             Finding finding = findings[i];
-            if (finding.EndLine < overlapStartLine
-                || (finding.EndLine == overlapStartLine && finding.EndColumn <= overlapStartColumn))
+            if (finding.StartLine < overlapStartLine
+                || (finding.StartLine == overlapStartLine && finding.StartColumn < overlapStartColumn))
             {
                 AddUniqueFinding(destination, seen, finding);
             }

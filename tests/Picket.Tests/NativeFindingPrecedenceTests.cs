@@ -205,6 +205,24 @@ public sealed class NativeFindingPrecedenceTests
     }
 
     /// <summary>
+    /// Verifies that of two equally ranked rules that report one secret, one as written and one decoded, the copy as
+    /// written wins, whatever the rule order and although the decoded match maps to just the encoded text.
+    /// </summary>
+    [TestMethod]
+    public void NativeScanPrefersCopyAsWrittenAtEqualRank()
+    {
+        var ruleSet = new RuleSet([
+            SecretRule.Create("decoded-token", "Decoded token", "\\b(vtk_[a-z0-9]{16})\\b", secretGroup: 1),
+            SecretRule.Create("encoded-token", "Encoded token", "token=\"([A-Za-z0-9+/]{20,}={0,2})\"", secretGroup: 1),
+        ]);
+        string encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes("vtk_0123456789abcdef"));
+
+        IReadOnlyList<Finding> findings = Scan("settings.txt", $"token=\"{encoded}\"", ruleSet, native: true);
+
+        AssertFindings(findings, ("encoded-token", encoded));
+    }
+
+    /// <summary>
     /// Verifies that a rule reporting one secret both as written and through a decoder keeps the copy as written, even
     /// when the decoded copy's source range is wider because a later C# concatenation was folded into it.
     /// </summary>

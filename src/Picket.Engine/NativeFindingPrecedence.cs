@@ -20,8 +20,9 @@ namespace Picket.Engine;
 /// <c>generic</c> rule is dropped when a finding from a higher-ranked rule covers it. A finding from a rule that is not
 /// <c>generic</c> is dropped only for the same secret, when the two secrets are equal apart from surrounding whitespace,
 /// so a credential that contains a different token, such as <c>user:token</c> credentials, keeps both findings. Of two
-/// findings of equal rank that report the same secret, the one whose match lies inside the other's wins, so a rule that
-/// matches the token itself beats one that also matches the keyword before it; otherwise the first in rule order wins.
+/// findings of equal rank that report the same secret, the copy with fewer decode steps wins, then the one whose match lies
+/// inside the other's, so a rule that matches the token itself beats one that also matches the keyword before it, and
+/// then the first in rule order.
 /// A rule that reports one secret more than once, as written and through decoders, keeps the copy with the fewest decode
 /// steps; otherwise a rule's own findings keep the one that covers the others.
 /// </para>
@@ -74,8 +75,16 @@ internal static class NativeFindingPrecedence
                 FindingSecretLocation.Compare(activeNativeFindingPrecedenceCandidate.Location.End, candidate.Location.Start) <= 0);
             for (int activeIndex = 0; activeIndex < active.Count; activeIndex++)
             {
+                // A dropped finding does not drop others, so findings that overlap always keep at least one of them,
+                // even if the rules disagree in a cycle.
+                if (dropped is not null && dropped[candidate.Index])
+                {
+                    break;
+                }
+
                 NativeFindingPrecedenceCandidate activeNativeFindingPrecedenceCandidate = active[activeIndex];
-                if (!activeNativeFindingPrecedenceCandidate.Location.Overlaps(candidate.Location))
+                if ((dropped is not null && dropped[activeNativeFindingPrecedenceCandidate.Index])
+                    || !activeNativeFindingPrecedenceCandidate.Location.Overlaps(candidate.Location))
                 {
                     continue;
                 }
@@ -164,8 +173,15 @@ internal static class NativeFindingPrecedence
             return false;
         }
 
-        // Of two rules that rank alike, the one whose match is the secret itself is more specific than one that also
-        // needs the text around it, as when a provider token rule and curl-auth-header report the same token.
+        // Of two rules that rank alike, keep the copy as written over a decoded copy, whose match always maps to just
+        // the encoded text. Then the rule whose match is the secret itself is more specific than one that also needs the
+        // text around it, as when a provider token rule and curl-auth-header report the same token.
+        int decodeComparison = winner.Finding.DecodePath.Count.CompareTo(loser.Finding.DecodePath.Count);
+        if (decodeComparison != 0)
+        {
+            return decodeComparison < 0;
+        }
+
         bool winnerMatchIsInside = MatchContains(loser.Finding, winner.Finding);
         bool loserMatchIsInside = MatchContains(winner.Finding, loser.Finding);
         return winnerMatchIsInside != loserMatchIsInside
