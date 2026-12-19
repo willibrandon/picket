@@ -827,6 +827,46 @@ internal static class NativeCredentialSyntax
     }
 
     /// <summary>
+    /// Returns whether a value starts with an identifier followed by a member access.
+    /// </summary>
+    /// <param name="value">The unquoted value.</param>
+    /// <returns>
+    /// <see langword="true" /> when an identifier is followed by <c>.</c>, <c>?.</c>, <c>!.</c>, <c>-&gt;</c>, or
+    /// <c>::</c> and another identifier, as in <c>chkSameUID_PWD.Checked</c> or <c>user?.Password</c>.
+    /// </returns>
+    /// <remarks>
+    /// An identifier segment starts with a letter or underscore, so a dot followed by a digit, as in <c>Xk9.4mQ2p</c>,
+    /// is not member access.
+    /// </remarks>
+    internal static bool StartsWithMemberAccess(ReadOnlySpan<byte> value)
+    {
+        if (value.IsEmpty || !IsKeyStart(value[0]))
+        {
+            return false;
+        }
+
+        ReadOnlySpan<byte> remainder = value[SkipIdentifierContinuation(value, 1)..];
+        int operatorLength;
+        if (remainder.StartsWith("."u8))
+        {
+            operatorLength = 1;
+        }
+        else if (remainder.StartsWith("?."u8)
+            || remainder.StartsWith("!."u8)
+            || remainder.StartsWith("->"u8)
+            || remainder.StartsWith("::"u8))
+        {
+            operatorLength = 2;
+        }
+        else
+        {
+            return false;
+        }
+
+        return remainder.Length > operatorLength && IsKeyStart(remainder[operatorLength]);
+    }
+
+    /// <summary>
     /// Returns whether the line containing an offset starts with the given directive before the offset.
     /// </summary>
     /// <param name="input">The scanned input.</param>

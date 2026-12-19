@@ -114,7 +114,26 @@ assignments without restricting the value alphabet. The
 `picket-generated-password` rule combines that explicit context with a reviewed
 randomness threshold. This keeps generated values containing punctuation or
 ordinary stopwords detectable without broadening the compatibility-derived
-generic API-key rule.
+generic API-key rule. A key written inside a string literal is not read as an
+assignment of the code after that literal. In program source, which includes
+files with unrecognized extensions, an unquoted value outside a string literal
+is an expression. When it starts with an identifier followed by a member
+access (`.`, `?.`, `!.`, `->`, or `::` and another identifier), as in
+`destPassword = chkSameUID_PWD.Checked ? ...`, it is code and is not reported.
+The same dotted text is reported inside a literal, as in
+`"Server=db;Password=Xk9.mQ2pLm4zR7;"`, and as an unquoted value in the
+configuration files listed for `password-literal` below.
+
+The native `generic-api-key` rule keeps Gitleaks' value terminators: a value
+ends at a quote, a backtick, whitespace, a semicolon, an escaped `\n` or `\r`,
+or the end of the input. A value followed by `)` or `]`, as in
+`keyData == Keys.NumPad0)` or a base64-decoded .NET type name such as
+`ublicKeyToken=b77a5c561934e089]]`, is not reported. This matches Gitleaks.
+A decoded C# concatenation replaces the expression with its joined text,
+without quotes, so the same terminators apply to what follows the expression.
+The joined value of `key = "..." + "...";` is reported; the joined value of
+`key = ("..." + "...")` is followed by `)` and is not, though the first literal
+can still match on its own.
 
 The `password-literal` detector backs `picket-strict-generic-password`. It
 finds literal values of five to 256 printable ASCII characters assigned to a

@@ -35,7 +35,7 @@ internal sealed class NativeDetectorScanContext
             PicketBuiltInDetectorNames.NpmCredentials => FindNpmMatches(rule, input, isCancellationRequested),
             PicketBuiltInDetectorNames.KubernetesSecret => FindKubernetesMatches(input, isCancellationRequested),
             PicketBuiltInDetectorNames.ObfuscatedCredential => NativeObfuscatedCredentialDetector.Find(input, fileName, isCancellationRequested),
-            PicketBuiltInDetectorNames.PasswordAssignment => NativePasswordAssignmentDetector.Find(input, isCancellationRequested),
+            PicketBuiltInDetectorNames.PasswordAssignment => NativePasswordAssignmentDetector.Find(input, fileName, isCancellationRequested),
             PicketBuiltInDetectorNames.PasswordLiteral => NativePasswordLiteralDetector.Find(input, fileName, isCancellationRequested),
             _ => [],
         };

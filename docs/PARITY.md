@@ -64,18 +64,29 @@ as deliberate.
   `google_api_key` and can flag values that Gitleaks suppresses as compatibility
   allowlist examples.
 - **Picket behavior:** Strict Gitleaks-compatible scans keep the Gitleaks
-  allowlist behavior. Native scans include `picket-google-api-key` in the
-  `picket-default` rule pack and `picket-*` rule packs do not inherit Gitleaks
-  compatibility global allowlists.
-- **Mode/profile affected:** Picket-native `scan` and `--profile picket`.
+  `gcp-api-key` rule and its allowlist behavior. Native scans include
+  `picket-google-api-key` in the `picket-default` rule pack and `picket-*` rule
+  packs do not inherit Gitleaks compatibility global allowlists. The embedded
+  native default disables the inherited `gcp-api-key` rule, as it does for the
+  GitHub token rules. `picket-google-api-key` matches every key that
+  `gcp-api-key` matches: it accepts the same key shape and terminators plus `,`,
+  `&`, `?`, and `#`, and has no entropy floor or allowlist.
+- **Mode/profile affected:** Picket-native `scan` and `--profile picket`, when
+  no target-local or environment config replaces the embedded native default.
 - **Reason:** Native coverage should track modern hosted scanner expectations
   where that can be done locally and safely, while strict compatibility must not
-  change Gitleaks results.
+  change Gitleaks results. One key should yield one native finding, not one per
+  rule ID.
 - **User impact:** Native scans may report Google API key examples that strict
   Gitleaks-compatible scans suppress through rule-specific or global
-  compatibility allowlists. The finding uses a Picket rule ID, provider
-  metadata, and offline structural validation.
-- **Test name:** `ScanSeparatesNativeGoogleApiKeyDetectionFromGitleaksAllowlist`.
+  compatibility allowlists. Each key is reported once, under
+  `picket-google-api-key`, with provider metadata and offline structural
+  validation. Native default scans no longer report the same key under
+  `gcp-api-key` as well.
+- **Test name:** `ScanSeparatesNativeGoogleApiKeyDetectionFromGitleaksAllowlist`,
+  `NativeDefaultReportsGoogleApiKeyOnce`,
+  `PicketConfigLoaderEmbeddedDefaultUsesNativeGitHubRules`,
+  `NativeScanReportsSecondStrictReviewExamplesOncePerSecret`.
 - **Migration guidance:** Use strict compatibility commands for Gitleaks byte
   parity. Use native `scan` when comparing to hosted GitHub secret scanning
   alerts or when richer Picket metadata is preferred.

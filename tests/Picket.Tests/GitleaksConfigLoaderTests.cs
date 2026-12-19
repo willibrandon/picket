@@ -435,11 +435,13 @@ public sealed class GitleaksConfigLoaderTests
             List<string> picketRuleIds = [.. picketDefault.Rules.Select(rule => rule.Id)];
 
             Assert.HasCount(222, gitleaksDefault.Rules);
-            Assert.HasCount(259, picketDefault.Rules);
+            Assert.HasCount(258, picketDefault.Rules);
             Assert.Contains("aws-access-token", gitleaksRuleIds);
             Assert.Contains("aws-access-token", picketRuleIds);
             Assert.Contains("picket-cast-ai-api-key", picketRuleIds);
             Assert.Contains("picket-google-api-key", picketRuleIds);
+            Assert.Contains("gcp-api-key", gitleaksRuleIds);
+            Assert.DoesNotContain("gcp-api-key", picketRuleIds);
             Assert.DoesNotContain("environment-gitleaks-rule", gitleaksRuleIds);
             Assert.DoesNotContain("environment-gitleaks-inline-rule", gitleaksRuleIds);
             Assert.DoesNotContain("environment-picket-rule", picketRuleIds);
@@ -562,7 +564,8 @@ public sealed class GitleaksConfigLoaderTests
     }
 
     /// <summary>
-    /// Verifies that the embedded native default replaces inherited Gitleaks GitHub token rules with Picket-owned rules.
+    /// Verifies that the embedded native default replaces inherited Gitleaks GitHub token and Google API key rules with
+    /// Picket-owned rules.
     /// </summary>
     [TestMethod]
     public void PicketConfigLoaderEmbeddedDefaultUsesNativeGitHubRules()
@@ -587,6 +590,7 @@ public sealed class GitleaksConfigLoaderTests
             Assert.Contains("picket-github-personal-access-token", ruleIds);
             Assert.Contains("picket-github-fine-grained-personal-access-token", ruleIds);
             Assert.Contains("picket-google-api-key", ruleIds);
+            Assert.DoesNotContain("gcp-api-key", ruleIds);
             Assert.DoesNotContain("github-pat", ruleIds);
             Assert.DoesNotContain("github-fine-grained-pat", ruleIds);
         }

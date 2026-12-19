@@ -2,7 +2,7 @@ namespace Picket.Compat;
 
 internal static class EmbeddedPicketConfig
 {
-    internal const string SourceVersion = "picket-2026-12-10";
+    internal const string SourceVersion = "picket-2026-12-18";
 
     internal static string Toml { get; } = CreateToml();
 
@@ -173,6 +173,7 @@ title = "picket native default config"
 [extend]
 useDefault = true
 disabledRules = [
+    "gcp-api-key",
     "github-app-token",
     "github-fine-grained-pat",
     "github-oauth",
@@ -185,7 +186,7 @@ disabledRules = [
 
 [[rules]]
 id = "generic-api-key"
-regex = '''(?i)[\w.-]{0,50}?(?:access|auth|(?-i:[Aa]pi|API)|credential|creds|key|passw(?:or)?d|secret|token|pword|pw|seckey|tkn|signature|sign|sgn)(?:[ \t\w.-]{0,40})(?:[ \t]*:[ \t]*(?:str|SecretStr))?[ \t'" ]{0,100}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)(?:[ \t]*(?:\\[ \t]*\r?\n)?[\x60'"\s=(]{0,100})(?:(?:str|SecretStr)[ \t]*\([\x60'"\s]{0,100})?([\w.=-]{10,150}|[a-z0-9][a-z0-9+/]{11,}={0,3})(?:[\x60'"\s;)\]]|\\[nr]|$)'''
+regex = '''(?i)[\w.-]{0,50}?(?:access|auth|(?-i:[Aa]pi|API)|credential|creds|key|passw(?:or)?d|secret|token|pword|pw|seckey|tkn|signature|sign|sgn)(?:[ \t\w.-]{0,40})(?:[ \t]*:[ \t]*(?:str|SecretStr))?[ \t'" ]{0,100}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)(?:[ \t]*(?:\\[ \t]*\r?\n)?[\x60'"\s=(]{0,100})(?:(?:str|SecretStr)[ \t]*\([\x60'"\s]{0,100})?([\w.=-]{10,150}|[a-z0-9][a-z0-9+/]{11,}={0,3})(?:[\x60'"\s;]|\\[nr]|$)'''
 keywords = ["pword", "pw", "seckey", "tkn", "signature", "sign", "sgn"]
 randomnessThreshold = 0.5
 examples = [

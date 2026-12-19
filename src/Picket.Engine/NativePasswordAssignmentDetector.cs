@@ -14,9 +14,12 @@ internal static class NativePasswordAssignmentDetector
 
     internal static List<NativeDetectorMatch> Find(
         ReadOnlySpan<byte> input,
+        string fileName,
         Func<bool>? isCancellationRequested)
     {
         var matches = new List<NativeDetectorMatch>();
+        bool unquotedValuesAreLiteral =
+            NativeAssignmentSyntaxClassifier.Classify(fileName) == NativeAssignmentSyntax.Configuration;
         int offset = 0;
         while (offset < input.Length)
         {
@@ -40,13 +43,14 @@ internal static class NativePasswordAssignmentDetector
 
             int keyEnd = offset;
             if (!IsPasswordKey(input[keyStart..keyEnd])
-                || !TryReadValue(input, keyEnd, out int valueStart, out int valueEnd))
+                || !TryReadValue(input, keyEnd, out int valueOffset, out int valueStart, out int valueEnd))
             {
                 continue;
             }
 
             ReadOnlySpan<byte> value = input[valueStart..valueEnd];
-            if (!IsCandidateValue(value))
+            if (!IsCandidateValue(value)
+                || !unquotedValuesAreLiteral && IsMemberAccessExpression(input, valueOffset, valueStart, value))
             {
                 continue;
             }
@@ -68,6 +72,7 @@ internal static class NativePasswordAssignmentDetector
     private static bool TryReadValue(
         ReadOnlySpan<byte> input,
         int offset,
+        out int valueOffset,
         out int valueStart,
         out int valueEnd)
     {
@@ -79,6 +84,7 @@ internal static class NativePasswordAssignmentDetector
 
         if (offset >= delimiterLimit || input[offset] is not ((byte)'=' or (byte)':'))
         {
+            valueOffset = 0;
             valueStart = 0;
             valueEnd = 0;
             return false;
@@ -90,7 +96,7 @@ internal static class NativePasswordAssignmentDetector
             offset++;
         }
 
-        int valueOffset = offset;
+        valueOffset = offset;
         byte quote = 0;
         if (offset < input.Length && input[offset] is (byte)'\'' or (byte)'"' or (byte)'`')
         {
@@ -109,6 +115,20 @@ internal static class NativePasswordAssignmentDetector
             && valueEnd - valueStart <= MaxValueLength
             && (quote == 0 || offset < input.Length && input[offset] == quote)
             && !NativeCredentialSyntax.CrossesEnclosingLiteral(input, valueOffset, valueStart, valueEnd);
+    }
+
+    private static bool IsMemberAccessExpression(
+        ReadOnlySpan<byte> input,
+        int valueOffset,
+        int valueStart,
+        ReadOnlySpan<byte> value)
+    {
+        // In program source an unquoted value outside a string literal is an expression, so a value that starts with a
+        // member access, as in "destPassword = chkSameUID_PWD.Checked ? ...", is code. A value inside an enclosing
+        // literal, as in "Server=db;Password=Xk9.mQ2pLm4zR7;", is literal text and stays a candidate.
+        return valueStart == valueOffset
+            && NativeCredentialSyntax.StartsWithMemberAccess(value)
+            && NativeCredentialSyntax.GetEnclosingQuote(input, valueOffset) == 0;
     }
 
     private static bool IsCandidateValue(ReadOnlySpan<byte> value)

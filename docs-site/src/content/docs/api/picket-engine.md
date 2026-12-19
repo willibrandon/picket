@@ -211,6 +211,7 @@ Provides bounded byte-level parsing shared by credential assignment detectors.
 - `SkipHorizontalWhitespace(ReadOnlySpan<byte> input, int offset)` - Skips spaces and tabs.
 - `SkipIdentifierContinuation(ReadOnlySpan<byte> input, int offset)` - Returns the exclusive end of a run that starts with a digit and cannot be a key.
 - `SkipKeyword(ReadOnlySpan<byte> input, int offset, ReadOnlySpan<byte> keyword)` - Skips a keyword, such as new or await, and the whitespace after it.
+- `StartsWithMemberAccess(ReadOnlySpan<byte> value)` - Returns whether a value starts with an identifier followed by a member access.
 - `ToLowerAscii(byte value)` - Converts an ASCII uppercase letter to lowercase.
 #### `TryReadAssignmentOperator(...)`
 

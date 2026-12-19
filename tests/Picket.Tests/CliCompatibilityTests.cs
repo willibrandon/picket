@@ -963,6 +963,56 @@ public sealed class CliCompatibilityTests
     }
 
     /// <summary>
+    /// Verifies the second set of strict-pack review examples from https://github.com/willibrandon/picket/pull/70: a
+    /// generic value followed by a closing parenthesis or bracket, including one in a base64-decoded .resx line, a
+    /// control's property read as a password, and one Google API key reported under two rules.
+    /// </summary>
+    [TestMethod]
+    public async Task NativeScanReportsSecondStrictReviewExamplesOncePerSecret()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string apiKey = string.Concat("AIza", "PtYgjmUhBel31iEl2hpChYgCfrL1spNxnyV");
+        File.WriteAllLines(
+            Path.Combine(root.Path, "Form1.cs"),
+            [
+                "if (keyData == Keys.NumPad0)",
+                "string destPassword = chkSameUID_PWD.Checked ? txtSourcePwd.Text.Trim() : txtDestPwd.Text.Trim();",
+            ]);
+        File.WriteAllText(Path.Combine(root.Path, "Form1.resx"), CreateSerializedGenericTypeResx());
+        File.WriteAllLines(Path.Combine(root.Path, "Maps.cs"), ["class Maps", "{", $"    const string MapsKey = \"{apiKey}\";", "}"]);
+
+        CliResult result = await RunCliAsync(
+            "scan",
+            root.Path,
+            "--rule-pack",
+            PicketRulePackNames.Strict,
+            "-f",
+            "jsonl").ConfigureAwait(false);
+
+        Assert.AreEqual(1, result.ExitCode, result.Stderr);
+        var findings = new List<(string RuleId, string Secret, string File, int Line)>();
+        foreach (string line in result.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            using JsonDocument document = JsonDocument.Parse(line);
+            if (document.RootElement.TryGetProperty("ruleId", out JsonElement ruleId))
+            {
+                findings.Add((
+                    ruleId.GetString() ?? string.Empty,
+                    document.RootElement.GetProperty("secret").GetString() ?? string.Empty,
+                    Path.GetFileName(document.RootElement.GetProperty("file").GetString() ?? string.Empty),
+                    document.RootElement.GetProperty("startLine").GetInt32()));
+            }
+        }
+
+        (string RuleId, string Secret, string File, int Line)[] expected =
+        [
+            ("picket-google-api-key", apiKey, "Maps.cs", 3),
+        ];
+        string summary = string.Join('\n', findings);
+        CollectionAssert.AreEquivalent(expected, findings, summary);
+    }
+
+    /// <summary>
     /// Verifies that a separate --redact value that names an existing path is read as the path.
     /// </summary>
     /// <remarks>
@@ -6050,7 +6100,7 @@ public sealed class CliCompatibilityTests
             PicketRulePackNames.Experimental).ConfigureAwait(false);
 
         Assert.AreEqual(0, result.ExitCode, result.Stderr);
-        Assert.Contains("rules ok: 266 rules", result.Stdout);
+        Assert.Contains("rules ok: 265 rules", result.Stdout);
         Assert.IsEmpty(result.Stderr);
     }
 
@@ -6916,6 +6966,35 @@ public sealed class CliCompatibilityTests
               "token_uri": "https://oauth2.googleapis.com/token"
             }
             """;
+    }
+
+    private static string CreateSerializedGenericTypeResx()
+    {
+        // A BinaryFormatter-style payload whose type name is a .NET generic type. Designers wrap the base64 text at 80
+        // characters, and each line is decoded on its own, so the header is padded until one decoded line starts in
+        // the middle of "PublicKeyToken", as "ublicKeyToken=b77a5c561934e089]], mscorlib, Version=4.0.0.0,".
+        const int DecodedLineLength = 60;
+        const string TypeName =
+            "System.Collections.Generic.List`1[[System.String, mscorlib, Version=4.0.0.0, Culture=neutral, " +
+            "PublicKeyToken=b77a5c561934e089]], mscorlib, Version=4.0.0.0, Culture=neutral, " +
+            "PublicKeyToken=b77a5c561934e089";
+        byte[] header = [0x00, 0x01, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff, 0x01];
+        int split = TypeName.IndexOf("PublicKeyToken", StringComparison.Ordinal) + 1;
+        int padding = (DecodedLineLength - ((header.Length + split) % DecodedLineLength)) % DecodedLineLength;
+        byte[] payload = [.. header, .. new byte[padding], .. Encoding.ASCII.GetBytes(TypeName)];
+        string encoded = Convert.ToBase64String(payload);
+
+        var resx = new StringBuilder();
+        resx.Append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<root>\n");
+        resx.Append("  <data name=\"listView1.State\" mimetype=\"application/x-microsoft.net.object.binary.base64\">\n");
+        resx.Append("    <value>\n");
+        for (int offset = 0; offset < encoded.Length; offset += 80)
+        {
+            resx.Append("        ").Append(encoded.AsSpan(offset, Math.Min(80, encoded.Length - offset))).Append('\n');
+        }
+
+        resx.Append("</value>\n  </data>\n</root>\n");
+        return resx.ToString();
     }
 
     private static string CreateGoogleApiKeyFixture()
