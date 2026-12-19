@@ -122,15 +122,18 @@ public sealed class NativeRuleHardeningTests
     }
 
     /// <summary>
-    /// Verifies that the native generic rule applies the same terminators to a decoded C# string concatenation, whose
-    /// joined text replaces the expression without quotes.
+    /// Verifies that the native generic rule reads a decoded C# string concatenation as one quoted literal, so a joined
+    /// value in parentheses is reported while code before a closing parenthesis is not, and that the first literal is not
+    /// reported again on its own.
     /// </summary>
     [TestMethod]
-    public void NativeGenericRuleEndsDecodedConcatenationWhereGitleaksDoes()
+    public void NativeGenericRuleReportsJoinedConcatenationOnce()
     {
         const string input =
             "static string apiKey = \"A7f9Q2v8Lm4Kx6\" + \"Np3Rt5Yw7Bc9De1FgH\";\n" +
-            "static string otherKey = (\"B8g0R3w9Mn5Ly7\" + \"Oq4Su6Zx8Cd0Ef2GhJ\");\n";
+            "static string otherKey = (\"B8g0R3w9Mn5Ly7\" + \"Oq4Su6Zx8Cd0Ef2GhJ\");\n" +
+            "static string thirdKey = string.Concat(\"C9h1S4x0No6Mz8\", \"Pr5Tv7Ay9De1Fg3HiK\");\n" +
+            "if (keyData == Keys.NumPad0) { }\n";
         SecretRule rule = PicketConfigLoader.LoadDefaultRuleSet().Rules.Single(
             rule => rule.Id.Equals("generic-api-key", StringComparison.Ordinal));
 
@@ -140,13 +143,17 @@ public sealed class NativeRuleHardeningTests
             new RuleSet([rule]),
             enableCSharpStringConcatenation: true)
         {
+            EnableNativeDetectors = true,
             EnableRandomnessScoring = true,
         });
-        List<string> secrets = [.. findings.Select(static finding => finding.Secret)];
 
-        Assert.Contains("A7f9Q2v8Lm4Kx6Np3Rt5Yw7Bc9De1FgH", secrets);
-        Assert.DoesNotContain("B8g0R3w9Mn5Ly7Oq4Su6Zx8Cd0Ef2GhJ", secrets);
-        Assert.Contains("B8g0R3w9Mn5Ly7", secrets);
+        string[] expected =
+        [
+            "A7f9Q2v8Lm4Kx6Np3Rt5Yw7Bc9De1FgH",
+            "B8g0R3w9Mn5Ly7Oq4Su6Zx8Cd0Ef2GhJ",
+            "C9h1S4x0No6Mz8Pr5Tv7Ay9De1Fg3HiK",
+        ];
+        CollectionAssert.AreEquivalent(expected, findings.Select(static finding => finding.Secret).ToArray());
     }
 
     /// <summary>

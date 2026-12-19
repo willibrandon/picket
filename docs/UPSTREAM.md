@@ -218,7 +218,7 @@ the pinned strict compatibility rules and behavior remain unchanged.
 | [#1772](https://github.com/gitleaks/gitleaks/issues/1772) | The native generic API-key rule accepts long assignment spacing. |
 | [#1773](https://github.com/gitleaks/gitleaks/issues/1773) | The native generic API-key rule recognizes the additional credential-name forms from the issue corpus. |
 | [#1785](https://github.com/gitleaks/gitleaks/issues/1785) | The native generic API-key rule covers Python annotations, `SecretStr`, continuations, and parenthesized assignments. |
-| [#1818](https://github.com/gitleaks/gitleaks/issues/1818) | Structured GCP service-account detection reports the private key once and has an overlapping-rule regression test. |
+| [#1818](https://github.com/gitleaks/gitleaks/issues/1818) | Structured GCP service-account detection reports the private key once: native duplicate handling turns escaped newlines into real ones before comparing, so `picket-gcp-service-account-key` and `private-key` see one key. Regression test: `NativeDefaultReportsServiceAccountPrivateKeyOnce`. |
 | [#2121](https://github.com/gitleaks/gitleaks/issues/2121), [#2160](https://github.com/gitleaks/gitleaks/issues/2160) | One Scout `FindCaptures` result supplies each regex match and its capture spans; Picket does not run a second regex search to extract the secret. |
 
 Primary format and provider references reviewed for this work:

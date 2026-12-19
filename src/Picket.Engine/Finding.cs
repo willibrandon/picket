@@ -217,6 +217,12 @@ public sealed class Finding(
     /// </summary>
     public string NativeFingerprint { get; private init; } = string.Empty;
 
+    /// <summary>
+    /// Gets where the secret starts and ends in the scanned source, or <see langword="null" /> when the scanner did not
+    /// record it.
+    /// </summary>
+    internal FindingSecretLocation? SecretLocation { get; init; }
+
     internal Finding WithBlobSha256(string blobSha256)
     {
         return new Finding(
@@ -251,6 +257,7 @@ public sealed class Finding(
             ProvenanceType)
         {
             NativeFingerprint = NativeFingerprint,
+            SecretLocation = SecretLocation,
         };
     }
 
@@ -288,6 +295,7 @@ public sealed class Finding(
             ProvenanceType)
         {
             NativeFingerprint = nativeFingerprint,
+            SecretLocation = SecretLocation,
         };
     }
 
@@ -325,6 +333,7 @@ public sealed class Finding(
             ProvenanceType)
         {
             NativeFingerprint = NativeFingerprint,
+            SecretLocation = SecretLocation,
         };
     }
 
@@ -362,6 +371,7 @@ public sealed class Finding(
             provenanceType)
         {
             NativeFingerprint = NativeFingerprint,
+            SecretLocation = SecretLocation,
         };
     }
 

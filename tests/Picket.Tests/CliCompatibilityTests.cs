@@ -1013,6 +1013,97 @@ public sealed class CliCompatibilityTests
     }
 
     /// <summary>
+    /// Verifies the third strict-pack review examples: each secret gives one finding from the most specific rule, and a
+    /// parenthesized C# concatenation is reported joined without reporting code before a closing parenthesis.
+    /// </summary>
+    [TestMethod]
+    public async Task NativeScanReportsThirdStrictReviewExamplesOncePerSecret()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string jiraToken = string.Concat("VDOheDe1sSCe", "GkuTARhkFDE2");
+        string accessKeyId = CreateAwsAccessKeyIdFixture();
+        string secretAccessKey = CreateAwsSecretAccessKeyFixture();
+        string privateKey = string.Concat(
+            "-----BEGIN PRIVATE KEY-----\n",
+            "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7Yz0123456789abcd\n",
+            "Q2v8Lm4Kx6Np3Rt5Yw7Bc9De1FgHA7f9Q2v8Lm4Kx6Np3Rt5Yw7Bc9De1FgHxyzw\n",
+            "-----END PRIVATE KEY-----\n");
+        const string KubernetesPassword = "Xk9mQ2pLm4zR7vB3";
+        File.WriteAllText(
+            Path.Combine(root.Path, "Jira.java"),
+            $"public static final String JIRA_PASSWORD = \"{jiraToken}\";\n");
+        File.WriteAllText(
+            Path.Combine(root.Path, "aws-secret.yaml"),
+            $"apiVersion: v1\nkind: Secret\nmetadata:\n  name: aws\ntype: Opaque\ndata:\n  aws_key_id: {accessKeyId}\n");
+        File.WriteAllText(
+            Path.Combine(root.Path, "service-account.json"),
+            string.Concat(
+                "{\n",
+                "  \"type\": \"service_account\",\n",
+                "  \"project_id\": \"picket-prod-123\",\n",
+                "  \"private_key_id\": \"0123456789abcdef0123456789abcdef01234567\",\n",
+                $"  \"private_key\": \"{privateKey.Replace("\n", "\\n", StringComparison.Ordinal)}\",\n",
+                "  \"client_email\": \"scanner-sa@picket-prod-123.iam.gserviceaccount.com\",\n",
+                "  \"client_id\": \"123456789012345678901\"\n",
+                "}\n"));
+        File.WriteAllText(
+            Path.Combine(root.Path, "credentials"),
+            $"[default]\naws_access_key_id = {accessKeyId}\naws_secret_access_key = {secretAccessKey}\n");
+        File.WriteAllText(
+            Path.Combine(root.Path, "db-secret.yaml"),
+            "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\ntype: Opaque\ndata:\n"
+                + $"  password: {Convert.ToBase64String(Encoding.UTF8.GetBytes(KubernetesPassword))}\n");
+        File.WriteAllLines(
+            Path.Combine(root.Path, "Keys.cs"),
+            [
+                "class Keys",
+                "{",
+                "    const string Key = (\"B8g0R3w9Mn5Ly7\" + \"Oq4Su6Zx8Cd0Ef2GhJ\");",
+                "    string api_key = \"A7f9Q2v8Lm4Kx6\" + \"Np3Rt5Yw7Bc9De1FgH\";",
+                "    void M(Keys keyData) { if (keyData == Keys.NumPad0) { } }",
+                "}",
+            ]);
+        File.WriteAllText(Path.Combine(root.Path, "Form1.resx"), CreateSerializedGenericTypeResx());
+
+        CliResult result = await RunCliAsync(
+            "scan",
+            root.Path,
+            "--rule-pack",
+            PicketRulePackNames.Strict,
+            "-f",
+            "jsonl").ConfigureAwait(false);
+
+        Assert.AreEqual(1, result.ExitCode, result.Stderr);
+        var findings = new List<(string RuleId, string Secret, string File, int Line)>();
+        foreach (string line in result.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            using JsonDocument document = JsonDocument.Parse(line);
+            if (document.RootElement.TryGetProperty("ruleId", out JsonElement ruleId))
+            {
+                findings.Add((
+                    ruleId.GetString() ?? string.Empty,
+                    document.RootElement.GetProperty("secret").GetString() ?? string.Empty,
+                    Path.GetFileName(document.RootElement.GetProperty("file").GetString() ?? string.Empty),
+                    document.RootElement.GetProperty("startLine").GetInt32()));
+            }
+        }
+
+        (string RuleId, string Secret, string File, int Line)[] expected =
+        [
+            ("atlassian-api-token", jiraToken, "Jira.java", 1),
+            ("aws-access-token", accessKeyId, "aws-secret.yaml", 7),
+            ("picket-gcp-service-account-key", privateKey, "service-account.json", 5),
+            ("aws-access-token", accessKeyId, "credentials", 2),
+            ("picket-aws-access-key-pair", secretAccessKey, "credentials", 2),
+            ("picket-kubernetes-secret", KubernetesPassword, "db-secret.yaml", 7),
+            ("generic-api-key", "B8g0R3w9Mn5Ly7Oq4Su6Zx8Cd0Ef2GhJ", "Keys.cs", 3),
+            ("generic-api-key", "A7f9Q2v8Lm4Kx6Np3Rt5Yw7Bc9De1FgH", "Keys.cs", 4),
+        ];
+        string summary = string.Join('\n', findings);
+        CollectionAssert.AreEquivalent(expected, findings, summary);
+    }
+
+    /// <summary>
     /// Verifies that a separate --redact value that names an existing path is read as the path.
     /// </summary>
     /// <remarks>
@@ -3642,7 +3733,8 @@ public sealed class CliCompatibilityTests
     }
 
     /// <summary>
-    /// Verifies fragmented native scans apply generic-rule precedence with whole-file context.
+    /// Verifies fragmented native scans apply generic-rule precedence with whole-file context, deciding duplicates by
+    /// where each secret is in the file rather than by line.
     /// </summary>
     [TestMethod]
     public async Task NativeFragmentedScanMatchesWholeFileGenericPrecedence()
@@ -3655,7 +3747,7 @@ public sealed class CliCompatibilityTests
             [[rules]]
             id = "generic-oracle-token"
             description = "Generic token"
-            regex = '''token\s*=\s*(secret-[0-9]{5})'''
+            regex = '''token\s*=\s*(?:prefix-)?(secret-[0-9]{5})'''
             secretGroup = 1
             keywords = ["token"]
 
@@ -3666,7 +3758,7 @@ public sealed class CliCompatibilityTests
             keywords = ["prefix-secret-"]
             """);
         const string Prefix = "token = secret-12345; ";
-        const string Specific = "prefix-secret-12345-suffix";
+        const string Specific = "token = prefix-secret-12345-suffix";
         string smallPath = Path.Combine(root.Path, "small.txt");
         string largePath = Path.Combine(root.Path, "large.txt");
         File.WriteAllText(smallPath, string.Concat(Prefix, Specific));
@@ -3677,11 +3769,18 @@ public sealed class CliCompatibilityTests
 
         Assert.AreEqual(1, whole.ExitCode);
         Assert.AreEqual(1, fragmented.ExitCode);
-        Assert.HasCount(1, whole.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries));
-        Assert.HasCount(1, fragmented.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries));
-        Assert.Contains("\"ruleId\":\"provider-oracle-token\"", whole.Stdout);
-        Assert.Contains("\"ruleId\":\"provider-oracle-token\"", fragmented.Stdout);
-        Assert.DoesNotContain("generic-oracle-token", fragmented.Stdout);
+        foreach (CliResult result in (CliResult[])[whole, fragmented])
+        {
+            string[] lines = result.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            Assert.HasCount(2, lines);
+            Assert.ContainsSingle(
+                static line => line.Contains("\"ruleId\":\"provider-oracle-token\"", StringComparison.Ordinal),
+                lines);
+            Assert.ContainsSingle(
+                static line => line.Contains("\"ruleId\":\"generic-oracle-token\"", StringComparison.Ordinal)
+                    && line.Contains("\"startColumn\":1,", StringComparison.Ordinal),
+                lines);
+        }
     }
 
     /// <summary>

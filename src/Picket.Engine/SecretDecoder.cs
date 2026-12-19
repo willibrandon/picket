@@ -121,10 +121,10 @@ internal static class SecretDecoder
         while (position < input.Length)
         {
             if (enableCSharpStringConcatenation
-                && CSharpStringLiteralConcatenationDecoder.TryDecode(input, position, out EncodingMatch csharpMatch))
+                && CSharpStringLiteralConcatenationDecoder.TryDecode(input, position, out EncodingMatch csharpMatch, out int csharpEnd))
             {
                 matches.Add(csharpMatch);
-                position = csharpMatch.End;
+                position = csharpEnd;
                 continue;
             }
 

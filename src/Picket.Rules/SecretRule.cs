@@ -28,6 +28,10 @@ namespace Picket.Rules;
 /// <param name="detector">The optional built-in structured detector name.</param>
 /// <param name="prefilter">The optional native source predicate that skips this rule when it evaluates to <see langword="true" />.</param>
 /// <param name="filter">The optional native finding predicate that suppresses this rule's candidate when it evaluates to <see langword="true" />.</param>
+/// <param name="generic">
+/// A value indicating whether the rule is a catch-all whose findings defer to more specific rules in native scans, or
+/// <see langword="null" /> to follow the Gitleaks convention that a rule ID containing <c>generic</c> marks a catch-all.
+/// </param>
 public sealed class SecretRule(
     string id,
     string description,
@@ -53,7 +57,8 @@ public sealed class SecretRule(
     double randomnessThreshold = 0,
     string detector = "",
     string prefilter = "",
-    string filter = "")
+    string filter = "",
+    bool? generic = null)
 {
     /// <summary>
     /// Gets the stable rule identifier.
@@ -181,6 +186,16 @@ public sealed class SecretRule(
     public string Filter { get; } = filter ?? string.Empty;
 
     /// <summary>
+    /// Gets a value indicating whether the rule is a catch-all whose findings defer to more specific rules in native scans.
+    /// </summary>
+    /// <remarks>
+    /// A rule definition sets this with <c>generic = true</c> or <c>generic = false</c>. A definition that does not say
+    /// follows the Gitleaks convention, so a rule ID containing <c>generic</c> marks a catch-all. Strict Gitleaks
+    /// compatibility ignores this value and applies the Gitleaks rule ID check.
+    /// </remarks>
+    public bool Generic { get; } = generic ?? IsGitleaksGenericRuleId(id);
+
+    /// <summary>
     /// Creates a rule and normalizes optional collection arguments.
     /// </summary>
     /// <param name="id">The stable rule identifier.</param>
@@ -208,6 +223,10 @@ public sealed class SecretRule(
     /// <param name="detector">The optional built-in structured detector name.</param>
     /// <param name="prefilter">The optional native source predicate that skips this rule when it evaluates to <see langword="true" />.</param>
     /// <param name="filter">The optional native finding predicate that suppresses this rule's candidate when it evaluates to <see langword="true" />.</param>
+    /// <param name="generic">
+    /// A value indicating whether the rule is a catch-all whose findings defer to more specific rules in native scans, or
+    /// <see langword="null" /> to follow the Gitleaks convention that a rule ID containing <c>generic</c> marks a catch-all.
+    /// </param>
     /// <returns>The created rule.</returns>
     public static SecretRule Create(
         string id,
@@ -234,7 +253,8 @@ public sealed class SecretRule(
         double randomnessThreshold = 0,
         string detector = "",
         string prefilter = "",
-        string filter = "")
+        string filter = "",
+        bool? generic = null)
     {
         return new SecretRule(
             id,
@@ -261,7 +281,23 @@ public sealed class SecretRule(
             randomnessThreshold,
             detector,
             prefilter,
-            filter);
+            filter,
+            generic);
+    }
+
+    /// <summary>
+    /// Determines whether a rule ID marks a catch-all rule under the Gitleaks convention.
+    /// </summary>
+    /// <param name="id">The rule identifier.</param>
+    /// <returns><see langword="true" /> when the ID contains <c>generic</c> in any letter case.</returns>
+    /// <remarks>
+    /// Gitleaks drops a finding from such a rule when a non-generic rule reports a secret that contains it on the same
+    /// line (<c>detect/utils.go</c> <c>filter</c>).
+    /// </remarks>
+    public static bool IsGitleaksGenericRuleId(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        return id.Contains("generic", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string RequireText(string value)

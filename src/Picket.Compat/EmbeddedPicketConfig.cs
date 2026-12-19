@@ -2,7 +2,7 @@ namespace Picket.Compat;
 
 internal static class EmbeddedPicketConfig
 {
-    internal const string SourceVersion = "picket-2026-12-18";
+    internal const string SourceVersion = "picket-2026-12-19";
 
     internal static string Toml { get; } = CreateToml();
 
@@ -186,6 +186,7 @@ disabledRules = [
 
 [[rules]]
 id = "generic-api-key"
+generic = true
 regex = '''(?i)[\w.-]{0,50}?(?:access|auth|(?-i:[Aa]pi|API)|credential|creds|key|passw(?:or)?d|secret|token|pword|pw|seckey|tkn|signature|sign|sgn)(?:[ \t\w.-]{0,40})(?:[ \t]*:[ \t]*(?:str|SecretStr))?[ \t'" ]{0,100}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)(?:[ \t]*(?:\\[ \t]*\r?\n)?[\x60'"\s=(]{0,100})(?:(?:str|SecretStr)[ \t]*\([\x60'"\s]{0,100})?([\w.=-]{10,150}|[a-z0-9][a-z0-9+/]{11,}={0,3})(?:[\x60'"\s;]|\\[nr]|$)'''
 keywords = ["pword", "pw", "seckey", "tkn", "signature", "sign", "sgn"]
 randomnessThreshold = 0.5
@@ -228,6 +229,7 @@ regexes = ['''\brev[ \t]*=[ \t]*"[0-9a-fA-F]{40}"''']
 [[rules]]
 id = "picket-generated-password"
 description = "Detected a likely generated password in an assignment."
+generic = true
 regex = '''(?i)(?:password|passwd)[ \t'"`]{0,31}(?:=|:)'''
 keywords = ["password", "passwd"]
 randomnessThreshold = 0.6
@@ -739,6 +741,7 @@ negativeExamples = ['''{{jwkPublicExample}}''']
 [[rules]]
 id = "picket-kubernetes-secret"
 description = "Detected a value in a Kubernetes Secret resource."
+generic = true
 regex = '''(?i)\bkind[ \t]*:[ \t]*Secret\b'''
 keywords = ["kind", "secret"]
 tags = ["picket", "kubernetes", "secret", "yaml", "structured"]
@@ -763,6 +766,7 @@ regexes = ['''^\{\{[ \t]*(?:[.]|index[ \t]+[.])[^{}\r\n]*\}\}$''']
 [[rules]]
 id = "picket-mcp-server-credential"
 description = "Detected a credential in a Model Context Protocol server configuration."
+generic = true
 regex = '''(?i)"mcpServers"[ \t\r\n]*:'''
 keywords = ["mcpServers"]
 randomnessThreshold = 0.5
@@ -780,6 +784,7 @@ negativeExamples = ['''{{mcpServerEnvironmentReference}}''', '''{{mcpServerOutsi
 [[rules]]
 id = "picket-npm-auth-token"
 description = "Detected an npm authentication token in npm configuration."
+generic = true
 regex = '''(?i)_authToken[ \t]*='''
 keywords = ["_authtoken"]
 tags = ["picket", "npm", "auth-token", "structured"]
@@ -796,6 +801,7 @@ negativeExamples = ["//registry.npmjs.org/:_authToken=${NPM_TOKEN}"]
 [[rules]]
 id = "picket-npm-basic-auth"
 description = "Detected npm basic authentication credentials in npm configuration."
+generic = true
 regex = '''(?i)_(?:auth|password)[ \t]*='''
 keywords = ["_auth", "_password"]
 tags = ["picket", "npm", "basic-auth", "structured"]

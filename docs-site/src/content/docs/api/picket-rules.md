@@ -219,7 +219,8 @@ SecretRule(
     double randomnessThreshold,
     string detector,
     string prefilter,
-    string filter
+    string filter,
+    bool? generic
 )
 ```
 
@@ -256,12 +257,14 @@ Create(
     double randomnessThreshold,
     string detector,
     string prefilter,
-    string filter
+    string filter,
+    bool? generic
 )
 ```
 
 Creates a rule and normalizes optional collection arguments.
 
+- `IsGitleaksGenericRuleId(string id)` - Determines whether a rule ID marks a catch-all rule under the Gitleaks convention.
 
 ### Properties
 
@@ -274,6 +277,7 @@ Creates a rule and normalizes optional collection arguments.
 - `Entropy` - Gets the minimum Shannon entropy required for the secret. Zero disables entropy filtering.
 - `Examples` - Gets positive examples that must produce findings for this rule during rule QA.
 - `Filter` - Gets the optional native finding predicate that suppresses this rule's candidate when it evaluates to .
+- `Generic` - Gets a value indicating whether the rule is a catch-all whose findings defer to more specific rules in native scans.
 - `Id` - Gets the stable rule identifier.
 - `Keywords` - Gets case-insensitive keywords used for candidate prefiltering.
 - `NegativeExamples` - Gets negative examples that must not produce findings for this rule during rule QA.

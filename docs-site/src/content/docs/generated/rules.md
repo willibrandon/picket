@@ -60,6 +60,7 @@ Supported rule fields:
 - `detector`: stable built-in structured detector name. The regex and keywords remain the candidate prefilter; the detector parses the selected input and returns exact evidence spans.
 - `prefilter`: optional native source predicate. A result of `true` skips the source for a top-level predicate or skips the owning rule for a rule predicate.
 - `filter`: optional native finding predicate. A result of `true` suppresses the candidate.
+- `generic`: marks a catch-all rule that defers to more specific rules in native scans. Defaults to `true` when the rule ID contains `generic` and `false` otherwise. An extending rule keeps its base rule's setting unless it sets its own. Strict compatibility scans parse the key but decide generic precedence from the rule ID, as Gitleaks does. See [Duplicate Findings](#duplicate-findings).
 - `keywords`: case-insensitive prefilter terms.
 - `tags`: classification labels.
 - `skipReport`: run supporting detection without reporting normal findings.
@@ -129,11 +130,13 @@ ends at a quote, a backtick, whitespace, a semicolon, an escaped `\n` or `\r`,
 or the end of the input. A value followed by `)` or `]`, as in
 `keyData == Keys.NumPad0)` or a base64-decoded .NET type name such as
 `ublicKeyToken=b77a5c561934e089]]`, is not reported. This matches Gitleaks.
-A decoded C# concatenation replaces the expression with its joined text,
-without quotes, so the same terminators apply to what follows the expression.
-The joined value of `key = "..." + "...";` is reported; the joined value of
-`key = ("..." + "...")` is followed by `)` and is not, though the first literal
-can still match on its own.
+A decoded C# concatenation is folded the way the compiler folds a constant
+expression: `Key = ("..." + "...")` becomes `Key = ("...")`, one quoted literal
+with the expression's own quotes and parentheses kept, and `string.Concat(...)`
+becomes one quoted literal. A joined value therefore ends at its closing quote,
+and the joined value is reported once, with or without parentheses, instead of
+its first literal. Code after an unquoted value, such as `Keys.NumPad0)`, still
+ends at `)` and is not reported.
 
 The `password-literal` detector backs `picket-strict-generic-password`. It
 finds literal values of five to 256 printable ASCII characters assigned to a
@@ -213,15 +216,56 @@ are templates, placeholders such as `{0}`, `{DbPassword}`, or
 with the same placeholder-word test as `picket-strict-generic-password`, and a
 literal `\n` or `\r` escape ends the value.
 
-Generic rules defer to specific ones, as in Gitleaks: a finding from a rule
-whose ID contains `generic` is dropped when a non-generic rule reports a secret
-on the same line and commit that contains it. A connection-string password is
-therefore reported once, by `picket-strict-connection-string-password`. Native
-scans add one more step: a generic finding from a native structured detector,
-such as `picket-strict-generic-password`, takes precedence over a generic
-regex finding in the same way, so a password that `generic-api-key` also
-matches is reported once, by the password rule. Strict compatibility keeps
-Gitleaks' two-level precedence.
+## Duplicate Findings
+
+Strict compatibility scans drop duplicates the way Gitleaks does: a finding
+from a rule whose ID contains `generic` is dropped when a rule whose ID does not
+reports, on the same start line and commit, a secret that contains it.
+
+Native scans report each secret once, from the most specific rule. They compare
+where each secret starts and ends in the source, not the line its match starts
+on, so a key pair whose match starts on the key ID line and a rule that reports
+the secret key on the next line are compared by the secret key's own position.
+Escaped `\n` and `\r\n` sequences and CRLF line endings count as newlines, so a JSON private key and a
+detector that reports it decoded are the same secret. A finding decoded from
+exactly the source text of another finding is the same secret, as when a
+Kubernetes Secret detector decodes a base64 value that another rule reports as
+written.
+
+Rules rank from most to least specific:
+
+1. rules that are not `generic` and use a structured `detector`, such as
+   `picket-gcp-service-account-key` and `picket-aws-access-key-pair`;
+2. other rules that are not `generic`, such as `atlassian-api-token`;
+3. `generic` rules whose detector parses a document, such as
+   `picket-kubernetes-secret`;
+4. `generic` rules whose detector parses an assignment, such as
+   `picket-strict-generic-password`;
+5. other `generic` rules, such as `generic-api-key` and
+   `picket-generated-password`.
+
+A `generic` finding is dropped when a higher-ranked finding's secret contains
+it at the same place. A finding from a rule that is not `generic` is dropped only
+for the same secret, so a credential that contains a different token keeps both
+findings. Of two equally ranked findings for the same secret, the one whose
+match is inside the other's wins, so `slack-user-token` beats `curl-auth-header`
+for the token in a curl command; otherwise the rule listed first wins. A rule that
+reports one secret more than once, as written and through decoders, keeps the
+copy with the fewest decode steps.
+
+A connection-string password is therefore reported once, by
+`picket-strict-connection-string-password`, and a password that
+`generic-api-key` also matches is reported once, by the password rule.
+
+The built-in packs mark these rules `generic`: `generic-api-key`,
+`picket-generated-password`, `picket-kubernetes-secret`,
+`picket-mcp-server-credential`, `picket-npm-auth-token`,
+`picket-npm-basic-auth`, `picket-strict-generic-password`,
+`picket-strict-obfuscated-credential`, `picket-experimental-bearer-token`, and
+`picket-experimental-session-cookie`. Rules that recognize a credential's own
+format, such as `picket-strict-connection-string-password`,
+`picket-database-connection-url`, `picket-docker-registry-auth`, and
+`picket-strict-basic-authorization`, are not `generic`.
 
 ## Contextual Predicates
 

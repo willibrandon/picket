@@ -544,7 +544,8 @@ public sealed class SecretScannerTests
     }
 
     /// <summary>
-    /// Verifies that native scans detect rule matches split across deterministic C# string concatenations.
+    /// Verifies that native scans detect rule matches split across deterministic C# string concatenations, reading the
+    /// joined value as one quoted literal the way the compiler folds a constant concatenation.
     /// </summary>
     [TestMethod]
     [Timeout(5000, CooperativeCancellation = true)]
@@ -560,7 +561,7 @@ public sealed class SecretScannerTests
         var rule = new SecretRule(
             id: "picket-test-token",
             description: "Detected a split test token.",
-            pattern: @"\b(token-[0-9]{5})(?:;|$)",
+            pattern: @"return ""(token-[0-9]{5})"";",
             keywords: ["token"],
             secretGroup: 1,
             rulePack: "picket-default");

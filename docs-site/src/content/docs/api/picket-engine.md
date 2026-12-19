@@ -13,12 +13,15 @@ Generated from XML documentation for `Picket.Engine`.
 - [CompiledRuleSet](#compiledruleset) - Represents a rule set with precompiled Scout regexes and keyword prefilters.
 - [Finding](#finding) - Represents a detected secret finding using the Gitleaks-compatible field model.
 - [FindingPositionKind](#findingpositionkind) - Identifies the coordinate system used by a finding's source positions.
+- [FindingSecretLocation](#findingsecretlocation) - Describes where a finding's secret starts and ends in the scanned source.
 - [NativeAssignmentSyntax](#nativeassignmentsyntax) - Describes how a source file writes assignment values.
 - [NativeAssignmentSyntaxClassifier](#nativeassignmentsyntaxclassifier) - Classifies source paths by how their assignment values are written.
 - [NativeCredentialSyntax](#nativecredentialsyntax) - Provides bounded byte-level parsing shared by credential assignment detectors.
 - [NativeCredentialValueFilter](#nativecredentialvaluefilter) - Decides whether a literal assigned to a credential key can be a credential.
 - [NativeDetectorMatch](#nativedetectormatch) - Describes a structured detector match in the current scan-pass input.
 - [NativeDetectorScanContext](#nativedetectorscancontext) - Caches structured parsing products for one scanner pass.
+- [NativeFindingPrecedence](#nativefindingprecedence) - Keeps one native finding for each secret, reported by the most specific rule.
+- [NativeFindingPrecedenceCandidate](#nativefindingprecedencecandidate) - Holds a native finding with the values the duplicate check compares.
 - [NativeJsonCredentialDetector](#nativejsoncredentialdetector) - Produces credential spans from a shared streaming JSON index.
 - [NativeJsonIndex](#nativejsonindex) - Indexes JSON string properties in one bounded streaming parse.
 - [NativeJsonStringProperty](#nativejsonstringproperty) - Represents an indexed JSON string property and its source span.
@@ -142,6 +145,7 @@ Represents a detected secret finding using the Gitleaks-compatible field model.
 - `RequiredFindings` - Gets the supporting findings that satisfied composite rule requirements.
 - `RuleID` - Gets the rule identifier.
 - `Secret` - Gets the secret text.
+- `SecretLocation` - Gets where the secret starts and ends in the scanned source, or when the scanner did not record it.
 - `SecretSha256` - Gets the original secret SHA-256 hash for native reports, or an empty string.
 - `StartColumn` - Gets the one-based start column.
 - `StartLine` - Gets the one-based start line.
@@ -159,6 +163,16 @@ Identifies the coordinate system used by a finding's source positions.
 
 - `GitleaksUtf8BytesInclusive` - Uses Gitleaks-compatible UTF-8 byte columns and inclusive end positions.
 - `UnicodeCodePointsExclusive` - Uses Unicode code-point columns and exclusive end positions.
+
+## FindingSecretLocation
+
+`Picket.Engine.FindingSecretLocation`
+
+Describes where a finding's secret starts and ends in the scanned source.
+
+### Constructors
+
+- `FindingSecretLocation(SourcePosition start, SourcePosition end, bool isExact)` - Describes where a finding's secret starts and ends in the scanned source.
 
 ## NativeAssignmentSyntax
 
@@ -302,6 +316,39 @@ Describes a structured detector match in the current scan-pass input.
 `Picket.Engine.NativeDetectorScanContext`
 
 Caches structured parsing products for one scanner pass.
+
+## NativeFindingPrecedence
+
+`Picket.Engine.NativeFindingPrecedence`
+
+Keeps one native finding for each secret, reported by the most specific rule.
+
+## NativeFindingPrecedenceCandidate
+
+`Picket.Engine.NativeFindingPrecedenceCandidate`
+
+Holds a native finding with the values the duplicate check compares.
+
+### Constructors
+
+#### `NativeFindingPrecedenceCandidate(...)`
+
+```csharp
+NativeFindingPrecedenceCandidate(
+    int index,
+    Finding finding,
+    FindingSecretLocation location,
+    int rank
+)
+```
+
+Holds a native finding with the values the duplicate check compares.
+
+
+### Properties
+
+- `NormalizedSecret` - Gets the secret with escaped newlines turned into real ones, so a private key read from a JSON string compares equal to the same key read from the raw text.
+- `TrimmedSecret` - Gets the normalized secret without surrounding whitespace.
 
 ## NativeJsonCredentialDetector
 
@@ -614,7 +661,8 @@ Byte-oriented secret scanner.
 
 ### Methods
 
-- `ApplyGenericRulePrecedence(List<Finding> findings, bool preferStructuredGenericRules)` - Drops generic-rule findings whose secret is reported on the same line by a rule that takes precedence.
+- `ApplyGitleaksGenericRulePrecedence(List<Finding> findings)` - Drops generic-rule findings whose secret is reported on the same line by a non-generic rule.
+- `ApplyNativeFindingPrecedence(List<Finding> findings, CompiledRuleSet ruleSet)` - Keeps one finding for each secret, reported by the most specific rule.
 - `Scan(ScanRequest)` - Scans a byte buffer and returns findings in rule evaluation order.
 
 ### Fields

@@ -163,6 +163,8 @@ public static class GitleaksConfigLoader
         bool rulePrefilterSet = false;
         string ruleFilter = string.Empty;
         bool ruleFilterSet = false;
+        bool ruleGeneric = false;
+        bool ruleGenericSet = false;
         bool skipReport = false;
         IReadOnlyList<string> keywords = [];
         IReadOnlyList<string> tags = [];
@@ -231,6 +233,8 @@ public static class GitleaksConfigLoader
                     rulePrefilterSet = false;
                     ruleFilter = string.Empty;
                     ruleFilterSet = false;
+                    ruleGeneric = false;
+                    ruleGenericSet = false;
                     skipReport = false;
                     keywords = [];
                     tags = [];
@@ -478,6 +482,10 @@ public static class GitleaksConfigLoader
                     ruleFilter = ParseString(value, sourceName, key);
                     ruleFilterSet = true;
                     break;
+                case "generic":
+                    ruleGeneric = ParseBoolean(value, sourceName, key);
+                    ruleGenericSet = true;
+                    break;
                 case "keywords":
                     keywords = ParseStringArray(value, sourceName, key);
                     break;
@@ -715,7 +723,9 @@ public static class GitleaksConfigLoader
                 rulePrefilter,
                 rulePrefilterSet,
                 ruleFilter,
-                ruleFilterSet));
+                ruleFilterSet,
+                ruleGeneric,
+                ruleGenericSet));
             ruleAllowlists = [];
             ruleRequiredRules = [];
             hasRule = false;

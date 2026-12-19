@@ -1,0 +1,352 @@
+using Picket.Compat;
+using Picket.Engine;
+using Picket.Rules;
+using System.Text;
+
+namespace Picket.Tests;
+
+/// <summary>
+/// Tests that native scans keep one finding for each secret, reported by the most specific rule.
+/// </summary>
+[TestClass]
+public sealed class NativeFindingPrecedenceTests
+{
+    private static readonly Lazy<RuleSet> s_nativeRuleSet = new(PicketConfigLoader.LoadDefaultRuleSet);
+
+    /// <summary>
+    /// Verifies that a Jira token assigned to a password field is reported by the Atlassian rule, not also by the
+    /// generated-password catch-all.
+    /// </summary>
+    [TestMethod]
+    public void NativeDefaultReportsJiraTokenOnce()
+    {
+        string token = string.Concat("VDOheDe1sSCe", "GkuTARhkFDE2");
+        string input = $"public static final String JIRA_PASSWORD = \"{token}\";\n";
+
+        IReadOnlyList<Finding> findings = ScanNative("Jira.java", input);
+
+        AssertFindings(findings, ("atlassian-api-token", token));
+    }
+
+    /// <summary>
+    /// Verifies that an AWS access key ID in a Kubernetes Secret is reported by the AWS rule, not also by the Kubernetes
+    /// Secret catch-all.
+    /// </summary>
+    [TestMethod]
+    public void NativeDefaultReportsAwsKeyIdInKubernetesSecretOnce()
+    {
+        string accessKeyId = CreateAwsAccessKeyId();
+        string input = $"apiVersion: v1\nkind: Secret\nmetadata:\n  name: aws\ntype: Opaque\ndata:\n  aws_key_id: {accessKeyId}\n";
+
+        IReadOnlyList<Finding> findings = ScanNative("secret.yaml", input);
+
+        AssertFindings(findings, ("aws-access-token", accessKeyId));
+    }
+
+    /// <summary>
+    /// Verifies that a service-account private key is reported once, by the service-account rule, although the
+    /// Gitleaks private-key rule reads the same key with escaped newlines.
+    /// </summary>
+    [TestMethod]
+    public void NativeDefaultReportsServiceAccountPrivateKeyOnce()
+    {
+        string json = CreateServiceAccountJson(out string privateKey);
+
+        IReadOnlyList<Finding> nativeFindings = ScanNative("service-account.json", json);
+        IReadOnlyList<Finding> strictFindings = ScanStrict("service-account.json", json);
+
+        AssertFindings(nativeFindings, ("picket-gcp-service-account-key", privateKey));
+        AssertFindings(strictFindings, ("private-key", privateKey.TrimEnd('\n').Replace("\n", "\\n", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    /// Verifies that an AWS secret access key is reported once, by the key-pair rule whose match starts on the key ID
+    /// line, and not also by the generic rule on the secret's own line.
+    /// </summary>
+    [TestMethod]
+    public void NativeDefaultReportsAwsKeyPairSecretOnce()
+    {
+        string accessKeyId = CreateAwsAccessKeyId();
+        string secretAccessKey = CreateAwsSecretAccessKey();
+        string input = $"[default]\naws_access_key_id = {accessKeyId}\naws_secret_access_key = {secretAccessKey}\n";
+
+        IReadOnlyList<Finding> nativeFindings = ScanNative("credentials", input);
+        IReadOnlyList<Finding> strictFindings = ScanStrict("credentials", input);
+
+        AssertFindings(
+            nativeFindings,
+            ("aws-access-token", accessKeyId),
+            ("picket-aws-access-key-pair", secretAccessKey));
+        Finding pair = nativeFindings.Single(static finding => finding.RuleID == "picket-aws-access-key-pair");
+        Assert.AreEqual(2, pair.StartLine);
+        Assert.AreEqual(3, pair.EndLine);
+        AssertFindings(
+            strictFindings,
+            ("aws-access-token", accessKeyId),
+            ("generic-api-key", secretAccessKey));
+    }
+
+    /// <summary>
+    /// Verifies that a base64 value in a Kubernetes Secret is reported once, decoded, although the decode pass and the
+    /// generated-password rule also read it.
+    /// </summary>
+    [TestMethod]
+    public void NativeDefaultReportsKubernetesSecretBase64ValueOnce()
+    {
+        const string Password = "Xk9mQ2pLm4zR7vB3";
+        string encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(Password));
+        string input = $"apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\ntype: Opaque\ndata:\n  password: {encoded}\n";
+
+        IReadOnlyList<Finding> findings = ScanNative("k8s.yaml", input);
+
+        string[] expectedDecodePath = ["kubernetes-base64"];
+        AssertFindings(findings, ("picket-kubernetes-secret", Password));
+        CollectionAssert.AreEqual(expectedDecodePath, findings[0].DecodePath.ToArray());
+    }
+
+    /// <summary>
+    /// Verifies that the rule definition decides whether a rule is a catch-all in native scans, falling back to the
+    /// Gitleaks rule ID convention only when the definition does not say, while strict scans always use the rule ID. The
+    /// vendor token contains the catch-all secret without being the same secret, so only a catch-all rule defers to the
+    /// vendor rule.
+    /// </summary>
+    /// <param name="catchAllId">The ID of the rule whose secret is part of the vendor token.</param>
+    /// <param name="generic">The rule's <c>generic</c> setting, or <see langword="null" /> when it does not say.</param>
+    /// <param name="expectedNativeCount">The number of native findings.</param>
+    /// <param name="expectedStrictCount">The number of strict findings.</param>
+    [TestMethod]
+    [DataRow("catch-all-token", true, 1, 2)]
+    [DataRow("catch-all-token", null, 2, 2)]
+    [DataRow("generic-token", null, 1, 1)]
+    [DataRow("generic-token", false, 2, 1)]
+    public void NativeScanTakesGenericFromRuleDefinition(
+        string catchAllId,
+        bool? generic,
+        int expectedNativeCount,
+        int expectedStrictCount)
+    {
+        var ruleSet = new RuleSet([
+            SecretRule.Create(catchAllId, "Catch-all token", "token\\s*=\\s*\"vtk_([^\"]+)\"", secretGroup: 1, generic: generic),
+            SecretRule.Create("vendor-token", "Vendor token", "\\b(vtk_[a-z0-9]{16})\\b", secretGroup: 1),
+        ]);
+        const string Input = "token = \"vtk_0123456789abcdef\"";
+
+        IReadOnlyList<Finding> nativeFindings = Scan("settings.txt", Input, ruleSet, native: true);
+        IReadOnlyList<Finding> strictFindings = Scan("settings.txt", Input, ruleSet, native: false);
+
+        Assert.HasCount(expectedNativeCount, nativeFindings);
+        Assert.HasCount(expectedStrictCount, strictFindings);
+        Assert.Contains("vendor-token", nativeFindings.Select(static finding => finding.RuleID));
+    }
+
+    /// <summary>
+    /// Verifies that native scans decide duplicates by where each secret is in the file, so the same text at another
+    /// place on the line is still reported, while strict scans keep the Gitleaks same-line check.
+    /// </summary>
+    [TestMethod]
+    public void NativeScanDecidesDuplicatesBySecretLocation()
+    {
+        var ruleSet = new RuleSet([
+            SecretRule.Create("generic-token", "Generic token", "token\\s*=\\s*\"([^\"]+)\"", secretGroup: 1),
+            SecretRule.Create("vendor-token", "Vendor token", "vendor\\s*=\\s*(vtk_[a-z0-9]{16})\\b", secretGroup: 1),
+        ]);
+        const string Input = "vendor = vtk_0123456789abcdef; token = \"vtk_0123456789abcdef\"";
+
+        IReadOnlyList<Finding> nativeFindings = Scan("settings.txt", Input, ruleSet, native: true);
+        IReadOnlyList<Finding> strictFindings = Scan("settings.txt", Input, ruleSet, native: false);
+
+        string[] expectedNativeRules = ["generic-token", "vendor-token"];
+        CollectionAssert.AreEquivalent(expectedNativeRules, nativeFindings.Select(static finding => finding.RuleID).ToArray());
+        AssertFindings(strictFindings, ("vendor-token", "vtk_0123456789abcdef"));
+    }
+
+    /// <summary>
+    /// Verifies that a specific finding is kept when another specific rule reports a different secret that contains it,
+    /// such as a token inside <c>user:token</c> credentials.
+    /// </summary>
+    [TestMethod]
+    public void NativeScanKeepsSpecificTokenInsideDifferentSecret()
+    {
+        var ruleSet = new RuleSet([
+            SecretRule.Create("vendor-credential", "Vendor credential", "cred=(user:vtk_[a-z0-9]{16})", secretGroup: 1),
+            SecretRule.Create("vendor-token", "Vendor token", "\\b(vtk_[a-z0-9]{16})\\b", secretGroup: 1),
+        ]);
+
+        IReadOnlyList<Finding> findings = Scan("settings.txt", "cred=user:vtk_0123456789abcdef", ruleSet, native: true);
+
+        AssertFindings(
+            findings,
+            ("vendor-credential", "user:vtk_0123456789abcdef"),
+            ("vendor-token", "vtk_0123456789abcdef"));
+    }
+
+    /// <summary>
+    /// Verifies that of two rules that rank alike and report the same token, the one whose match is the token itself
+    /// wins over one that also matches the text around it, whatever the rule order.
+    /// </summary>
+    [TestMethod]
+    public void NativeScanPrefersRuleMatchingTokenItself()
+    {
+        string token = string.Concat(
+            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
+            ".eyJjb25maWRlbmNlIjowLjh9",
+            ".kvRPfjAhLhtRTczoRgctVGp7KY1QVH3UBZM-gM0x8ec");
+        string input = $"curl -L -H \"Authorization:{token}\" service1.local\n";
+        var customRuleSet = new RuleSet([
+            SecretRule.Create("keyword-token", "Keyword token", "auth\\s*=\\s*(vtk_[a-z0-9]{16})\\b", secretGroup: 1),
+            SecretRule.Create("vendor-token", "Vendor token", "\\b(vtk_[a-z0-9]{16})\\b", secretGroup: 1),
+        ]);
+
+        IReadOnlyList<Finding> defaultFindings = ScanNative("curl.sh", input);
+        IReadOnlyList<Finding> customFindings = Scan("settings.txt", "auth = vtk_0123456789abcdef", customRuleSet, native: true);
+
+        AssertFindings(defaultFindings, ("jwt", token));
+        AssertFindings(customFindings, ("vendor-token", "vtk_0123456789abcdef"));
+    }
+
+    /// <summary>
+    /// Verifies that a rule reporting one secret both as written and through a decoder keeps the copy as written, even
+    /// when the decoded copy's source range is wider because a later C# concatenation was folded into it.
+    /// </summary>
+    [TestMethod]
+    public void NativeScanKeepsUndecodedCopyOfSameSecret()
+    {
+        string input = string.Join(
+            '\n',
+            "class Pem",
+            "{",
+            "    string a = @\"",
+            "        -----BEGIN PRIVATE KEY-----",
+            "        c2xlZXA=",
+            "        -----END PRIVATE KEY-----\";",
+            "    string b =",
+            "        \"-----BEGIN PUBLIC KEY-----\\n\" +",
+            "        \"cGVubnk=\\n\" +",
+            "        \"-----END PUBLIC KEY-----\";",
+            "}",
+            string.Empty);
+
+        IReadOnlyList<Finding> findings = ScanNative("Pem.cs", input);
+
+        Finding finding = Assert.ContainsSingle(findings);
+        Assert.AreEqual("private-key", finding.RuleID);
+        Assert.AreEqual(4, finding.StartLine);
+        Assert.IsEmpty(finding.DecodePath);
+        StringAssert.EndsWith(finding.Secret, "\"-----BEGIN PUBLIC KEY-----", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Verifies that the built-in rule packs mark their catch-all rules as generic and leave rules that recognize a
+    /// credential's own format specific.
+    /// </summary>
+    [TestMethod]
+    public void BuiltInRulePacksMarkCatchAllRulesGeneric()
+    {
+        var generic = new Dictionary<string, bool>(StringComparer.Ordinal);
+        foreach (RuleSet ruleSet in (RuleSet[])[
+            PicketConfigLoader.LoadDefaultRuleSet(),
+            PicketConfigLoader.LoadBuiltInRulePack(PicketRulePackNames.Strict),
+            PicketConfigLoader.LoadBuiltInRulePack(PicketRulePackNames.Experimental)])
+        {
+            foreach (SecretRule rule in ruleSet.Rules)
+            {
+                generic[rule.Id] = rule.Generic;
+            }
+        }
+
+        string[] catchAllRules =
+        [
+            "generic-api-key",
+            "picket-experimental-bearer-token",
+            "picket-experimental-session-cookie",
+            "picket-generated-password",
+            "picket-kubernetes-secret",
+            "picket-mcp-server-credential",
+            "picket-npm-auth-token",
+            "picket-npm-basic-auth",
+            "picket-strict-generic-password",
+            "picket-strict-obfuscated-credential",
+        ];
+        string[] specificRules =
+        [
+            "atlassian-api-token",
+            "aws-access-token",
+            "picket-aws-access-key-pair",
+            "picket-database-connection-url",
+            "picket-docker-registry-auth",
+            "picket-gcp-service-account-key",
+            "picket-strict-basic-authorization",
+            "picket-strict-connection-string-password",
+            "private-key",
+        ];
+        foreach (string ruleId in catchAllRules)
+        {
+            Assert.IsTrue(generic[ruleId], ruleId);
+        }
+
+        foreach (string ruleId in specificRules)
+        {
+            Assert.IsFalse(generic[ruleId], ruleId);
+        }
+    }
+
+    private static IReadOnlyList<Finding> ScanNative(string fileName, string input)
+    {
+        return Scan(fileName, input, s_nativeRuleSet.Value, native: true);
+    }
+
+    private static IReadOnlyList<Finding> ScanStrict(string fileName, string input)
+    {
+        return Scan(fileName, input, GitleaksConfigLoader.LoadDefaultRuleSet(), native: false);
+    }
+
+    private static IReadOnlyList<Finding> Scan(string fileName, string input, RuleSet ruleSet, bool native)
+    {
+        return SecretScanner.Scan(new ScanRequest(
+            Encoding.UTF8.GetBytes(input),
+            fileName,
+            ruleSet,
+            enableCSharpStringConcatenation: native)
+        {
+            EnableNativeDetectors = native,
+            EnableNativePredicates = native,
+            EnableRandomnessScoring = native,
+        });
+    }
+
+    private static void AssertFindings(IReadOnlyList<Finding> findings, params (string RuleId, string Secret)[] expected)
+    {
+        (string RuleId, string Secret)[] actual = [.. findings.Select(static finding => (finding.RuleID, finding.Secret))];
+        CollectionAssert.AreEquivalent(expected, actual, string.Join('\n', actual));
+    }
+
+    private static string CreateAwsAccessKeyId()
+    {
+        return string.Concat("AKIA", "XYZDQCEN4B6JSJQI");
+    }
+
+    private static string CreateAwsSecretAccessKey()
+    {
+        return string.Concat("Tg0pz8Jii8hkLx4+", "PnUisM8GmKs3a2", "DK+9qz/lie");
+    }
+
+    private static string CreateServiceAccountJson(out string privateKey)
+    {
+        privateKey = string.Concat(
+            "-----BEGIN PRIVATE KEY-----\n",
+            "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7Yz0123456789abcd\n",
+            "Q2v8Lm4Kx6Np3Rt5Yw7Bc9De1FgHA7f9Q2v8Lm4Kx6Np3Rt5Yw7Bc9De1FgHxyzw\n",
+            "-----END PRIVATE KEY-----\n");
+        string escapedKey = privateKey.Replace("\n", "\\n", StringComparison.Ordinal);
+        return string.Concat(
+            "{\n",
+            "  \"type\": \"service_account\",\n",
+            "  \"project_id\": \"picket-prod-123\",\n",
+            "  \"private_key_id\": \"0123456789abcdef0123456789abcdef01234567\",\n",
+            $"  \"private_key\": \"{escapedKey}\",\n",
+            "  \"client_email\": \"scanner-sa@picket-prod-123.iam.gserviceaccount.com\",\n",
+            "  \"client_id\": \"123456789012345678901\",\n",
+            "  \"token_uri\": \"https://oauth2.googleapis.com/token\"\n",
+            "}\n");
+    }
+}

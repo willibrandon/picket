@@ -55,6 +55,25 @@ internal sealed class DecodedInput(
 
     internal bool TryMapRange(int start, int end, out int originalStart, out int originalEnd)
     {
+        return TryMapRange(start, end, out originalStart, out originalEnd, out _);
+    }
+
+    /// <summary>
+    /// Maps a decoded range to the original source range it came from.
+    /// </summary>
+    /// <param name="start">The decoded start offset.</param>
+    /// <param name="end">The decoded exclusive end offset.</param>
+    /// <param name="originalStart">The original start offset.</param>
+    /// <param name="originalEnd">The original exclusive end offset.</param>
+    /// <param name="isExact">
+    /// <see langword="true" /> when every decoded value the range touches is covered whole, so the original range is
+    /// exactly the source text of the decoded range; <see langword="false" /> when the range covers part of a decoded
+    /// value and the original range is the whole encoded value.
+    /// </param>
+    /// <returns><see langword="true" /> when the range maps to original source.</returns>
+    internal bool TryMapRange(int start, int end, out int originalStart, out int originalEnd, out bool isExact)
+    {
+        isExact = true;
         originalStart = int.MaxValue;
         originalEnd = 0;
         bool found = false;
@@ -83,7 +102,51 @@ internal sealed class DecodedInput(
             found = true;
         }
 
+        if (found)
+        {
+            isExact = CoversAllDecodedText(start, end, originalStart, originalEnd);
+        }
+
         return found;
+    }
+
+    private bool CoversAllDecodedText(int start, int end, int originalStart, int originalEnd)
+    {
+        // The original range is exact only when every decoded byte that came from it lies inside the decoded range. A
+        // range that covers part of a decoded value, or one piece of a value that a later pass split, maps to the whole
+        // encoded value, which also produced decoded text outside the range.
+        foreach (DecodedSourceMapSegment segment in SourceMap)
+        {
+            if (segment.OriginalStart >= originalEnd && segment.DecodedStart >= end)
+            {
+                break;
+            }
+
+            if (segment.OriginalEnd <= originalStart || segment.OriginalStart >= originalEnd)
+            {
+                continue;
+            }
+
+            int coveredStart;
+            int coveredEnd;
+            if (segment.IsLinear)
+            {
+                coveredStart = segment.DecodedStart + Math.Max(0, originalStart - segment.OriginalStart);
+                coveredEnd = segment.DecodedEnd - Math.Max(0, segment.OriginalEnd - originalEnd);
+            }
+            else
+            {
+                coveredStart = segment.DecodedStart;
+                coveredEnd = segment.DecodedEnd;
+            }
+
+            if (coveredStart < start || coveredEnd > end)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     internal static void AppendSegment(

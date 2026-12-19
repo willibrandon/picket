@@ -150,7 +150,10 @@ as deliberate.
 - **Picket behavior:** Strict Gitleaks-compatible scans keep byte-oriented
   Gitleaks behavior. Native `.cs` scans evaluate literal-only
   `string.Concat(...)` calls and binary `+` literal chains as derived input,
-  then attach `csharp-string-concat` decode provenance to any findings.
+  folded into one quoted literal as the compiler folds a constant expression,
+  then attach `csharp-string-concat` decode provenance to any findings. A
+  joined value ends at its closing quote, so `Key = ("..." + "...")` reports
+  the joined value once.
 - **Mode/profile affected:** Picket-native `scan`, `verify`, `analyze`, and
   `rules test` when the logical path ends in `.cs`.
 - **Reason:** Native hosted-alert parity should catch simple split literals
@@ -161,9 +164,49 @@ as deliberate.
   site for the same secret. Hosted historical alerts should be compared against
   native git-history reports, not current-tree filesystem scans, because GitHub
   alert locations include the commit that introduced the secret.
-- **Test name:** `ScanFindsNativeRuleMatchInCSharpStringConcat`.
+- **Test name:** `ScanFindsNativeRuleMatchInCSharpStringConcat`,
+  `NativeGenericRuleReportsJoinedConcatenationOnce`.
 - **Migration guidance:** Use strict compatibility commands for Gitleaks byte
   parity. Use native `scan` when source-code literal normalization is desired.
+
+## Native Duplicate Findings
+
+- **Upstream behavior:** Gitleaks drops a finding whose rule ID contains
+  `generic` when a rule whose ID does not contain `generic` reports, on the
+  same start line and commit, a secret that contains it (`detect/utils.go`,
+  `filter`). Other overlapping findings are all reported, including two
+  specific rules for the same token and findings that start on different lines.
+- **Picket behavior:** Strict Gitleaks-compatible scans keep the upstream
+  filter. Native scans report each secret once, from the most specific rule:
+  findings are compared by where the secret starts and ends in the source,
+  escaped newlines count as newlines, a rule's `generic` key marks catch-all
+  rules, and specific structured detectors outrank specific regex rules, which
+  outrank generic rules. See `docs/RULES.md`, "Duplicate Findings".
+- **Mode/profile affected:** Picket-native `scan`, `verify`, `analyze`, and
+  `rules test`, and compatibility commands only when `--profile picket` is
+  selected.
+- **Reason:** One secret should produce one finding. Gitleaks' line-based,
+  ID-based filter misses a key pair whose match starts on the line before its
+  secret key, a JSON private key reported once escaped and once decoded, and a
+  decoded Kubernetes Secret value.
+- **User impact:** Native reports contain fewer findings for the same secret.
+  For example, a Jira token in a password assignment is reported by
+  `atlassian-api-token` only, an AWS key ID in a Kubernetes Secret by
+  `aws-access-token` only, and a token in a curl command by its provider rule
+  instead of `curl-auth-header`. Two specific rules for the same token, such
+  as `artifactory-api-key` and `jfrog-api-key`, report it once, from the rule
+  listed first.
+- **Test name:** `NativeDefaultReportsJiraTokenOnce`,
+  `NativeDefaultReportsAwsKeyIdInKubernetesSecretOnce`,
+  `NativeDefaultReportsServiceAccountPrivateKeyOnce`,
+  `NativeDefaultReportsAwsKeyPairSecretOnce`,
+  `NativeDefaultReportsKubernetesSecretBase64ValueOnce`,
+  `NativeScanTakesGenericFromRuleDefinition`,
+  `NativeScanPrefersRuleMatchingTokenItself`,
+  `NativeScanReportsThirdStrictReviewExamplesOncePerSecret`.
+- **Migration guidance:** Use strict compatibility commands for Gitleaks
+  finding counts. Set `generic = true` on a custom catch-all rule whose ID does
+  not contain `generic` so native scans let specific rules report its secrets.
 
 ## Native UTF-16 Input
 

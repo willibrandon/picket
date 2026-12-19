@@ -2,7 +2,7 @@ namespace Picket.Compat;
 
 internal static class EmbeddedPicketStrictConfig
 {
-    internal const string SourceVersion = "picket-strict-2026-12-10";
+    internal const string SourceVersion = "picket-strict-2026-12-19";
 
     internal static string Toml { get; } = CreateToml();
 
@@ -81,6 +81,7 @@ regexes = [
 [[rules]]
 id = "picket-strict-generic-password"
 description = "Detected a password literal assigned in code or configuration."
+generic = true
 regex = '''(?i)(?:pass|pw)'''
 entropy = 1.5
 keywords = ["pass", "pw"]
@@ -112,6 +113,7 @@ negativeExamples = [
 [[rules]]
 id = "picket-strict-obfuscated-credential"
 description = "Detected a credential literal passed through a decode, decrypt, or deobfuscation helper."
+generic = true
 regex = '''(?i)(?:decode|decrypt|obfuscat|unprotect|scramble|frombase64|atob|unhex)'''
 keywords = ["decode", "decrypt", "obfuscat", "unprotect", "scramble", "frombase64", "atob", "unhex"]
 tags = ["picket", "strict", "obfuscated", "assignment"]
