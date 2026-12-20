@@ -69,6 +69,35 @@ Every CI run also publishes `picket` and `picket-tui` with `release-speed` for t
 
 This is the analyzer gate for Native AOT, trimming, single-file compatibility, and RID-specific publish behavior. A normal `dotnet build` is not enough evidence that the shipped executables can be produced.
 
+## Native AOT Tail Calls
+
+Linux and macOS x64 Native AOT builds pass `--codegenopt:FastTailCalls=0` to ILC through `Directory.Build.targets`, for both `picket` and `picket-tui`. This works around a .NET 10 Native AOT runtime bug that corrupts a thread's stack. It is tracked as [dotnet/runtime#135912](https://github.com/dotnet/runtime/issues/135912) and present in every 10.0 release through 10.0.16:
+
+- A method that calls itself in tail position can compile to an epilog that ends in a jump to its own entry (`pop ...; jmp <own entry>`).
+- When a garbage collection suspends a thread inside such an epilog, `UnixNativeCodeManager::TrailingEpilogueInstructionsCount` does not recognize the jump as the end of an epilog.
+- Return-address hijacking then applies the method body's unwind information to a partly dismantled frame. It writes its hijack address into a slot of the caller's frame and later restores the saved value over whatever occupies that slot by then.
+
+The resulting failures are intermittent and appear far from the cause:
+
+- `Process terminated` or access-violation exits
+- glibc `stack smashing detected` aborts
+- `NullReferenceException` in unrelated code
+- floating-point traps from a corrupted MXCSR register
+
+Before the workaround, the linux-x64 `picket` executable had 37 such jumps in 23 methods. They include Scout's regex engines and .NET regex, string, and file I/O code. With fast tail calls disabled the JIT emits a call and a return instead, so the executable has none. JIT builds and Windows and Arm64 Native AOT builds are not affected: the Windows unwinder treats a jump to the method's own entry as an epilog, and Arm64 epilog detection does not depend on branch targets. Those targets keep fast tail calls.
+
+The fix is [dotnet/runtime#135990](https://github.com/dotnet/runtime/pull/135990) on `main` and [dotnet/runtime#139051](https://github.com/dotnet/runtime/pull/139051) in `release/11.0`. It is not in `release/10.0`. Remove the option once Picket builds with a runtime that contains the fix.
+
+Measured on a 24-vCPU Linux host with 12 busy loops and 6 concurrent `picket scan` runs over the same repository in each round, 120 scans per build over the same 60 rounds:
+
+| Build | Failed scans |
+| --- | --- |
+| Native AOT without the option | 4 of 120: 3 segmentation faults, 1 `NullReferenceException` in a Scout regex enumerator |
+| Native AOT with the option | 0 of 120 |
+| JIT | 0 of 120 |
+
+Scanner findings are byte-identical with and without the option. On a quiet machine, scans take 0.5 to 1 percent longer and the executable is 12 KB smaller. CI fails the Native AOT publish when an ILC response file for a Linux or macOS x64 build lacks the option, or when one for any other runtime identifier has it.
+
 ## Native AOT Size Validation
 
 CI generates an ILC `.mstat` sidecar for the `release-speed` Picket CLI and runs the Dotsider size-check integration against the published executable. The GitHub workflow checks every native RID in its build matrix through Dotsider's moving `v0` action tag and uploads separate JSON and Markdown reports for each RID. The root Azure Pipelines workflow checks its `win-x64` Native AOT build with the `DotsiderSizeCheck@1` Marketplace task.

@@ -601,6 +601,61 @@ public sealed partial class RepositoryConventionTests
     }
 
     /// <summary>
+    /// Verifies that Linux and macOS x64 Native AOT executables are compiled without fast tail calls, so no method ends
+    /// in an epilog that jumps to its own entry; .NET 10 Native AOT GC suspension on those targets misreads such an
+    /// epilog and hijacks the wrong stack slot. Windows and Arm64 targets keep fast tail calls.
+    /// </summary>
+    [TestMethod]
+    public async Task NativeAotX64UnixPublishesDisableFastTailCalls()
+    {
+        const string Option = "--codegenopt:FastTailCalls=0";
+        string[] projects = ["src/Picket.Cli/Picket.Cli.csproj", "src/Picket.Tui.Cli/Picket.Tui.Cli.csproj"];
+        (string RuntimeIdentifier, bool Expected)[] targets =
+        [
+            ("linux-x64", true),
+            ("linux-musl-x64", true),
+            ("osx-x64", true),
+            ("linux-arm64", false),
+            ("win-x64", false),
+        ];
+
+        foreach (string project in projects)
+        {
+            foreach ((string runtimeIdentifier, bool expected) in targets)
+            {
+                using Process process = CreateDotNetProcess();
+                process.StartInfo.ArgumentList.Add("msbuild");
+                process.StartInfo.ArgumentList.Add(ResolveRepositoryPath(project));
+                process.StartInfo.ArgumentList.Add("-nologo");
+                process.StartInfo.ArgumentList.Add("-getProperty:PublishAot");
+                process.StartInfo.ArgumentList.Add("-getItem:IlcArg");
+                process.StartInfo.ArgumentList.Add(string.Concat("-p:RuntimeIdentifier=", runtimeIdentifier));
+                Assert.IsTrue(process.Start(), "Could not start MSBuild evaluation.");
+                (string stdout, string stderr) = await WaitForExitAndReadOutputAsync(process, TestContext.CancellationToken).ConfigureAwait(false);
+                Assert.AreEqual(0, process.ExitCode, string.Concat(stdout, stderr));
+
+                using JsonDocument evaluation = JsonDocument.Parse(stdout);
+                string location = string.Concat(project, " (", runtimeIdentifier, ")");
+                Assert.AreEqual("true", evaluation.RootElement.GetProperty("Properties").GetProperty("PublishAot").GetString(), location);
+                string?[] ilcArguments = [.. evaluation.RootElement.GetProperty("Items").GetProperty("IlcArg").EnumerateArray()
+                    .Select(static item => item.GetProperty("Identity").GetString())];
+                Assert.AreEqual(expected, ilcArguments.Contains(Option), location);
+            }
+        }
+
+        string workflow = ReadRepositoryFile(".github/workflows/ci.yml");
+        Assert.Contains("native/picket.ilc.rsp", workflow);
+        Assert.Contains("native/picket-tui.ilc.rsp", workflow);
+        Assert.Contains("'^(linux|osx)-x64$'", workflow);
+        Assert.Contains(string.Concat("Contains('", Option, "')"), workflow);
+
+        string documentation = ReadRepositoryFile("docs/RELEASE.md");
+        Assert.Contains("## Native AOT Tail Calls", documentation);
+        Assert.Contains(Option, documentation);
+        Assert.Contains("TrailingEpilogueInstructionsCount", documentation);
+    }
+
+    /// <summary>
     /// Verifies that release documentation covers the named Native AOT publish profiles.
     /// </summary>
     [TestMethod]

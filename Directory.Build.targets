@@ -6,6 +6,17 @@
     <None Include="$(MSBuildThisFileDirectory)assets\icon.png" Pack="true" PackagePath="/" Link="icon.png" />
   </ItemGroup>
 
+  <!-- dotnet/runtime#135912: on Unix x64 (Linux, macOS), .NET 10 Native AOT can corrupt a thread's stack when a GC
+       suspends it inside the epilog of a method that tail-calls itself ("pop ...; jmp <own entry>").
+       UnixNativeCodeManager::TrailingEpilogueInstructionsCount does not treat a jump to the method's own entry as an
+       epilog, so the runtime hijacks a caller stack slot instead of the return address and later writes the saved
+       value back over whatever occupies that slot. Without fast tail calls the JIT emits no such epilogs. Windows and
+       Arm64 detect epilogs differently and are not affected. Fixed in main and release/11.0, not in release/10.0.
+       See docs/RELEASE.md, "Native AOT Tail Calls". -->
+  <ItemGroup Condition="'$(PublishAot)' == 'true' and $([System.String]::Copy('$(RuntimeIdentifier)').EndsWith('-x64', StringComparison.OrdinalIgnoreCase)) and !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('win', StringComparison.OrdinalIgnoreCase))">
+    <IlcArg Include="--codegenopt:FastTailCalls=0" />
+  </ItemGroup>
+
   <Target Name="RemoveDisabledPublishSymbols" AfterTargets="Publish;_CopyAotSymbols" Condition="'$(PublishAot)' == 'true' and '$(DebugSymbols)' == 'false'">
     <ItemGroup>
       <_PicketDisabledPublishSymbolFile Include="$(PublishDir)**/*.pdb;$(PublishDir)**/*.dbg;$(PublishDir)**/*.dwarf" />
