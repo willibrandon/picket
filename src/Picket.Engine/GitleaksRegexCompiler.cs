@@ -5,7 +5,13 @@ namespace Picket.Engine;
 
 internal static class GitleaksRegexCompiler
 {
-    internal const string DialectVersion = "gitleaks-go-regexp-v2";
+    internal const string DialectVersion = "gitleaks-go-regexp-v3";
+
+    /// <summary>Go's ASCII <c>\b</c>, which only matches where Scout's Unicode mode allows an assertion.</summary>
+    internal const string AsciiWordBoundary = "(?u:\\b|\\B)(?-u:\\b)";
+
+    /// <summary>Go's ASCII <c>\B</c>, which only matches where Scout's Unicode mode allows an assertion.</summary>
+    internal const string AsciiNotWordBoundary = "(?u:\\b|\\B)(?-u:\\B)";
 
     private const string AsciiDigitClass = "[0-9]";
     private const string AsciiDigitClassContent = "0-9";
@@ -17,8 +23,6 @@ internal static class GitleaksRegexCompiler
     private const string AsciiNotWordClassContent = "\\x{0}-\\x{2f}\\x{3a}-\\x{40}\\x{5b}-\\x{5e}\\x{60}\\x{7b}-\\x{10ffff}";
     private const string AsciiWhitespaceClass = "[\\t\\n\\f\\r ]";
     private const string AsciiWhitespaceClassContent = "\\t\\n\\f\\r ";
-    private const string AsciiWordBoundary = "(?u:\\b|\\B)(?-u:\\b)";
-    private const string AsciiNotWordBoundary = "(?u:\\b|\\B)(?-u:\\B)";
     private const string AsciiWordClass = "[0-9A-Z_a-z]";
     private const string AsciiWordClassContent = "0-9A-Z_a-z";
 
@@ -35,7 +39,24 @@ internal static class GitleaksRegexCompiler
         return ByteRegex.Compile(TranslatePattern(pattern), s_options);
     }
 
+    /// <summary>
+    /// Compiles a pattern Go has already parsed.
+    /// </summary>
+    /// <param name="root">The parse tree from <see cref="GoRegexpParser" />.</param>
+    /// <returns>A Scout regex that matches what Go's compiled pattern matches.</returns>
+    internal static ByteRegex Compile(GoRegexpNode root) =>
+        ByteRegex.Compile(GoRegexpTranslator.Translate(root), s_options);
+
     private static string TranslatePattern(string pattern)
+    {
+        // Patterns Go accepts are written from Go's parse tree, so Go's syntax and Unicode tables decide their meaning.
+        // Patterns Go rejects keep the textual rewrite and Scout's own errors.
+        return GoRegexpParser.TryParse(GitleaksText.GetBytes(pattern), out GoRegexpNode? root, out _, out _)
+            ? GoRegexpTranslator.Translate(root)
+            : TranslateText(pattern);
+    }
+
+    private static string TranslateText(string pattern)
     {
         StringBuilder? builder = null;
         int copyStart = 0;

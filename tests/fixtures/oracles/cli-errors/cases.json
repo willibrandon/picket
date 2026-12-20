@@ -1,0 +1,1615 @@
+[
+  {
+    "Name": "dir . --max-target-megabytes abc",
+    "Args": [
+      "dir",
+      ".",
+      "--max-target-megabytes",
+      "abc",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --max-target-megabytes=",
+    "Args": [
+      "dir",
+      ".",
+      "--max-target-megabytes=",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --redact=abc",
+    "Args": [
+      "dir",
+      ".",
+      "--redact=abc",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --redact=-1",
+    "Args": [
+      "dir",
+      ".",
+      "--redact=-1",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --no-banner=maybe",
+    "Args": [
+      "dir",
+      ".",
+      "--no-banner=maybe",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --foo",
+    "Args": [
+      "dir",
+      ".",
+      "--foo",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . -x",
+    "Args": [
+      "dir",
+      ".",
+      "-x",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . -x=1",
+    "Args": [
+      "dir",
+      ".",
+      "-x=1",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --log-level",
+    "Args": [
+      "dir",
+      ".",
+      "--log-level",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --exit-code abc",
+    "Args": [
+      "dir",
+      ".",
+      "--exit-code",
+      "abc",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --exit-code 99999999999",
+    "Args": [
+      "dir",
+      ".",
+      "--exit-code",
+      "99999999999",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --timeout 1.5",
+    "Args": [
+      "dir",
+      ".",
+      "--timeout",
+      "1.5",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --max-decode-depth abc",
+    "Args": [
+      "dir",
+      ".",
+      "--max-decode-depth",
+      "abc",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --max-archive-depth x",
+    "Args": [
+      "dir",
+      ".",
+      "--max-archive-depth",
+      "x",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . a b",
+    "Args": [
+      "dir",
+      ".",
+      "a",
+      "b",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir --diagnostics-dir",
+    "Args": [
+      "dir",
+      "--diagnostics-dir",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "git . --log-opts",
+    "Args": [
+      "git",
+      ".",
+      "--log-opts",
+      "-c",
+      "token.toml"
+    ],
+    "Git": true
+  },
+  {
+    "Name": "git . --staged=x",
+    "Args": [
+      "git",
+      ".",
+      "--staged=x",
+      "-c",
+      "token.toml"
+    ],
+    "Git": true
+  },
+  {
+    "Name": "stdin --max-target-megabytes 1x",
+    "Args": [
+      "stdin",
+      "--max-target-megabytes",
+      "1x",
+      "-c",
+      "token.toml"
+    ],
+    "Stdin": "tok = abcdefgh12345678\n"
+  },
+  {
+    "Name": "detect --source . --redact=x",
+    "Args": [
+      "detect",
+      "--source",
+      ".",
+      "--redact=x",
+      "-c",
+      "token.toml"
+    ],
+    "Git": true
+  },
+  {
+    "Name": "protect --staged=no",
+    "Args": [
+      "protect",
+      "--staged=no",
+      "-c",
+      "token.toml"
+    ],
+    "Git": true
+  },
+  {
+    "Name": "dir . -v=yes",
+    "Args": [
+      "dir",
+      ".",
+      "-v=yes",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --report-path",
+    "Args": [
+      "dir",
+      ".",
+      "--report-path",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . -l",
+    "Args": [
+      "dir",
+      ".",
+      "-l",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --log-level bogus",
+    "Args": [
+      "dir",
+      ".",
+      "--log-level",
+      "bogus",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --enable-rule",
+    "Args": [
+      "dir",
+      ".",
+      "--enable-rule",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --ignore-gitleaks-allow=2",
+    "Args": [
+      "dir",
+      ".",
+      "--ignore-gitleaks-allow=2",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --follow-symlinks=t",
+    "Args": [
+      "dir",
+      ".",
+      "--follow-symlinks=t",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --max-target-megabytes 0x10",
+    "Args": [
+      "dir",
+      ".",
+      "--max-target-megabytes",
+      "0x10",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --max-target-megabytes 9223372036854775808",
+    "Args": [
+      "dir",
+      ".",
+      "--max-target-megabytes",
+      "9223372036854775808",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --redact 101",
+    "Args": [
+      "dir",
+      ".",
+      "--redact",
+      "101",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --config",
+    "Args": [
+      "dir",
+      ".",
+      "--config"
+    ]
+  },
+  {
+    "Name": "dir . -c",
+    "Args": [
+      "dir",
+      ".",
+      "-c"
+    ]
+  },
+  {
+    "Name": "dir . --",
+    "Args": [
+      "dir",
+      ".",
+      "--",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . -- extra",
+    "Args": [
+      "dir",
+      ".",
+      "--",
+      "extra",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . -vx",
+    "Args": [
+      "dir",
+      ".",
+      "-vx",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . -vl",
+    "Args": [
+      "dir",
+      ".",
+      "-vl",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . -\u00e9",
+    "Args": [
+      "dir",
+      ".",
+      "-\u00e9",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . ---x",
+    "Args": [
+      "dir",
+      ".",
+      "---x",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --=x",
+    "Args": [
+      "dir",
+      ".",
+      "--=x",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --enable-rule \"a",
+    "Args": [
+      "dir",
+      ".",
+      "--enable-rule",
+      "\"a",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --enable-rule a\"b",
+    "Args": [
+      "dir",
+      ".",
+      "--enable-rule",
+      "a\"b",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --enable-rule \"a\nb",
+    "Args": [
+      "dir",
+      ".",
+      "--enable-rule",
+      "\"a\nb",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --enable-rule \n",
+    "Args": [
+      "dir",
+      ".",
+      "--enable-rule",
+      "\n",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --enable-rule a, b",
+    "Args": [
+      "dir",
+      ".",
+      "--enable-rule",
+      "a, b",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --enable-rule \"token\"",
+    "Args": [
+      "dir",
+      ".",
+      "--enable-rule",
+      "\"token\"",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --enable-rule nope --enable-rule ",
+    "Args": [
+      "dir",
+      ".",
+      "--enable-rule",
+      "nope",
+      "--enable-rule",
+      "",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --redact",
+    "Args": [
+      "dir",
+      ".",
+      "--redact",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --redact=0x32",
+    "Args": [
+      "dir",
+      ".",
+      "--redact=0x32",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --redact=1_0",
+    "Args": [
+      "dir",
+      ".",
+      "--redact=1_0",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --exit-code 256",
+    "Args": [
+      "dir",
+      ".",
+      "--exit-code",
+      "256",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --exit-code=-1",
+    "Args": [
+      "dir",
+      ".",
+      "--exit-code=-1",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --exit-code 0b11",
+    "Args": [
+      "dir",
+      ".",
+      "--exit-code",
+      "0b11",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "git a b",
+    "Args": [
+      "git",
+      "a",
+      "b",
+      "-c",
+      "token.toml"
+    ],
+    "Git": true
+  },
+  {
+    "Name": "git a b --log-level=bogus",
+    "Args": [
+      "git",
+      "a",
+      "b",
+      "--log-level=bogus",
+      "-c",
+      "token.toml"
+    ],
+    "Git": true
+  },
+  {
+    "Name": "dir . -h --redact=x",
+    "Args": [
+      "dir",
+      ".",
+      "-h",
+      "--redact=x",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "-c nope.toml dir .",
+    "Args": [
+      "-c",
+      "nope.toml",
+      "dir",
+      "."
+    ]
+  },
+  {
+    "Name": "stdin --x",
+    "Args": [
+      "stdin",
+      "--x",
+      "-c",
+      "token.toml"
+    ],
+    "Stdin": "tok = abcdefgh12345678\n"
+  },
+  {
+    "Name": "detect --source . --no-git -x",
+    "Args": [
+      "detect",
+      "--source",
+      ".",
+      "--no-git",
+      "-x",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --verbose=0",
+    "Args": [
+      "dir",
+      ".",
+      "--verbose=0",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --no-banner=F",
+    "Args": [
+      "dir",
+      ".",
+      "--no-banner=F",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir -- -",
+    "Args": [
+      "dir",
+      "--",
+      "-",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "git . extra",
+    "Args": [
+      "git",
+      ".",
+      "extra",
+      "-c",
+      "token.toml"
+    ],
+    "Git": true
+  },
+  {
+    "Name": "dir . -r-",
+    "Args": [
+      "dir",
+      ".",
+      "-r-",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . -fcsv -r -",
+    "Args": [
+      "dir",
+      ".",
+      "-fcsv",
+      "-r",
+      "-",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --help=false --no-banner",
+    "Args": [
+      "dir",
+      ".",
+      "--help=false",
+      "--no-banner",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . -vf json -r -",
+    "Args": [
+      "dir",
+      ".",
+      "-vf",
+      "json",
+      "-r",
+      "-",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --max-decode-depth=-3",
+    "Args": [
+      "dir",
+      ".",
+      "--max-decode-depth=-3",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --timeout +5",
+    "Args": [
+      "dir",
+      ".",
+      "--timeout",
+      "+5",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --timeout 1__0",
+    "Args": [
+      "dir",
+      ".",
+      "--timeout",
+      "1__0",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "dir . --no-color=1",
+    "Args": [
+      "dir",
+      ".",
+      "--no-color=1",
+      "-c",
+      "token.toml"
+    ]
+  },
+  {
+    "Name": "config bad1",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "bad1.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config bad2",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "bad2.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config bad3",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "bad3.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config bad4",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "bad4.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config bad5",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "bad5.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config bad6",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "bad6.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config bad7",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "bad7.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config bad8",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "bad8.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config bad9",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "bad9.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config bad10",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "bad10.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config bad11",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "bad11.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config bad12",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "bad12.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config bad13",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "bad13.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config bad14",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "bad14.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config bad15",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "bad15.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config bad16",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "bad16.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config bad18",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "bad18.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config bad19",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "bad19.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config badcond",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "badcond.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config badesc",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "badesc.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config badextend",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "badextend.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config badgroup",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "badgroup.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config badre",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "badre.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config badtoml",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "badtoml.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config badtype",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "badtype.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config descnum",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "descnum.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config dupkey",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "dupkey.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config emptyallow",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "emptyallow.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config entbool",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "entbool.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config entstr",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "entstr.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config kwstr",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "kwstr.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config noid",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "noid.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config noregex",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "noregex.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config sgstr",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "sgstr.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config unknown",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "unknown.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config upper",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "upper.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config dupid",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "dupid.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "config missing",
+    "Args": [
+      "dir",
+      ".",
+      "-c",
+      "missing.toml"
+    ]
+  },
+  {
+    "Name": "config directory",
+    "Args": [
+      "dir",
+      ".",
+      "-c",
+      "."
+    ]
+  },
+  {
+    "Name": "config stdin bad",
+    "Args": [
+      "stdin",
+      "-c",
+      "bad1.toml"
+    ],
+    "Stdin": "x\n"
+  },
+  {
+    "Name": "config git bad",
+    "Args": [
+      "git",
+      ".",
+      "-c",
+      "badtoml.toml"
+    ],
+    "Git": true
+  },
+  {
+    "Name": "source missing",
+    "Args": [
+      "dir",
+      "missing-dir"
+    ]
+  },
+  {
+    "Name": "baseline bl-missing",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "token.toml",
+      "-b",
+      "bl-missing.json",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "baseline bl-type",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "token.toml",
+      "-b",
+      "bl-type.json",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "baseline bl-bad",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "token.toml",
+      "-b",
+      "bl-bad.json",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "baseline bl-empty",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "token.toml",
+      "-b",
+      "bl-empty.json",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "baseline bl-ok",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "token.toml",
+      "-b",
+      "bl-ok.json",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "baseline bl-obj",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "token.toml",
+      "-b",
+      "bl-obj.json",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "baseline bl-tags",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "token.toml",
+      "-b",
+      "bl-tags.json",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "baseline then enable-rule",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "two.toml",
+      "-b",
+      "bl-bad.json",
+      "--enable-rule",
+      "beta",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "baseline then report format",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "two.toml",
+      "-b",
+      "bl-bad.json",
+      "-f",
+      "nope",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "baseline then missing rule",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "two.toml",
+      "-b",
+      "bl-missing.json",
+      "--enable-rule",
+      "nope"
+    ]
+  },
+  {
+    "Name": "stdout report without format dir",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "token.toml",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "stdout report without format git",
+    "Args": [
+      "git",
+      ".",
+      "-c",
+      "token.toml",
+      "-r",
+      "-"
+    ],
+    "Git": true
+  },
+  {
+    "Name": "stdout report without format stdin",
+    "Args": [
+      "stdin",
+      "-c",
+      "token.toml",
+      "-r",
+      "-"
+    ],
+    "Stdin": "tok = abcdefgh12345678\n"
+  },
+  {
+    "Name": "report unknown extension",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "token.toml",
+      "-r",
+      "out.txt"
+    ]
+  },
+  {
+    "Name": "report template missing",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "token.toml",
+      "-f",
+      "template",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "report template unreadable",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "token.toml",
+      "-f",
+      "template",
+      "--report-template",
+      "missing.tmpl",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "sarif enable-rule lists all rules",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "two.toml",
+      "--enable-rule",
+      "alpha",
+      "-f",
+      "sarif",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "sarif duplicate rule ids",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "dupid.toml",
+      "-f",
+      "sarif",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "enable-rule csv values",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "two.toml",
+      "--enable-rule=beta,alpha",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "enable-rule not found",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "two.toml",
+      "--enable-rule",
+      "alpha",
+      "--enable-rule",
+      "gamma"
+    ]
+  },
+  {
+    "Name": "platform invalid",
+    "Args": [
+      "git",
+      ".",
+      "-c",
+      "token.toml",
+      "--platform",
+      "foo"
+    ],
+    "Git": true
+  },
+  {
+    "Name": "platform trimmed",
+    "Args": [
+      "git",
+      ".",
+      "-c",
+      "token.toml",
+      "--platform",
+      " github"
+    ],
+    "Git": true
+  },
+  {
+    "Name": "platform mixed case",
+    "Args": [
+      "git",
+      ".",
+      "-c",
+      "token.toml",
+      "--platform",
+      "GitLab",
+      "--no-banner"
+    ],
+    "Git": true
+  },
+  {
+    "Name": "platform ignored when staged",
+    "Args": [
+      "git",
+      ".",
+      "-c",
+      "token.toml",
+      "--platform",
+      "foo",
+      "--staged"
+    ],
+    "Git": true
+  },
+  {
+    "Name": "allowlist joined regex flags",
+    "Args": [
+      "stdin",
+      "-c",
+      "allowflags.toml",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ],
+    "Stdin": "tok = ABCDEFGH12345678\n"
+  }
+]

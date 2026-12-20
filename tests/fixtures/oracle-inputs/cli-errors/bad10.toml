@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+disabledRules = ["nope-rule"]
+[[allowlists]]
+targetRules = ["missing-rule"]
+paths = ['''x''']

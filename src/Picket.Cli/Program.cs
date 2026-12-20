@@ -34,6 +34,10 @@ internal static partial class Program
         {
             return 130;
         }
+        catch (GoRuntimeExitException)
+        {
+            return GoRuntimeExitException.ExitCode;
+        }
         catch (Exception exception)
         {
             CrashDiagnosticWriter.Write(Console.Error, exception);

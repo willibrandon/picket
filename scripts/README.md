@@ -72,6 +72,7 @@ Current utilities:
 | `Capture-UpstreamPins.cs` | Refresh or print upstream reference clone pins. |
 | `Capture-GitleaksOracle.cs` | Capture pinned Gitleaks oracle reports. |
 | `Capture-CompatibilityOracle.cs` | Capture side-by-side Gitleaks/Picket oracle bundles. |
+| `Capture-GitleaksCliErrorOracle.cs` | Capture pinned Gitleaks stdout, stderr, and exit codes for strict command-line and config error cases. |
 | `Promote-CompatibilityOracle.cs` | Normalize reviewed oracle captures into committed fixtures. |
 | `Capture-GitHubSecretScanningOracle.cs` | Capture sanitized hosted GitHub secret-scanning alert metadata. |
 | `Compare-GitHubSecretScanningOracle.cs` | Compare hosted alert metadata to a Picket JSONL report. |

@@ -87,6 +87,16 @@ internal static class CompatibilityConsoleWriter
         WriteColoredLog(CompatibilityLogLevel.Warn, $"unknown log level: {value}");
     }
 
+    internal static void WriteInfo(CompatibilityConsoleOptions options, string message)
+    {
+        WriteLog(options, CompatibilityLogLevel.Info, message);
+    }
+
+    internal static void WriteError(CompatibilityConsoleOptions options, string message)
+    {
+        WriteLog(options, CompatibilityLogLevel.Error, message);
+    }
+
     internal static void WriteWarning(CompatibilityConsoleOptions options, string message)
     {
         WriteLog(options, CompatibilityLogLevel.Warn, message);
@@ -190,7 +200,9 @@ internal static class CompatibilityConsoleWriter
             unit = "KB";
         }
 
-        string formatted = value.ToString("0.00", CultureInfo.InvariantCulture);
+        // cmd/root.go bytesConvert formats the float32 with %.2f, which rounds its exact binary value: 36925 bytes is
+        // 36.92499923... KB and prints as 36.92, where .NET's "0.00" would round the shortest form 36.925 up.
+        string formatted = GoStrconv.FormatFloat(value, 'f', 2, 32);
         if (formatted.EndsWith(".00", StringComparison.Ordinal))
         {
             formatted = formatted[..^3];
@@ -246,8 +258,13 @@ internal static class CompatibilityConsoleWriter
         AppendColorized(builder, DateTime.Now.ToString("h:mmtt", CultureInfo.InvariantCulture), AnsiGray, noColor);
         builder.Append(' ');
         AppendColorized(builder, GetLevelName(level), GetLevelColor(level), noColor);
-        builder.Append(' ');
-        AppendColorized(builder, message, AnsiBold, noColor);
+
+        // zerolog omits an empty message part, as in logging.Fatal().Err(err).Send().
+        if (message.Length != 0)
+        {
+            builder.Append(' ');
+            AppendColorized(builder, message, AnsiBold, noColor);
+        }
         if (!fields.IsEmpty)
         {
             (string Name, string Value)[] sortedFields = fields.ToArray();

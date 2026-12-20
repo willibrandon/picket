@@ -464,58 +464,97 @@ as deliberate.
 - **Migration guidance:** Print `.Match` or `.Secret` in templates; they are
   redacted the same way in both tools.
 
-## Report To Standard Output Without A Format
+## Program Name In Usage, Banner, And Command Errors
 
-- **Upstream behavior:** `gitleaks dir -r -` without `--report-format` stops
-  with `Unknown report format: ` because `-` has no extension to infer a
-  format from (`cmd/root.go`).
-- **Picket behavior:** Strict commands write the JSON report to standard
-  output. With `--report-template`, they stop with the Gitleaks message.
-- **Mode/profile affected:** Strict `git`, `dir`, and `stdin`.
-- **Reason:** `-r -` is the documented way to read a compatibility report from
-  standard output, and JSON is the Gitleaks default report shape.
-- **User impact:** A command that Gitleaks rejects succeeds. Commands Gitleaks
-  accepts behave the same.
-- **Test name:** `DirectoryScanAcceptsGitleaksIntegerLimits`,
-  `DirectoryScanStopsOnGitleaksReportOptionErrors`.
-- **Migration guidance:** Add `-f json` to commands that must run under both
-  tools.
+- **Upstream behavior:** Gitleaks' banner ends with `gitleaks`, Cobra usage
+  blocks read `gitleaks dir [flags] [path]`, and an unknown command prints
+  `Error: unknown command "X" for "gitleaks"`, the "Did you mean this?" list of
+  Gitleaks commands within two edits or sharing the prefix, and
+  `Run 'gitleaks --help' for usage.`, then a `FTL` line and exit code 1
+  (`cobra` `args.go` `legacyArgs`, `command.go` `findSuggestions`).
+- **Picket behavior:** The same text with `picket` in place of `gitleaks`.
+  Suggestions come from Picket's visible commands, so `picket dri` suggests
+  `dir` and `tui`. Every other byte of the banner, usage blocks, flag errors,
+  config errors, and log lines matches.
+- **Mode/profile affected:** Strict `git`, `dir`, `stdin`, `detect`, and
+  `protect`, and unknown root commands.
+- **Reason:** The binary is Picket and has more commands than Gitleaks.
+- **User impact:** Output compared byte for byte differs in the program name
+  and in the suggestion list.
+- **Test name:** `StrictCommandErrorsMatchGitleaksOutput`,
+  `UnknownRootCommandWritesCobraErrorWithSuggestions`.
+- **Migration guidance:** Replace `gitleaks` with `picket` when comparing
+  output.
 
-## Report Template Functions
+## Help Output
 
-- **Upstream behavior:** Gitleaks parses `--report-template` with Go
-  `text/template` before scanning and exposes the Sprig function map without
-  `env`, `expandenv`, and `getHostByName` (`report/template.go`). A template
-  that does not parse stops the scan with `Invalid report template`.
-- **Picket behavior:** Picket's template writer supports `range`, `if`, `with`,
-  `else`, variables, finding fields, `len`, `quote`, `sub`, `ne`, `now`, and
-  `date`, which cover Gitleaks' published templates. It reads the template
-  before scanning, like Gitleaks, but finds syntax errors and other functions
-  only when it writes the report. It then prints `invalid report template:
-  <reason>`, writes no report, and exits with code 1.
+- **Upstream behavior:** `-h`, `--help`, and `help` print Cobra's help for the
+  command.
+- **Picket behavior:** Strict commands parse the flags as pflag does, including
+  `--help=false`, and print Picket's own help for a help request.
+- **Mode/profile affected:** All commands.
+- **Reason:** Picket's help documents its native profile and commands as well.
+- **User impact:** Help text differs. Exit code 0 is the same.
+- **Test name:** `CompatibilityCommandsExposeCommandLocalHelp`,
+  `HiddenCompatibilityShimsExposeDirectHelp`.
+- **Migration guidance:** None needed; help text is not a stable interface.
+
+## Options Before The Command
+
+- **Upstream behavior:** Cobra strips root flags before it looks up the
+  command, so in `gitleaks --foo dir .` the unknown `--foo` takes `dir` as its
+  value and Gitleaks reports `unknown command "." for "gitleaks"`.
+- **Picket behavior:** Root-level arguments that start with `-` before any
+  command are reported by Picket's command-line parser, as in
+  `Unrecognized command or argument '--foo'.` Known Gitleaks root flags before
+  the command, such as `-c config.toml dir .`, work as in Gitleaks.
+- **Mode/profile affected:** Arguments before the command name.
+- **Reason:** The root command is shared with native commands.
+- **User impact:** A different error message for a command line that fails in
+  both tools. Exit code 1 is the same.
+- **Test name:** `StrictCommandErrorsMatchGitleaksOutput`.
+- **Migration guidance:** Put flags after the command name.
+
+## Go Panic And Stack Overflow Output
+
+- **Upstream behavior:** A config regex that `regexp.MustCompile` rejects
+  panics: Go prints `panic: regexp: Compile(...)`, a blank line,
+  `goroutine 1 [running]:`, and the goroutine's stack frames, then exits with
+  code 2. A report template that recurses without end dies with
+  `runtime: goroutine stack exceeds 1000000000-byte limit` and
+  `fatal error: stack overflow`, then a stack trace and exit code 2.
+- **Picket behavior:** Picket prints the same lines up to and including
+  `goroutine 1 [running]:` for a panic and the two `runtime`/`fatal error`
+  lines for a stack overflow, then exits with code 2. It does not print Go
+  stack frames.
+- **Mode/profile affected:** Strict config loading and
+  `--report-format template`.
+- **Reason:** Stack frames name Go source files and memory addresses of the
+  Gitleaks binary, which do not exist in Picket.
+- **User impact:** The frames are missing. Exit codes and messages match.
+- **Test name:** `StrictCommandErrorsMatchGitleaksOutput`,
+  `DirectoryScanRejectsInvalidRuleRegex`,
+  `DirectoryScanRejectsInvalidAllowlistRegex`.
+- **Migration guidance:** None needed.
+
+## Nondeterministic Template Output
+
+- **Upstream behavior:** Some report template functions return a different
+  value on every run: `now`, `ago`, the `rand*` functions, `uuidv4`,
+  `shuffle`, `randBytes`, `genPrivateKey`, the certificate generators,
+  `bcrypt` and `htpasswd` salts, and `encryptAES` initialization vectors.
+  `keys` and `values` list a dict in Go's random map order, and `%p` prints
+  memory addresses.
+- **Picket behavior:** The same functions with the same formats, key types,
+  sizes, and structure. Values that Go draws at random differ between runs in
+  both tools. `keys` and `values` list a dict in insertion order. `%#v` of a
+  `*time.Location` prints a different Go-syntax value, because the location's
+  private fields differ.
 - **Mode/profile affected:** Strict `--report-format template`.
-- **Reason:** A byte-exact Go `text/template` and Sprig implementation is a
-  separate engine; the subset covers the templates Gitleaks documents.
-- **User impact:** A template that uses `printf`, `index`, `eq`, or another
-  Sprig function produces no report, and a malformed template is reported after
-  the scan with different text. Both tools exit with code 1.
-- **Test name:** `TemplateReportMatchesPromotedGitleaksOracle`,
-  `DecodedPositionsReportsMatchPromotedGitleaksOracles`.
-- **Migration guidance:** Use the supported functions, or another report
-  format.
-
-## Command-Line And Config Error Text
-
-- **Upstream behavior:** Gitleaks prints Cobra's `Error: invalid argument ...`
-  message and the command usage for a flag value it cannot parse, and a
-  `FTL unable to load gitleaks config, err: ...` line with Go TOML parser text
-  for a config it cannot read.
-- **Picket behavior:** Picket accepts and rejects the same flag values and
-  configs and exits with the same code, but prints one line in its own words,
-  such as `--timeout requires an integer value`.
-- **Mode/profile affected:** Strict `git`, `dir`, and `stdin`.
-- **Reason:** The text comes from Go libraries that Picket does not embed.
-- **User impact:** Scripts that match the error text see different messages.
-  Exit codes are the same.
-- **Test name:** `DirectoryScanRejectsInvalidGoIntegerLimits`.
-- **Migration guidance:** Check exit codes instead of error text.
+- **Reason:** These values are random or depend on the clock or on Go's memory
+  layout.
+- **User impact:** None for templates that do not print random values. Every
+  deterministic template produces the same report byte for byte.
+- **Test name:** `TemplatesMatchGitleaksOutput`,
+  `SprigTemplateReportMatchesPromotedGitleaksOracle`.
+- **Migration guidance:** None needed.

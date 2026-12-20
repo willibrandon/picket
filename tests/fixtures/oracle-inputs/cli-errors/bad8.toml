@@ -1,0 +1,5 @@
+[[rules]]
+ID = "x"
+Regex = '''abcdefgh[0-9]+'''
+SecretGroup = "0"
+entropy = "1.5"

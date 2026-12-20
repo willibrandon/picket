@@ -316,6 +316,8 @@ public sealed class GitChangesCliTests
             "--staged",
             "--config",
             configPath,
+            "-f",
+            "json",
             "--report-path",
             "-").ConfigureAwait(false);
 

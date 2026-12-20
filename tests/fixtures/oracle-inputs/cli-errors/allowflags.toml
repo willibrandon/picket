@@ -1,0 +1,6 @@
+[[rules]]
+id = "token"
+regex = '''(?i)abcdefgh[0-9]+'''
+
+[[rules.allowlists]]
+regexes = ['''(?i)qqq''', '''abcdefgh(12345678)''']

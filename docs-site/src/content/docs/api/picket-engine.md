@@ -18,6 +18,44 @@ Generated from XML documentation for `Picket.Engine`.
 - [GitleaksEncodingCandidate](#gitleaksencodingcandidate) - An encoded value found by the Gitleaks-compatible decoder before it is decoded.
 - [GitleaksSourceLocation](#gitleakssourcelocation) - The position and reported line of a match, computed the way Gitleaks computes them.
 - [GitleaksText](#gitleakstext) - Converts between source bytes and report strings the way Gitleaks' Go strings carry them.
+- [GoByteBuilder](#gobytebuilder) - A growable byte buffer for building Go strings, which are byte sequences that need not be valid UTF-8.
+- [GoDecimal](#godecimal) - An exact decimal digit string with a decimal point position, as Go's strconv uses to format floats.
+- [GoEiselLemire](#goeisellemire) - The Eisel-Lemire decimal-to-binary conversion of Go 1.24's strconv/eisel_lemire.go.
+- [GoFileErrorText](#gofileerrortext) - Describes a failed file operation with the text Go's os package reports, such as open x.toml: no such file or directory.
+- [GoJsonBase64](#gojsonbase64) - Decodes base64 as Go's base64.StdEncoding.Decode does when encoding/json fills a []byte.
+- [GoJsonCommitInfo](#gojsoncommitinfo) - A Gitleaks 8.30.1 sources.CommitInfo as Go's json.Unmarshal fills it.
+- [GoJsonDecoder](#gojsondecoder) - Decodes JSON as Go's json.Unmarshal(data, &v) does when v is an interface{}.
+- [GoJsonEncoder](#gojsonencoder) - Encodes trees as Go's encoding/json does: json.Marshal, json.MarshalIndent, and json.Encoder.Encode, plus the Compact and Indent helpers.
+- [GoJsonError](#gojsonerror) - An error from Go's encoding/json, with the text its Error method returns.
+- [GoJsonErrorKind](#gojsonerrorkind) - The Go error type behind a .
+- [GoJsonFinding](#gojsonfinding) - A Gitleaks 8.30.1 report.Finding as Go's json.Unmarshal fills it from a baseline report.
+- [GoJsonFindingDecoder](#gojsonfindingdecoder) - Decodes a Gitleaks baseline as json.Unmarshal(bytes, &previousFindings) does in Gitleaks 8.30.1, where previousFindings is a []report.Finding.
+- [GoJsonFragment](#gojsonfragment) - A Gitleaks 8.30.1 sources.Fragment as Go's json.Unmarshal fills it; WindowsFilePath is tagged json:"-" and never decoded.
+- [GoJsonKind](#gojsonkind) - The kind of a , named for the Go value it stands for.
+- [GoJsonMember](#gojsonmember) - One key and value of a node.
+- [GoJsonNode](#gojsonnode) - An immutable Go value as encoding/json sees it: the result of json.Unmarshal into an interface{}, and the input of .
+- [GoJsonReader](#gojsonreader) - A cursor over a JSON document that has already accepted, for the second pass Go's decoder makes to build values. It does no syntax checking of its own.
+- [GoJsonRemoteInfo](#gojsonremoteinfo) - A Gitleaks 8.30.1 sources.RemoteInfo as Go's json.Unmarshal fills it.
+- [GoJsonScanOp](#gojsonscanop) - The result of feeding one byte to a , matching the opcodes of Go's JSON scanner.
+- [GoJsonScanState](#gojsonscanstate) - The states of , one for each state function of Go's JSON scanner.
+- [GoJsonScanner](#gojsonscanner) - The JSON syntax state machine of Go's encoding/json, fed one byte at a time.
+- [GoNumError](#gonumerror) - A failed Go strconv conversion, with Go's *strconv.NumError message.
+- [GoRegexp](#goregexp) - A compiled regular expression with the methods and semantics of Go's regexp.Regexp, matched by Scout.
+- [GoRegexpErrorCode](#goregexperrorcode) - The error codes Go's regexp/syntax parser reports, with Go's text.
+- [GoRegexpFlags](#goregexpflags) - The parser flags of Go's regexp/syntax, which also record context on parse tree nodes.
+- [GoRegexpNode](#goregexpnode) - A node of a Go regexp/syntax parse tree, which the parser builds only to reproduce Go's limits and errors.
+- [GoRegexpOp](#goregexpop) - The operators of a Go regexp/syntax parse tree, in Go's order.
+- [GoRegexpParseException](#goregexpparseexception) - Carries a parse error out of , as Go's parser returns errors and panics on limits.
+- [GoRegexpParser](#goregexpparser) - Parses a pattern as Go 1.24's regexp/syntax.Parse(expr, syntax.Perl) does, the parse that regexp.Compile runs, so that Picket accepts exactly the patterns Go accepts and reports Go's errors.
+- [GoRegexpSyntax](#goregexpsyntax) - Validates patterns the way Go's regexp.Compile does.
+- [GoRegexpSyntaxError](#goregexpsyntaxerror) - A pattern Go's regexp.Compile rejects, with the error text Go reports.
+- [GoRegexpTranslator](#goregexptranslator) - Writes a Go parse tree as a Scout pattern that matches what Go's compiled program matches.
+- [GoRegexpUnicodeClasses](#goregexpunicodeclasses) - Resolves the names Go 1.24's regexp/syntax accepts in \p{...} to range pairs.
+- [GoRegexpUnicodeTables](#goregexpunicodetables) - The Unicode categories and scripts that Go 1.24's regexp/syntax accepts in \p{...}, from Unicode 15.0.0.
+- [GoStrconv](#gostrconv) - Conversions that follow Go 1.24's strconv package byte for byte: quoting, unquoting, integer, boolean, and floating-point parsing with Go's error text, and floating-point formatting.
+- [GoUnicode](#gounicode) - Unicode predicates and case mappings that follow Go's unicode and strconv packages.
+- [GoUnicodeTables](#gounicodetables) - Unicode range tables generated from Go 1.24 (Unicode 15.0.0) for Go-compatible text behavior.
+- [GoUtf8](#goutf8) - UTF-8 helpers that follow Go's unicode/utf8 package.
 - [NativeAssignmentSyntax](#nativeassignmentsyntax) - Describes how a source file writes assignment values.
 - [NativeAssignmentSyntaxClassifier](#nativeassignmentsyntaxclassifier) - Classifies source paths by how their assignment values are written.
 - [NativeCredentialSyntax](#nativecredentialsyntax) - Provides bounded byte-level parsing shared by credential assignment detectors.
@@ -240,6 +278,908 @@ Converts between source bytes and report strings the way Gitleaks' Go strings ca
 - `GetByteCount(string)` - Returns the length of a string in the bytes Gitleaks counts.
 - `GetBytes(string)` - Encodes a string as UTF-8, writing each escaped source byte as the original byte.
 - `TryGetEscapedByte(char, out byte)` - Returns whether a character is an escaped source byte, and the byte.
+
+## GoByteBuilder
+
+`Picket.Engine.GoByteBuilder`
+
+A growable byte buffer for building Go strings, which are byte sequences that need not be valid UTF-8.
+
+### Constructors
+
+- `GoByteBuilder(int capacity)` - Creates an empty buffer.
+
+### Methods
+
+- `Append(ReadOnlySpan<byte> value)` - Appends a byte span.
+- `Append(byte value)` - Appends one byte.
+- `Append(byte value, int count)` - Appends a byte repeated times.
+- `AppendAscii(string value)` - Appends ASCII text.
+- `AppendRune(int rune)` - Appends a rune encoded as UTF-8; an invalid rune is written as U+FFFD.
+- `AppendText(string value)` - Appends text encoded as UTF-8, keeping escaped bytes as written (see ).
+- `AsSpan()` - Returns the written bytes without copying.
+- `Clear()` - Removes all bytes.
+- `ToArray()` - Copies the written bytes.
+- `ToString()` - Returns the bytes as text, keeping invalid UTF-8 bytes as escaped characters.
+- `Truncate(int length)` - Shortens the buffer.
+
+### Properties
+
+- `Item` - Gets a byte by index.
+- `Length` - Gets the number of bytes written.
+
+## GoDecimal
+
+`Picket.Engine.GoDecimal`
+
+An exact decimal digit string with a decimal point position, as Go's strconv uses to format floats.
+
+### Methods
+
+- `FromBinary(ulong mantissa, int exponent)` - Creates the exact decimal value of mantissa * 2^exponent.
+- `Round(int count)` - Rounds to digits, halves to even.
+- `RoundDown(int count)` - Truncates to digits.
+- `RoundUp(int count)` - Rounds up to digits.
+- `ShouldRoundUp(int count)` - Reports whether rounding to digits rounds up, rounding exact halves to even.
+
+### Properties
+
+- `Count` - Gets the number of digits in use.
+- `Digits` - Gets the digits in use as ASCII bytes.
+- `Point` - Gets the decimal point position: the value is 0.d1d2... times 10 to this power.
+
+## GoEiselLemire
+
+`Picket.Engine.GoEiselLemire`
+
+The Eisel-Lemire decimal-to-binary conversion of Go 1.24's strconv/eisel_lemire.go.
+
+### Methods
+
+- `TryConvert32(ulong mantissa, int exp10, bool negative, out float value)` - Converts mantissa * 10^exp10 to a , as Go's eiselLemire32 does.
+- `TryConvert64(ulong mantissa, int exp10, bool negative, out double value)` - Converts mantissa * 10^exp10 to a , as Go's eiselLemire64 does.
+
+## GoFileErrorText
+
+`Picket.Engine.GoFileErrorText`
+
+Describes a failed file operation with the text Go's os package reports, such as open x.toml: no such file or directory.
+
+### Methods
+
+- `Describe(string path, Exception exception, bool creating)` - Describes a failure to open or read .
+- `DescribeStat(string, Exception)` - Describes a failed os.Stat of .
+
+## GoJsonBase64
+
+`Picket.Engine.GoJsonBase64`
+
+Decodes base64 as Go's base64.StdEncoding.Decode does when encoding/json fills a []byte.
+
+### Methods
+
+- `TryDecode(ReadOnlySpan<byte> source, out byte[] decoded, out GoJsonError error)` - Decodes standard base64.
+
+## GoJsonCommitInfo
+
+`Picket.Engine.GoJsonCommitInfo`
+
+A Gitleaks 8.30.1 sources.CommitInfo as Go's json.Unmarshal fills it.
+
+### Properties
+
+- `AuthorEmail` - Gets or sets AuthorEmail.
+- `AuthorName` - Gets or sets AuthorName.
+- `Date` - Gets or sets Date.
+- `Message` - Gets or sets Message.
+- `Remote` - Gets or sets Remote; for a nil pointer.
+- `Sha` - Gets or sets SHA.
+
+## GoJsonDecoder
+
+`Picket.Engine.GoJsonDecoder`
+
+Decodes JSON as Go's json.Unmarshal(data, &v) does when v is an interface{}.
+
+### Methods
+
+- `TryUnmarshal(ReadOnlySpan<byte> data, out GoJsonNode value, out GoJsonError error)` - Decodes a document into a Go interface{} value.
+- `Unquote(ReadOnlySpan<byte> literal)` - Unquotes a JSON string literal that accepted, as Go's unquoteBytes does.
+- `Valid(ReadOnlySpan<byte> data)` - Reports whether the bytes are one valid JSON value, as json.Valid does.
+
+## GoJsonEncoder
+
+`Picket.Engine.GoJsonEncoder`
+
+Encodes trees as Go's encoding/json does: json.Marshal, json.MarshalIndent, and json.Encoder.Encode, plus the Compact and Indent helpers.
+
+### Methods
+
+- `AppendFloat(GoByteBuilder destination, double value, int bitSize)` - Appends a float as Go's encoder does, or returns the error Go reports for NaN and infinities.
+- `AppendString(GoByteBuilder destination, ReadOnlySpan<byte> value, bool escapeHtml)` - Appends a quoted JSON string as Go's appendString does.
+#### `TryAppendCompact(...)`
+
+```csharp
+TryAppendCompact(
+    GoByteBuilder destination,
+    ReadOnlySpan<byte> source,
+    bool escapeHtml,
+    out GoJsonError error
+)
+```
+
+Appends JSON with insignificant white space removed, as Go's appendCompact does.
+
+#### `TryAppendIndent(...)`
+
+```csharp
+TryAppendIndent(
+    GoByteBuilder destination,
+    ReadOnlySpan<byte> source,
+    ReadOnlySpan<byte> prefix,
+    ReadOnlySpan<byte> indent,
+    out GoJsonError error
+)
+```
+
+Appends an indented form of JSON, as Go's json.Indent does: empty arrays and objects stay [] and {}, leading white space is dropped, and trailing white space is kept.
+
+#### `TryEncode(...)`
+
+```csharp
+TryEncode(
+    GoJsonNode value,
+    bool escapeHtml,
+    ReadOnlySpan<byte> prefix,
+    ReadOnlySpan<byte> indent,
+    out byte[] json,
+    out GoJsonError error
+)
+```
+
+Encodes a value as a json.Encoder does, including the newline it writes after each value.
+
+- `TryMarshal(GoJsonNode value, out byte[] json, out GoJsonError error)` - Encodes a value as json.Marshal does, with HTML escaping.
+#### `TryMarshalIndent(...)`
+
+```csharp
+TryMarshalIndent(
+    GoJsonNode value,
+    ReadOnlySpan<byte> prefix,
+    ReadOnlySpan<byte> indent,
+    out byte[] json,
+    out GoJsonError error
+)
+```
+
+Encodes a value as json.MarshalIndent(v, prefix, indent) does.
+
+
+## GoJsonError
+
+`Picket.Engine.GoJsonError`
+
+An error from Go's encoding/json, with the text its Error method returns.
+
+### Constructors
+
+- `GoJsonError(GoJsonErrorKind Kind, string Message, long Offset)` - An error from Go's encoding/json, with the text its Error method returns.
+
+### Methods
+
+- `ToString()` - Returns .
+
+### Properties
+
+- `Kind` - The Go error type.
+- `Message` - The text of Go's err.Error().
+- `Offset` - The Offset field of a syntax or unmarshal type error: the number of input bytes Go had read; 0 for other kinds.
+
+## GoJsonErrorKind
+
+`Picket.Engine.GoJsonErrorKind`
+
+The Go error type behind a .
+
+### Fields
+
+- `InvalidBase64` - A base64.CorruptInputError from decoding a []byte field.
+- `Marshaler` - A *json.MarshalerError.
+- `Syntax` - A *json.SyntaxError.
+- `UnmarshalType` - A *json.UnmarshalTypeError.
+- `UnsupportedType` - A *json.UnsupportedTypeError.
+- `UnsupportedValue` - A *json.UnsupportedValueError.
+
+## GoJsonFinding
+
+`Picket.Engine.GoJsonFinding`
+
+A Gitleaks 8.30.1 report.Finding as Go's json.Unmarshal fills it from a baseline report.
+
+### Properties
+
+- `Author` - Gets or sets Author.
+- `Commit` - Gets or sets Commit.
+- `Date` - Gets or sets Date.
+- `Description` - Gets or sets Description.
+- `Email` - Gets or sets Email.
+- `EndColumn` - Gets or sets EndColumn.
+- `EndLine` - Gets or sets EndLine.
+- `Entropy` - Gets or sets Entropy, a Go float32.
+- `File` - Gets or sets File.
+- `Fingerprint` - Gets or sets Fingerprint.
+- `Fragment` - Gets or sets Fragment; for a nil pointer.
+- `Link` - Gets or sets Link.
+- `Match` - Gets or sets Match.
+- `Message` - Gets or sets Message.
+- `RuleId` - Gets or sets RuleID.
+- `Secret` - Gets or sets Secret.
+- `StartColumn` - Gets or sets StartColumn.
+- `StartLine` - Gets or sets StartLine.
+- `SymlinkFile` - Gets or sets SymlinkFile.
+- `Tags` - Gets or sets Tags; for a nil slice.
+
+## GoJsonFindingDecoder
+
+`Picket.Engine.GoJsonFindingDecoder`
+
+Decodes a Gitleaks baseline as json.Unmarshal(bytes, &previousFindings) does in Gitleaks 8.30.1, where previousFindings is a []report.Finding.
+
+### Methods
+
+- `FoldName(ReadOnlySpan<byte> key)` - Folds a key as Go's foldName does, so that two keys fold equally exactly when bytes.EqualFold reports them equal.
+#### `TryUnmarshalFindings(...)`
+
+```csharp
+TryUnmarshalFindings(
+    ReadOnlySpan<byte> data,
+    out List<GoJsonFinding> findings,
+    out GoJsonError error
+)
+```
+
+Decodes a baseline document into []report.Finding.
+
+
+## GoJsonFragment
+
+`Picket.Engine.GoJsonFragment`
+
+A Gitleaks 8.30.1 sources.Fragment as Go's json.Unmarshal fills it; WindowsFilePath is tagged json:"-" and never decoded.
+
+### Properties
+
+- `Bytes` - Gets or sets Bytes, decoded from base64 or a number array; for a nil slice.
+- `CommitInfo` - Gets or sets CommitInfo; for a nil pointer.
+- `CommitSha` - Gets or sets CommitSHA.
+- `FilePath` - Gets or sets FilePath.
+- `InheritedFromFinding` - Gets or sets InheritedFromFinding.
+- `Raw` - Gets or sets Raw.
+- `StartLine` - Gets or sets StartLine.
+- `SymlinkFile` - Gets or sets SymlinkFile.
+
+## GoJsonKind
+
+`Picket.Engine.GoJsonKind`
+
+The kind of a , named for the Go value it stands for.
+
+### Fields
+
+- `Array` - A slice or array; JSON arrays decode to this kind.
+- `Bool` - A bool.
+- `Bytes` - A []byte, encoded as base64.
+- `Float32` - A float32.
+- `Float64` - A float64; JSON numbers decode to this kind.
+- `Int64` - A signed integer such as int or int64.
+- `MarshalJson` - A value whose MarshalJSON method supplied its encoding or an error.
+- `Null` - A nil interface or pointer, encoded as null.
+- `Object` - A map or struct; JSON objects decode to this kind.
+- `String` - A string, held as its bytes.
+- `UInt64` - An unsigned integer such as uint or uint64.
+- `Unsupported` - A value of a type Go cannot encode, such as a channel or function.
+- `UnsupportedValue` - A value Go's encoder rejects, such as a cycle; the type name holds the description.
+
+## GoJsonMember
+
+`Picket.Engine.GoJsonMember`
+
+One key and value of a node.
+
+### Constructors
+
+- `GoJsonMember(byte[] Key, GoJsonNode Value)` - One key and value of a node.
+
+### Properties
+
+- `Key` - The key bytes, which need not be valid UTF-8 when encoding.
+- `Value` - The value.
+
+## GoJsonNode
+
+`Picket.Engine.GoJsonNode`
+
+An immutable Go value as encoding/json sees it: the result of json.Unmarshal into an interface{}, and the input of .
+
+### Methods
+
+- `FromArray(IReadOnlyList<GoJsonNode> elements)` - Creates a slice or array.
+- `FromBool(bool value)` - Creates a bool.
+- `FromBytes(byte[] value)` - Creates a []byte.
+- `FromFloat32(float value)` - Creates a float32.
+- `FromFloat64(double value)` - Creates a float64.
+- `FromInt64(long value)` - Creates a signed integer.
+- `FromMarshalJson(string typeName, byte[] json)` - Creates a value whose MarshalJSON method returned .
+- `FromMarshalJsonError(string typeName, string message)` - Creates a value whose MarshalJSON method returned an error.
+- `FromObject(IReadOnlyList<GoJsonMember> members)` - Creates a map or struct whose members encode in the given order.
+- `FromString(byte[] value)` - Creates a string from its bytes, which need not be valid UTF-8.
+- `FromString(string value)` - Creates a string from text, keeping escaped source bytes (see ).
+- `FromUInt64(ulong value)` - Creates an unsigned integer.
+- `FromUnsupportedType(string typeName)` - Creates a value of a type Go cannot encode.
+- `FromUnsupportedValue(string description)` - Creates a node Go's encoder rejects with UnsupportedValueError, such as a cycle.
+- `TryGetMember(ReadOnlySpan<byte> key, out GoJsonNode value)` - Finds an object member by key; with repeated keys the last one wins, as in a Go map.
+
+### Properties
+
+- `BoolValue` - Gets the value of a node.
+- `Data` - Gets the bytes of a node, the value of a node ( when nil), or the output of a node.
+- `Elements` - Gets the elements of an node, or when nil.
+- `False` - Gets false.
+- `FloatValue` - Gets the value of a or node.
+- `Int64Value` - Gets the value of an node.
+- `IsNil` - Gets whether the node encodes as null: a nil value, or a nil []byte, slice, or map.
+- `Kind` - Gets the kind of value.
+- `MarshalError` - Gets the error a node's method returned, if any.
+- `Members` - Gets the members of an node, or when nil.
+- `Null` - Gets the nil value.
+- `True` - Gets true.
+- `TypeName` - Gets the Go type name of a or node, as reflect.Type.String writes it, such as main.T or chan int.
+- `UInt64Value` - Gets the value of a node.
+
+## GoJsonReader
+
+`Picket.Engine.GoJsonReader`
+
+A cursor over a JSON document that has already accepted, for the second pass Go's decoder makes to build values. It does no syntax checking of its own.
+
+### Constructors
+
+- `GoJsonReader(ReadOnlySpan<byte> data)` - Creates a reader at the start of a valid document.
+
+### Methods
+
+- `Advance()` - Moves past the next byte.
+- `ReadKey()` - Reads an object key and the colon after it, leaving the reader at the start of the member value.
+- `ReadLiteral()` - Reads the string, number, or literal name that starts at the next byte.
+- `SkipSpace()` - Moves past white space.
+- `SkipValue()` - Moves past the value that starts at the next byte, without recursion.
+
+### Properties
+
+- `Current` - Gets the next byte.
+- `Position` - Gets the index of the next byte.
+
+## GoJsonRemoteInfo
+
+`Picket.Engine.GoJsonRemoteInfo`
+
+A Gitleaks 8.30.1 sources.RemoteInfo as Go's json.Unmarshal fills it.
+
+### Properties
+
+- `Platform` - Gets or sets Platform, an scm.Platform, which is a Go int.
+- `Url` - Gets or sets Url.
+
+## GoJsonScanOp
+
+`Picket.Engine.GoJsonScanOp`
+
+The result of feeding one byte to a , matching the opcodes of Go's JSON scanner.
+
+### Fields
+
+- `ArrayValue` - The comma after an array element.
+- `BeginArray` - The opening bracket of an array.
+- `BeginLiteral` - The first byte of a string, number, or literal name.
+- `BeginObject` - The opening brace of an object.
+- `Continue` - An uninteresting byte.
+- `End` - The top-level value ended before this byte.
+- `EndArray` - The closing bracket of an array.
+- `EndObject` - The closing brace of an object.
+- `Error` - A syntax error; see .
+- `ObjectKey` - The colon after an object key.
+- `ObjectValue` - The comma after an object value.
+- `SkipSpace` - Insignificant white space.
+
+## GoJsonScanState
+
+`Picket.Engine.GoJsonScanState`
+
+The states of , one for each state function of Go's JSON scanner.
+
+### Fields
+
+- `BeginString` - After a comma in an object.
+- `BeginStringOrEmpty` - After {.
+- `BeginValue` - At the start of a value.
+- `BeginValueOrEmpty` - After [.
+- `Digit0` - After a leading zero.
+- `Digit1` - After a non-zero integer digit.
+- `Dot` - After a decimal point.
+- `Dot0` - After a decimal point and a digit.
+- `E` - After an exponent mark.
+- `E0` - After an exponent digit.
+- `ESign` - After an exponent sign.
+- `EndTop` - After the top-level value.
+- `EndValue` - After a complete value.
+- `Error` - After a syntax error.
+- `F` - After f.
+- `Fa` - After fa.
+- `Fal` - After fal.
+- `Fals` - After fals.
+- `InString` - Inside a string.
+- `InStringEsc` - After a backslash in a string.
+- `InStringEscU` - After \u.
+- `InStringEscU1` - After \u and one hex digit.
+- `InStringEscU12` - After \u and two hex digits.
+- `InStringEscU123` - After \u and three hex digits.
+- `N` - After n.
+- `Neg` - After a leading minus sign.
+- `Nu` - After nu.
+- `Nul` - After nul.
+- `T` - After t.
+- `Tr` - After tr.
+- `Tru` - After tru.
+
+## GoJsonScanner
+
+`Picket.Engine.GoJsonScanner`
+
+The JSON syntax state machine of Go's encoding/json, fed one byte at a time.
+
+### Constructors
+
+- `GoJsonScanner()` - Creates a scanner ready for the start of a value.
+
+### Methods
+
+- `CheckValid(ReadOnlySpan<byte> data)` - Validates a document as Go does before unmarshaling it.
+- `Eof()` - Tells the scanner the input has ended.
+- `IsSpace(byte value)` - Reports whether a byte is JSON white space.
+- `QuoteChar(byte value)` - Formats a byte the way Go's scanner quotes it in error messages: as the rune with the byte's value.
+- `Reset()` - Prepares the scanner for a new value without resetting .
+- `Step(byte value)` - Feeds one byte to the scanner.
+- `Valid(ReadOnlySpan<byte> data)` - Reports whether the bytes are one valid JSON value, as Go's json.Valid does.
+
+### Properties
+
+- `Bytes` - Gets or sets the byte count reported as the offset of a syntax error. Callers advance it themselves, as Go does.
+- `Error` - Gets the syntax error, once a step has returned .
+
+### Fields
+
+- `MaxNestingDepth` - The deepest nesting of arrays and objects Go accepts.
+
+## GoNumError
+
+`Picket.Engine.GoNumError`
+
+A failed Go strconv conversion, with Go's *strconv.NumError message.
+
+### Constructors
+
+- `GoNumError(string Function, byte[] Input, string Reason)` - A failed Go strconv conversion, with Go's *strconv.NumError message.
+
+### Methods
+
+- `ToString()` - Returns .
+
+### Properties
+
+- `Function` - The Go function name, such as ParseInt.
+- `Input` - The input bytes.
+- `IsRange` - Gets whether the input was out of range rather than malformed.
+- `IsSyntax` - Gets whether the input was malformed.
+- `Message` - Gets the message Go's NumError.Error returns.
+- `Reason` - The reason text, such as invalid syntax or value out of range.
+
+### Fields
+
+- `RangeReason` - Go's strconv.ErrRange text.
+- `SyntaxReason` - Go's strconv.ErrSyntax text.
+
+## GoRegexp
+
+`Picket.Engine.GoRegexp`
+
+A compiled regular expression with the methods and semantics of Go's regexp.Regexp, matched by Scout.
+
+### Methods
+
+- `Compile(ReadOnlySpan<byte> pattern, out GoRegexpSyntaxError error)` - Compiles a pattern as regexp.Compile does.
+- `Compile(string pattern, out GoRegexpSyntaxError error)` - Compiles a pattern as regexp.Compile does.
+- `FindAllString(ReadOnlySpan<byte> s, int n)` - Returns successive non-overlapping matches, as Regexp.FindAllString does: at most when it is not negative, and an empty match that abuts the previous match is skipped.
+- `FindAllString(string s, int n)` - Returns successive non-overlapping matches, as Regexp.FindAllString does.
+- `FindAllStringIndex(ReadOnlySpan<byte> s, int n)` - Returns the offsets of successive non-overlapping matches, as Regexp.FindAllStringIndex does.
+- `FindAllStringSubmatchIndex(ReadOnlySpan<byte> s, int n)` - Returns the offsets of successive non-overlapping matches and their groups, as Regexp.FindAllStringSubmatchIndex does.
+- `FindString(ReadOnlySpan<byte> s)` - Returns the leftmost match, or an empty result when there is none, as Regexp.FindString does.
+- `FindString(string s)` - Returns the leftmost match, or an empty string when there is none, as Regexp.FindString does.
+- `FindStringIndex(ReadOnlySpan<byte> s)` - Returns the start and end of the leftmost match, as Regexp.FindStringIndex does.
+- `FindStringSubmatch(ReadOnlySpan<byte> s)` - Returns the leftmost match and its groups, as Regexp.FindStringSubmatch does: a group that did not participate is empty.
+- `FindStringSubmatch(string s)` - Returns the leftmost match and its groups, as Regexp.FindStringSubmatch does: a group that did not participate is empty.
+- `FindStringSubmatchIndex(ReadOnlySpan<byte> s)` - Returns the offsets of the leftmost match and its groups, as Regexp.FindStringSubmatchIndex does: a group that did not participate has offsets of -1.
+- `MatchString(ReadOnlySpan<byte> pattern, ReadOnlySpan<byte> s, out GoRegexpSyntaxError error)` - Reports whether a pattern matches anywhere in the input, as regexp.MatchString does.
+- `MatchString(ReadOnlySpan<byte> s)` - Reports whether the regex matches anywhere in the input, as Regexp.MatchString does.
+- `MatchString(string pattern, string s, out GoRegexpSyntaxError error)` - Reports whether a pattern matches anywhere in the input, as regexp.MatchString does.
+- `MatchString(string s)` - Reports whether the regex matches anywhere in the input, as Regexp.MatchString does.
+- `QuoteMeta(ReadOnlySpan<byte> s)` - Escapes every regular expression metacharacter, as regexp.QuoteMeta does.
+- `QuoteMeta(string s)` - Escapes every regular expression metacharacter, as regexp.QuoteMeta does.
+- `ReplaceAllLiteralString(ReadOnlySpan<byte> src, ReadOnlySpan<byte> repl)` - Replaces every match with literal bytes, as Regexp.ReplaceAllLiteralString does.
+- `ReplaceAllLiteralString(string src, string repl)` - Replaces every match with literal text, as Regexp.ReplaceAllLiteralString does.
+- `ReplaceAllString(ReadOnlySpan<byte> src, ReadOnlySpan<byte> repl)` - Replaces every match with a template, as Regexp.ReplaceAllString does: $1, ${1}, $name, and ${name} expand to groups, $$ to a dollar sign, and unknown or unmatched groups to nothing.
+- `ReplaceAllString(string src, string repl)` - Replaces every match with a template, as Regexp.ReplaceAllString does.
+- `Split(ReadOnlySpan<byte> s, int n)` - Splits the input around the matches, as Regexp.Split does: of 0 returns , a positive returns at most that many pieces with the last holding the rest, and a negative returns every piece.
+- `Split(string s, int n)` - Splits the input around the matches, as Regexp.Split does.
+
+### Properties
+
+- `Expression` - Gets the source pattern bytes.
+- `NumSubexp` - Gets the number of capturing groups, as Regexp.NumSubexp does.
+- `SubexpNames` - Gets the capturing group names, as Regexp.SubexpNames does: element 0 is the whole match.
+
+## GoRegexpErrorCode
+
+`Picket.Engine.GoRegexpErrorCode`
+
+The error codes Go's regexp/syntax parser reports, with Go's text.
+
+### Fields
+
+- `InvalidCharRange` - A bad character class range or an unknown class name.
+- `InvalidEscape` - An unsupported escape sequence.
+- `InvalidNamedCapture` - A named capture without a valid name.
+- `InvalidPerlOp` - An unsupported (? construct or flag.
+- `InvalidRepeatOp` - A repetition operator applied to another repetition.
+- `InvalidRepeatSize` - A repeat count above 1000, a minimum above the maximum, or nested counts above 1000.
+- `InvalidUtf8` - A pattern that is not valid UTF-8.
+- `Large` - A pattern that would compile to too many instructions or class ranges.
+- `MissingBracket` - A character class without its closing bracket.
+- `MissingParen` - A group without its closing parenthesis.
+- `MissingRepeatArgument` - A repetition operator with nothing to repeat.
+- `NestingDepth` - A parse tree deeper than 1000 nodes.
+- `TrailingBackslash` - A backslash at the end of the pattern.
+- `UnexpectedParen` - A closing parenthesis without an opening one.
+
+## GoRegexpFlags
+
+`Picket.Engine.GoRegexpFlags`
+
+The parser flags of Go's regexp/syntax, which also record context on parse tree nodes.
+
+### Fields
+
+- `ClassNL` - Lets negated classes and POSIX classes match a newline.
+- `DotNL` - Lets . match a newline.
+- `FoldCase` - Case-insensitive matching.
+- `Literal` - Treats the pattern as a literal string.
+- `NonGreedy` - Makes repetition operators non-greedy by default.
+- `None` - No flags.
+- `OneLine` - Makes ^ and $ match only at the beginning and end of the text.
+- `Perl` - The flags regexp.Compile parses with: as close to Perl as possible.
+- `PerlX` - Allows Perl extensions.
+- `Simple` - Records that a node has no counted repetition.
+- `UnicodeGroups` - Allows \p{Han} and \P{Han} Unicode groups.
+- `WasDollar` - Records that an end-of-text node was written as $.
+
+## GoRegexpNode
+
+`Picket.Engine.GoRegexpNode`
+
+A node of a Go regexp/syntax parse tree, which the parser builds only to reproduce Go's limits and errors.
+
+### Methods
+
+- `AreEqual(GoRegexpNode x, GoRegexpNode y)` - Reports whether two trees have identical structure, as Go's Regexp.Equal does.
+- `Reset()` - Clears the node for reuse, as Go's parser zeroes a recycled node.
+
+### Properties
+
+- `Cap` - Gets or sets the capture index of a capturing group or of the parenthesis that opened it.
+- `Flags` - Gets or sets the flags in effect when the node was parsed.
+- `Max` - Gets or sets the maximum count of a counted repetition, or -1 for no limit.
+- `Min` - Gets or sets the minimum count of a counted repetition.
+- `Name` - Gets or sets the name of a capturing group.
+- `NextFree` - Gets or sets the next node on the parser's free list.
+- `Op` - Gets or sets the operator.
+- `Rune` - Gets or sets the runes of a literal, or the range pairs of a character class.
+- `Sub` - Gets or sets the subexpressions.
+
+## GoRegexpOp
+
+`Picket.Engine.GoRegexpOp`
+
+The operators of a Go regexp/syntax parse tree, in Go's order.
+
+### Fields
+
+- `Alternate` - An alternation.
+- `AnyChar` - Matches any rune.
+- `AnyCharNotNL` - Matches any rune except a newline.
+- `BeginLine` - Matches the empty string at the beginning of a line.
+- `BeginText` - Matches the empty string at the beginning of the text.
+- `Capture` - A capturing group.
+- `CharClass` - Matches a rune in a set of ranges.
+- `Concat` - A concatenation.
+- `EmptyMatch` - Matches the empty string.
+- `EndLine` - Matches the empty string at the end of a line.
+- `EndText` - Matches the empty string at the end of the text.
+- `LeftParen` - An open parenthesis on the parse stack.
+- `Literal` - Matches a sequence of runes.
+- `NoMatch` - Matches no strings.
+- `NoWordBoundary` - Matches anywhere but an ASCII word boundary.
+- `Plus` - One or more repetitions.
+- `Quest` - Zero or one repetition.
+- `Repeat` - A counted repetition.
+- `Star` - Zero or more repetitions.
+- `VerticalBar` - A vertical bar on the parse stack.
+- `WordBoundary` - Matches an ASCII word boundary.
+
+## GoRegexpParseException
+
+`Picket.Engine.GoRegexpParseException`
+
+Carries a parse error out of , as Go's parser returns errors and panics on limits.
+
+### Constructors
+
+- `GoRegexpParseException(string code, byte[] expression)` - Carries a parse error out of , as Go's parser returns errors and panics on limits.
+
+### Properties
+
+- `Code` - Gets the error code.
+- `Expression` - Gets the part of the pattern the error names.
+
+## GoRegexpParser
+
+`Picket.Engine.GoRegexpParser`
+
+Parses a pattern as Go 1.24's regexp/syntax.Parse(expr, syntax.Perl) does, the parse that regexp.Compile runs, so that Picket accepts exactly the patterns Go accepts and reports Go's errors.
+
+### Methods
+
+#### `TryParse(...)`
+
+```csharp
+TryParse(
+    ReadOnlySpan<byte> pattern,
+    out GoRegexpNode root,
+    out string[] subexpNames,
+    out GoRegexpSyntaxError error
+)
+```
+
+Parses a pattern as regexp.Compile does and returns Go's parse tree.
+
+- `TryParse(ReadOnlySpan<byte> pattern, out string[] subexpNames, out GoRegexpSyntaxError error)` - Parses a pattern as regexp.Compile does.
+
+## GoRegexpSyntax
+
+`Picket.Engine.GoRegexpSyntax`
+
+Validates patterns the way Go's regexp.Compile does.
+
+### Methods
+
+- `Validate(ReadOnlySpan<byte> pattern)` - Returns the error regexp.Compile reports for a pattern, or when Go accepts it.
+- `Validate(string pattern)` - Returns the error regexp.Compile reports for a pattern, or when Go accepts it.
+
+## GoRegexpSyntaxError
+
+`Picket.Engine.GoRegexpSyntaxError`
+
+A pattern Go's regexp.Compile rejects, with the error text Go reports.
+
+### Constructors
+
+- `GoRegexpSyntaxError(string code, byte[] expression, byte[] pattern)` - Creates an error.
+
+### Methods
+
+- `GetMessageBytes()` - Returns err.Error(): error parsing regexp: , the code, and the backquoted expression.
+- `GetPanicMessageBytes()` - Returns the text regexp.MustCompile panics with: regexp: Compile(, the pattern quoted as Go's regexp package quotes it, ): , and the message.
+- `ToString()`
+
+### Properties
+
+- `Code` - Gets the error code, one of .
+- `Expression` - Gets the part of the pattern the error names, which need not be valid UTF-8.
+- `Message` - Gets err.Error(), with bytes that are not valid UTF-8 escaped as does.
+- `PanicMessage` - Gets the text regexp.MustCompile panics with, escaped as is.
+- `Pattern` - Gets the whole pattern.
+
+## GoRegexpTranslator
+
+`Picket.Engine.GoRegexpTranslator`
+
+Writes a Go parse tree as a Scout pattern that matches what Go's compiled program matches.
+
+### Methods
+
+- `Translate(GoRegexpNode root)` - Writes the Scout pattern for a Go parse tree.
+
+## GoRegexpUnicodeClasses
+
+`Picket.Engine.GoRegexpUnicodeClasses`
+
+Resolves the names Go 1.24's regexp/syntax accepts in \p{...} to range pairs.
+
+### Methods
+
+- `GetFoldedTable(string name)` - Returns the clean range pairs of a name with their case-folded equivalents added.
+- `GetTable(string name)` - Returns the clean range pairs of a name, or when Go does not know the name.
+- `HasFoldTable(string name)` - Reports whether Go adds case-folded equivalents of the name's runes under (?i).
+
+## GoRegexpUnicodeTables
+
+`Picket.Engine.GoRegexpUnicodeTables`
+
+The Unicode categories and scripts that Go 1.24's regexp/syntax accepts in \p{...}, from Unicode 15.0.0.
+
+### Methods
+
+- `HasFoldTable(string name)` - Reports whether Go has a case-folding table for the category or script.
+- `TryGetRanges(string name, out int offset, out int length)` - Finds the ranges of a two-letter category or a script.
+
+### Properties
+
+- `Ranges` - Gets the range pairs of every two-letter category and script.
+
+## GoStrconv
+
+`Picket.Engine.GoStrconv`
+
+Conversions that follow Go 1.24's strconv package byte for byte: quoting, unquoting, integer, boolean, and floating-point parsing with Go's error text, and floating-point formatting.
+
+### Methods
+
+#### `AppendQuote(...)`
+
+```csharp
+AppendQuote(
+    GoByteBuilder builder,
+    ReadOnlySpan<byte> value,
+    byte quote,
+    bool asciiOnly,
+    bool graphicOnly
+)
+```
+
+Appends a quoted string with the given quote character and escaping mode.
+
+- `CanBackquote(ReadOnlySpan<byte> value)` - Reports whether a string can be written as a Go raw string literal, as strconv.CanBackquote does.
+- `FormatFloat(double value, char format, int precision, int bitSize)` - Formats a floating-point number as strconv.FormatFloat does.
+- `FormatInt(long value, int numberBase)` - Formats a signed integer in the given base, as strconv.FormatInt does.
+- `FormatUint(ulong value, int numberBase)` - Formats an unsigned integer in the given base, as strconv.FormatUint does.
+- `IsGraphic(int rune)` - Reports whether a rune is graphic as strconv.IsGraphic defines it.
+- `IsPrint(int rune)` - Reports whether a rune is printable as strconv.IsPrint defines it.
+- `Quote(ReadOnlySpan<byte> value)` - Quotes a string with double quotes and Go escapes, as strconv.Quote does.
+- `QuoteRune(int rune)` - Quotes a rune with single quotes, as strconv.QuoteRune does.
+- `QuoteRune(int rune, bool asciiOnly, bool graphicOnly)` - Quotes a rune with single quotes and the given escaping mode.
+- `QuoteToAscii(ReadOnlySpan<byte> value)` - Quotes a string, escaping every non-ASCII rune, as strconv.QuoteToASCII does.
+- `QuoteToGraphic(ReadOnlySpan<byte> value)` - Quotes a string, keeping graphic runes, as strconv.QuoteToGraphic does.
+- `RoundShortest(GoDecimal digits, ulong mantissa, int exponent, int mantissaBits, int bias)` - Rounds the exact decimal value of a binary float to the shortest digits that parse back to the same float, as Go's roundShortest does.
+- `TryAtoi(ReadOnlySpan<byte> value, out long result, out GoNumError error)` - Parses a decimal integer as strconv.Atoi does.
+- `TryParseBool(ReadOnlySpan<byte> value, out bool result, out GoNumError error)` - Parses a boolean as strconv.ParseBool does.
+- `TryParseFloat(ReadOnlySpan<byte> value, int bitSize, out double result, out GoNumError error)` - Parses a floating-point number as strconv.ParseFloat does.
+#### `TryParseInt(...)`
+
+```csharp
+TryParseInt(
+    ReadOnlySpan<byte> value,
+    int numberBase,
+    int bitSize,
+    out long result,
+    out GoNumError error
+)
+```
+
+Parses a signed integer as strconv.ParseInt does.
+
+#### `TryParseUint(...)`
+
+```csharp
+TryParseUint(
+    ReadOnlySpan<byte> value,
+    int numberBase,
+    int bitSize,
+    out ulong result,
+    out GoNumError error
+)
+```
+
+Parses an unsigned integer as strconv.ParseUint does.
+
+- `TryUnquote(ReadOnlySpan<byte> value, out byte[] result)` - Interprets a Go double-quoted, single-quoted, or backquoted literal, as strconv.Unquote does.
+#### `TryUnquoteChar(...)`
+
+```csharp
+TryUnquoteChar(
+    ReadOnlySpan<byte> value,
+    byte quote,
+    out int rune,
+    out bool multibyte,
+    out int consumed
+)
+```
+
+Decodes the first character or escape of a quoted string's body, as strconv.UnquoteChar does.
+
+
+## GoUnicode
+
+`Picket.Engine.GoUnicode`
+
+Unicode predicates and case mappings that follow Go's unicode and strconv packages.
+
+### Methods
+
+- `IsControl(int rune)` - Reports whether the rune is a control character.
+- `IsDigit(int rune)` - Reports whether the rune is a decimal digit (category Nd).
+- `IsGraphic(int rune)` - Reports whether the rune is graphic as Go's unicode.IsGraphic defines it.
+- `IsLetter(int rune)` - Reports whether the rune is a letter (category L).
+- `IsLower(int rune)` - Reports whether the rune is a lower case letter.
+- `IsMark(int rune)` - Reports whether the rune is a mark (category M).
+- `IsNumber(int rune)` - Reports whether the rune is a number (category N).
+- `IsPrint(int rune)` - Reports whether the rune is printable as Go's unicode.IsPrint defines it.
+- `IsPunct(int rune)` - Reports whether the rune is punctuation (category P).
+- `IsSpace(int rune)` - Reports whether the rune is white space as Go defines it.
+- `IsStrconvGraphic(int rune)` - Reports whether the rune is graphic as Go's strconv.IsGraphic defines it.
+- `IsStrconvPrint(int rune)` - Reports whether the rune is printable as Go's strconv.IsPrint defines it.
+- `IsSymbol(int rune)` - Reports whether the rune is a symbol (category S).
+- `IsTitle(int rune)` - Reports whether the rune is a title case letter.
+- `IsUpper(int rune)` - Reports whether the rune is an upper case letter.
+- `SimpleFold(int rune)` - Returns the next rune in the rune's case-folding orbit, as Go's unicode.SimpleFold does.
+- `ToLower(int rune)` - Maps a rune to lower case as Go's unicode.ToLower does.
+- `ToTitle(int rune)` - Maps a rune to title case as Go's unicode.ToTitle does.
+- `ToUpper(int rune)` - Maps a rune to upper case as Go's unicode.ToUpper does.
+
+### Fields
+
+- `MaxAscii` - The maximum ASCII value.
+- `MaxLatin1` - The maximum Latin-1 value.
+- `MaxRune` - The maximum valid Unicode code point.
+- `ReplacementChar` - The Unicode replacement character.
+
+## GoUnicodeTables
+
+`Picket.Engine.GoUnicodeTables`
+
+Unicode range tables generated from Go 1.24 (Unicode 15.0.0) for Go-compatible text behavior.
+
+## GoUtf8
+
+`Picket.Engine.GoUtf8`
+
+UTF-8 helpers that follow Go's unicode/utf8 package.
+
+### Methods
+
+- `DecodeLastRune(ReadOnlySpan<byte> source, out int size)` - Decodes the last rune in as Go's utf8.DecodeLastRune does.
+- `DecodeRune(ReadOnlySpan<byte> source, out int size)` - Decodes the first rune in as Go's utf8.DecodeRune does.
+- `EncodeRune(Span<byte> destination, int rune)` - Encodes a rune as Go's utf8.EncodeRune does; an invalid rune encodes as .
+- `FullRune(ReadOnlySpan<byte> source)` - Reports whether the bytes begin with a full encoding of a rune, as Go's utf8.FullRune does.
+- `IsRuneStart(byte value)` - Reports whether a byte could be the first byte of an encoded rune.
+- `RuneCount(ReadOnlySpan<byte> source)` - Counts runes as Go's utf8.RuneCount does; each invalid byte counts as one rune.
+- `RuneLen(int rune)` - Returns the number of bytes needed to encode a rune, or -1 when it is not a valid rune.
+- `Valid(ReadOnlySpan<byte> source)` - Reports whether the bytes are entirely valid UTF-8.
+- `ValidRune(int rune)` - Reports whether a rune can be encoded in UTF-8.
+
+### Fields
+
+- `MaxRune` - The maximum valid Unicode code point.
+- `RuneError` - The replacement rune Go returns for invalid UTF-8.
+- `RuneSelf` - Runes below this value are a single byte.
+- `UtfMax` - The maximum number of bytes in a UTF-8 encoded rune.
 
 ## NativeAssignmentSyntax
 

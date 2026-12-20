@@ -1,0 +1,6 @@
+[[rules]]
+id = "a"
+regex = "a"
+[[rules.allowlists]]
+condition = "XOR"
+regexes = ["b"]

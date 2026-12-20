@@ -16,13 +16,17 @@ internal static partial class Program
 
     private static Task<int> RunCommandLineAsync(string[] args)
     {
-        string[] normalizedArgs = NormalizeCommandLineArgs(args);
+        if (GitleaksCommandLine.Preprocess(args, out string[] commandArgs) is int exitCode)
+        {
+            return Task.FromResult(exitCode);
+        }
+
+        string[] normalizedArgs = NormalizeCommandLineArgs(commandArgs);
         if (!CanParseRootCommand(normalizedArgs))
         {
             int commandIndex = FindCommandTokenIndex(normalizedArgs);
             string command = commandIndex < 0 ? normalizedArgs[0] : normalizedArgs[commandIndex];
-            Console.Error.WriteLine($"unknown command: {command}");
-            return Task.FromResult(1);
+            return Task.FromResult(GitleaksCommandLine.WriteUnknownCommand(command));
         }
 
         RootCommand rootCommand = CreateRootCommand(normalizedArgs);
@@ -682,8 +686,24 @@ internal static partial class Program
         {
             TreatUnmatchedTokensAsErrors = HasHelpToken(originalArgs),
         };
-        command.SetAction((_, cancellationToken) => handler(GetForwardedArgs(originalArgs, commandTokenCount), cancellationToken));
+        command.SetAction((_, cancellationToken) => RunForwardedCommandAsync(handler, GetForwardedArgs(originalArgs, commandTokenCount), cancellationToken));
         return command;
+    }
+
+    private static async Task<int> RunForwardedCommandAsync(
+        Func<string[], CancellationToken, Task<int>> handler,
+        string[] forwardedArgs,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await handler(forwardedArgs, cancellationToken).ConfigureAwait(false);
+        }
+        catch (GoRuntimeExitException)
+        {
+            // The Go panic or fatal error text is already written; System.CommandLine would report the exception.
+            return GoRuntimeExitException.ExitCode;
+        }
     }
 
     private static string[] GetForwardedArgs(string[] args, int commandTokenCount)
@@ -1305,6 +1325,11 @@ internal static partial class Program
     {
         foreach (string arg in args)
         {
+            if (arg.Equals("--", StringComparison.Ordinal))
+            {
+                break;
+            }
+
             if (arg.Equals("help", StringComparison.OrdinalIgnoreCase)
                 || arg.Equals("--help", StringComparison.Ordinal)
                 || arg.Equals("-h", StringComparison.Ordinal)

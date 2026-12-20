@@ -1,0 +1,6 @@
+[[rules]]
+id = "a"
+regex = "abcdefgh[0-9]+"
+foo = 1
+[unknown]
+x=1

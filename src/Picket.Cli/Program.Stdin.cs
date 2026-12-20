@@ -104,7 +104,7 @@ internal static partial class Program
 
             if (IsEnableRuleFlag(arg))
             {
-                if (!TryReadRuleIdFlag(args, ref i, enabledRuleIds))
+                if (!TryReadRuleIdFlag(args, ref i, enabledRuleIds, splitValues: nativeMode))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -297,7 +297,24 @@ internal static partial class Program
         }
 
         long timeoutTimestamp = CreateTimeoutTimestamp(timeoutSeconds);
-        if (!TryLoadRules(configPath, configSource, enabledRuleIds, additionalRulePacks, nativeConfig: nativeMode, out CompiledRuleSet? rules))
+        // Strict scans load the baseline where Gitleaks does: after the config and before --enable-rule.
+        GitleaksBaseline? strictBaseline = null;
+        Action? loadStrictBaseline = nativeMode
+            ? null
+            : () =>
+            {
+                TryLoadBaseline(baselinePath, baselineComparisonMode, out GitleaksBaseline? loaded, consoleOptions);
+                strictBaseline = loaded;
+            };
+        if (!TryLoadRules(
+            configPath,
+            configSource,
+            enabledRuleIds,
+            additionalRulePacks,
+            nativeConfig: nativeMode,
+            out CompiledRuleSet? rules,
+            nativeMode ? null : consoleOptions,
+            loadStrictBaseline))
         {
             return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
         }
@@ -307,7 +324,8 @@ internal static partial class Program
             return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
         }
 
-        if (!TryLoadBaseline(baselinePath, baselineComparisonMode, out GitleaksBaseline? baseline))
+        GitleaksBaseline? baseline = strictBaseline;
+        if (baseline is null && !TryLoadBaseline(baselinePath, baselineComparisonMode, out baseline))
         {
             return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
         }

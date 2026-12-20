@@ -1,0 +1,68 @@
+{
+  "Schema": "picket.oracle.v1",
+  "Name": "template-error-dir",
+  "Mode": "dir",
+  "Formats": [
+    "template"
+  ],
+  "Upstream": {
+    "Tool": "gitleaks",
+    "Version": "8.30.1",
+    "CloneVersion": "v8.30.0-27-gb58d3f1",
+    "Commit": "b58d3f102cf3a2c84cb7f923d05c25c9b1aed84b",
+    "Remote": "https://github.com/gitleaks/gitleaks.git"
+  },
+  "Redaction": {
+    "MapRequired": false,
+    "EntryCount": 0
+  },
+  "Files": [
+    {
+      "Kind": "gitleaks-report",
+      "Format": "template",
+      "Path": "gitleaks.template",
+      "Sha256": "0f602cf6f5143af0a98aae0b58f5125439ce0ba443ba036324bca107955aa144"
+    },
+    {
+      "Kind": "picket-report",
+      "Format": "template",
+      "Path": "picket.template",
+      "Sha256": "0f602cf6f5143af0a98aae0b58f5125439ce0ba443ba036324bca107955aa144"
+    },
+    {
+      "Kind": "gitleaks-stdout",
+      "Format": "template",
+      "Path": "gitleaks.template.stdout.txt",
+      "Sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "Kind": "picket-stdout",
+      "Format": "template",
+      "Path": "picket.template.stdout.txt",
+      "Sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "Kind": "gitleaks-stderr",
+      "Format": "template",
+      "Path": "gitleaks.template.stderr.txt",
+      "Sha256": "16c7d387b0f64147b6176f4b7fbce0ce22862bbd4521bc58a5df5dda53a5f8f8"
+    },
+    {
+      "Kind": "picket-stderr",
+      "Format": "template",
+      "Path": "picket.template.stderr.txt",
+      "Sha256": "16c7d387b0f64147b6176f4b7fbce0ce22862bbd4521bc58a5df5dda53a5f8f8"
+    }
+  ],
+  "Comparisons": [
+    {
+      "Format": "template",
+      "ExitCodeEqual": true,
+      "ReportBytesEqual": true,
+      "StdoutBytesEqual": true,
+      "StderrBytesEqual": false,
+      "GitleaksExitCode": 1,
+      "PicketExitCode": 1
+    }
+  ]
+}

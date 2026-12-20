@@ -1,0 +1,2 @@
+{{ range . }}{{ .RuleID }}|{{ sha256sum .Secret }}
+{{ index .Tags 5 }}{{ end }}

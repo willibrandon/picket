@@ -53,6 +53,18 @@ internal static partial class Program
         for (int i = 0; i < args.Length; i++)
         {
             string arg = args[i];
+            if (!nativeMode && arg.Equals("--", StringComparison.Ordinal))
+            {
+                // GitleaksCommandLine puts the one positional argument after "--".
+                if (i + 1 < args.Length)
+                {
+                    root = args[i + 1].Length == 0 ? "." : args[i + 1];
+                    rootProvided = true;
+                }
+
+                break;
+            }
+
             if (IsBaselinePathFlag(arg))
             {
                 if (!TryReadStringFlag(args, ref i, "--baseline-path", out baselinePath))
@@ -111,7 +123,7 @@ internal static partial class Program
 
             if (IsEnableRuleFlag(arg))
             {
-                if (!TryReadRuleIdFlag(args, ref i, enabledRuleIds))
+                if (!TryReadRuleIdFlag(args, ref i, enabledRuleIds, splitValues: nativeMode))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -372,7 +384,7 @@ internal static partial class Program
             return NativeOperationalExitCode;
         }
 
-        if (!staged && !preCommit && !TryValidatePlatform(platform))
+        if (nativeMode && !staged && !preCommit && !TryValidatePlatform(platform))
         {
             return GetOperationalExitCode(nativeMode);
         }
@@ -387,7 +399,24 @@ internal static partial class Program
             return GetOperationalExitCode(nativeMode);
         }
 
-        if (!TryLoadRules(configPath, root, enabledRuleIds, additionalRulePacks, nativeConfig: nativeMode, out CompiledRuleSet? rules))
+        // Strict scans load the baseline where Gitleaks does: after the config and before --enable-rule.
+        GitleaksBaseline? strictBaseline = null;
+        Action? loadStrictBaseline = nativeMode
+            ? null
+            : () =>
+            {
+                TryLoadBaseline(baselinePath, baselineComparisonMode, out GitleaksBaseline? loaded, consoleOptions);
+                strictBaseline = loaded;
+            };
+        if (!TryLoadRules(
+            configPath,
+            root,
+            enabledRuleIds,
+            additionalRulePacks,
+            nativeConfig: nativeMode,
+            out CompiledRuleSet? rules,
+            nativeMode ? null : consoleOptions,
+            loadStrictBaseline))
         {
             return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
         }
@@ -397,13 +426,21 @@ internal static partial class Program
             return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
         }
 
-        if (!TryLoadBaseline(baselinePath, baselineComparisonMode, out GitleaksBaseline? baseline))
+        GitleaksBaseline? baseline = strictBaseline;
+        if (baseline is null && !TryLoadBaseline(baselinePath, baselineComparisonMode, out baseline))
         {
             return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
         }
 
         long timeoutTimestamp = CreateTimeoutTimestamp(timeoutSeconds);
         GitleaksIgnore gitleaksIgnore = LoadGitleaksIgnore(gitleaksIgnorePath, root);
+
+        // Gitleaks reads --platform after it loads the config, baseline, and ignore file (cmd/git.go runGit).
+        if (!nativeMode && !staged && !preCommit && !TryValidateGitleaksPlatform(consoleOptions, ref platform))
+        {
+            return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
+        }
+
         CreateGitLinkContext(root, staged || preCommit, platform, out string scmPlatform, out string remoteUrl);
         var findings = new List<Finding>();
         List<Finding>? streamedHookFindings = hookContext is null || nativeMode ? null : [];

@@ -1,0 +1,4 @@
+[[rules]]
+id = "a"
+regex = "a(b)"
+secretGroup = 3

@@ -2288,7 +2288,8 @@ public sealed partial class RepositoryConventionTests
 
         Assert.Contains("Func<string[], CancellationToken, Task<int>> handler", commandTree);
         Assert.Contains("static (forwardedArgs, cancellationToken) => Task.FromResult(RunScan(forwardedArgs, cancellationToken))", commandTree);
-        Assert.Contains("command.SetAction((_, cancellationToken) => handler(GetForwardedArgs(originalArgs, commandTokenCount), cancellationToken));", commandTree);
+        Assert.Contains("command.SetAction((_, cancellationToken) => RunForwardedCommandAsync(handler, GetForwardedArgs(originalArgs, commandTokenCount), cancellationToken));", commandTree);
+        Assert.Contains("return await handler(forwardedArgs, cancellationToken).ConfigureAwait(false);", commandTree);
         Assert.Contains("static int RunScan(string[] args, CancellationToken cancellationToken)", scan);
         Assert.Contains("cancellationToken: cancellationToken", scan);
         Assert.Contains("CancellationToken cancellationToken = default", directory);
@@ -2424,7 +2425,7 @@ public sealed partial class RepositoryConventionTests
     {
         string root = FindRepositoryRoot();
         string[] scripts = [.. EnumerateFileBasedAppFiles(root).Order(StringComparer.Ordinal)];
-        Assert.HasCount(17, scripts);
+        Assert.HasCount(18, scripts);
 
         foreach (string scriptPath in scripts)
         {

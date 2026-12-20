@@ -332,6 +332,59 @@ public sealed partial class CompatibilityOracleFixtureTests
     }
 
     /// <summary>
+    /// Verifies a template that calls printf verbs and Sprig string, regex, hash, encoding, list, dict, math, semver,
+    /// date, URL, and crypto functions writes the promoted Gitleaks 8.30.1 report byte for byte.
+    /// </summary>
+    [TestMethod]
+    public async Task SprigTemplateReportMatchesPromotedGitleaksOracle()
+    {
+        await AssertTemplateOracleAsync("template-sprig-dir", "report.tmpl").ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Verifies a template that fails while executing keeps the output written before the error and stops with
+    /// Gitleaks' fatal "failed to write report" line.
+    /// </summary>
+    [TestMethod]
+    public async Task FailingTemplateReportMatchesPromotedGitleaksOracle()
+    {
+        await AssertTemplateOracleAsync("template-error-dir", "error.tmpl").ConfigureAwait(false);
+    }
+
+    private static async Task AssertTemplateOracleAsync(string oracleName, string templateName)
+    {
+        string repositoryRoot = GetRepositoryRoot();
+        string inputRoot = Path.Combine(repositoryRoot, "tests", "fixtures", "oracle-inputs", "template-sprig-dir");
+        string oracleRoot = Path.Combine(repositoryRoot, "tests", "fixtures", "oracles", oracleName);
+        string expectedReport = ReadOracleReport(oracleRoot, "gitleaks", "template");
+        string promotedPicketReport = ReadOracleReport(oracleRoot, "picket", "template");
+        using TempDirectory output = TempDirectory.Create();
+        string reportPath = Path.Combine(output.Path, "report.txt");
+
+        CliResult result = await RunCliFromDirectoryAsync(
+            inputRoot,
+            "dir",
+            ".",
+            "--config",
+            ".gitleaks.toml",
+            "--report-format",
+            "template",
+            "--report-path",
+            reportPath,
+            "--no-banner",
+            "--no-color",
+            "--report-template",
+            templateName,
+            "--redact=100").ConfigureAwait(false);
+
+        Assert.AreEqual(expectedReport, promotedPicketReport);
+        Assert.AreEqual(1, result.ExitCode);
+        Assert.IsEmpty(result.Stdout);
+        AssertOracleStderr(oracleRoot, "template", result.Stderr);
+        Assert.AreEqual(expectedReport, NormalizeLineEndings(File.ReadAllText(reportPath)));
+    }
+
+    /// <summary>
     /// Verifies decoded-match positions, Gitleaks' location quirks, and bytes that are not valid UTF-8 match the promoted
     /// Gitleaks oracle in every compatibility report format.
     /// </summary>

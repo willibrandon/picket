@@ -4,6 +4,7 @@ using Picket.Engine;
 using Picket.Report;
 using Picket.Sources;
 using Picket.Store;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 
 namespace Picket;
@@ -71,6 +72,18 @@ internal static partial class Program
         for (int i = 0; i < args.Length; i++)
         {
             string arg = args[i];
+            if (!nativeMode && arg.Equals("--", StringComparison.Ordinal))
+            {
+                // GitleaksCommandLine puts positional arguments after "--".
+                for (i++; i < args.Length; i++)
+                {
+                    positionalCount++;
+                    root ??= args[i];
+                }
+
+                break;
+            }
+
             if (IsBaselinePathFlag(arg))
             {
                 if (!TryReadStringFlag(args, ref i, "--baseline-path", out baselinePath))
@@ -169,7 +182,7 @@ internal static partial class Program
 
             if (IsEnableRuleFlag(arg))
             {
-                if (!TryReadRuleIdFlag(args, ref i, enabledRuleIds))
+                if (!TryReadRuleIdFlag(args, ref i, enabledRuleIds, splitValues: nativeMode))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -502,7 +515,28 @@ internal static partial class Program
         }
 
         long timeoutTimestamp = CreateTimeoutTimestamp(timeoutSeconds);
-        if (!TryLoadRules(configPath, root, enabledRuleIds, additionalRulePacks, nativeConfig: nativeMode, out CompiledRuleSet? rules))
+        // Strict scans load the baseline where Gitleaks does: after the config and before --enable-rule. Gitleaks'
+        // dir timer starts before Detector loads the baseline, so the load time is added back when the timer restarts.
+        GitleaksBaseline? strictBaseline = null;
+        long strictBaselineTicks = 0;
+        Action? loadStrictBaseline = nativeMode
+            ? null
+            : () =>
+            {
+                long baselineStart = Stopwatch.GetTimestamp();
+                TryLoadBaseline(baselinePath, baselineComparisonMode, out GitleaksBaseline? loaded, consoleOptions);
+                strictBaseline = loaded;
+                strictBaselineTicks = Stopwatch.GetTimestamp() - baselineStart;
+            };
+        if (!TryLoadRules(
+            configPath,
+            root,
+            enabledRuleIds,
+            additionalRulePacks,
+            nativeConfig: nativeMode,
+            out CompiledRuleSet? rules,
+            nativeMode ? null : consoleOptions,
+            loadStrictBaseline))
         {
             return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
         }
@@ -515,7 +549,7 @@ internal static partial class Program
         if (!nativeMode)
         {
             rules.CompileDeferredRegexes();
-            consoleOptions.RestartTiming();
+            consoleOptions.RestartTiming(strictBaselineTicks);
             rules.PrepareKeywordPrefilter();
         }
 
@@ -660,7 +694,8 @@ internal static partial class Program
         }
 
         GitleaksIgnore gitleaksIgnore = LoadGitleaksIgnore(gitleaksIgnorePath, root);
-        if (!TryLoadBaseline(baselinePath, baselineComparisonMode, out GitleaksBaseline? baseline))
+        GitleaksBaseline? baseline = strictBaseline;
+        if (baseline is null && !TryLoadBaseline(baselinePath, baselineComparisonMode, out baseline))
         {
             return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
         }

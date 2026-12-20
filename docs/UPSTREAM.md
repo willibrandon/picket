@@ -205,6 +205,25 @@ per file as a set of findings rather than byte for byte.
 Picket compatibility tests should compare normalized reports, fingerprints,
 config diagnostics, exit codes, and stderr text against this pinned version.
 
+Capture flag, config, baseline, and report-option errors with:
+
+```powershell
+dotnet run --file ./scripts/Capture-GitleaksCliErrorOracle.cs -- -GitleaksPath <gitleaks-8.30.1> -Cases tests/fixtures/oracles/cli-errors/cases.json -Inputs tests/fixtures/oracle-inputs/cli-errors -Output tests/fixtures/oracles/cli-errors/expected.json
+```
+
+Each case runs in a fresh copy of the inputs with standard input redirected.
+Cases marked `Git` in `cases.json` run in a copy committed as a Git
+repository with a fixed author and date; the others get no `.git` directory,
+because `dir` scans it and its size depends on the installed Git version. The script
+replaces the copy's path with `<root>`, log times with `<time>`, and scan
+durations, keeps a Go panic only up to `goroutine 1 [running]:`, and writes
+`picket` for `gitleaks` in usage lines and the banner. Capture twice and keep
+only cases whose output is the same both times.
+
+Template function cases in `tests/fixtures/oracles/template-functions` come
+from a Go harness linked against the pinned Gitleaks `report` package and
+Sprig v3.3.0; that directory's `README.md` gives the commands.
+
 ### Strict Differential Corpus
 
 Before a release that changes matching, decoding, locations, or the duplicate

@@ -38,7 +38,7 @@ public sealed class CliCompatibilityTests
         string configPath = WriteTokenConfig(root.Path);
         File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345");
 
-        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "--exit-code", "7", "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "--exit-code", "7", "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(7, result.ExitCode);
         Assert.Contains("\"Secret\": \"token-12345\"", result.Stdout);
@@ -63,7 +63,83 @@ public sealed class CliCompatibilityTests
     }
 
     /// <summary>
-    /// Verifies that -r - writes JSON reports to standard output.
+    /// Verifies that strict commands stop for -r - without a format, as Gitleaks does because "-" has no extension to
+    /// infer a format from (cmd/root.go Detector).
+    /// </summary>
+    /// <param name="command">The strict command.</param>
+    [TestMethod]
+    [DataRow("dir")]
+    [DataRow("git")]
+    [DataRow("stdin")]
+    public async Task StrictScanStopsForStdoutReportWithoutFormat(string command)
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string configPath = WriteTokenConfig(root.Path);
+        File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345");
+
+        CliResult result = command == "stdin"
+            ? await RunCliWithInputAsync("token-12345", "stdin", "-c", configPath, "-r", "-", "--no-banner").ConfigureAwait(false)
+            : await RunCliAsync(command, root.Path, "-c", configPath, "-r", "-", "--no-banner").ConfigureAwait(false);
+
+        Assert.AreEqual(1, result.ExitCode, result.Stderr);
+        Assert.IsEmpty(result.Stdout);
+        Assert.Contains("FTL", result.Stderr);
+        Assert.Contains("Unknown report format: ", result.Stderr);
+        Assert.DoesNotContain("token-12345", result.Stderr);
+    }
+
+    /// <summary>
+    /// Verifies the scanned-size summary rounds like Gitleaks' <c>fmt.Sprintf("%.2f", float32)</c> (cmd/root.go
+    /// bytesConvert), which rounds the float32's exact binary value rather than its shortest decimal form.
+    /// </summary>
+    /// <param name="size">The scanned byte count.</param>
+    /// <param name="expected">The size text Gitleaks 8.30.1 prints, computed with Go 1.24.11.</param>
+    [TestMethod]
+    [DataRow(1005, "1 KB")]
+    [DataRow(1015, "1.01 KB")]
+    [DataRow(36925, "36.92 KB")]
+    [DataRow(2005, "2.01 KB")]
+    [DataRow(999999, "1000 KB")]
+    public async Task StrictSummaryFormatsScannedSizeAsGitleaks(int size, string expected)
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string dataPath = Path.Combine(root.Path, "data.txt");
+        byte[] data = new byte[size];
+        Array.Fill(data, (byte)'a');
+        File.WriteAllBytes(dataPath, data);
+        string configPath = WriteTokenConfig(root.Path);
+
+        CliResult result = await RunCliAsync("dir", dataPath, "-c", configPath, "--no-banner", "--no-color").ConfigureAwait(false);
+
+        Assert.AreEqual(0, result.ExitCode, result.Stderr);
+        Assert.Contains($"scanned ~{size} bytes ({expected}) in ", result.Stderr);
+    }
+
+    /// <summary>
+    /// Verifies an unknown root command prints Cobra's error, suggestions, and usage hint followed by Gitleaks' fatal
+    /// log line, with the Picket program name and commands (cobra args.go legacyArgs, command.go findSuggestions).
+    /// </summary>
+    [TestMethod]
+    public async Task UnknownRootCommandWritesCobraErrorWithSuggestions()
+    {
+        CliResult typo = await RunCliAsync("dri", ".").ConfigureAwait(false);
+        CliResult unknown = await RunCliAsync("frobnicate").ConfigureAwait(false);
+
+        Assert.AreEqual(1, typo.ExitCode);
+        Assert.IsEmpty(typo.Stdout);
+        Assert.StartsWith(
+            "Error: unknown command \"dri\" for \"picket\"\n\nDid you mean this?\n\tdir\n\ttui\n\nRun 'picket --help' for usage.\n",
+            typo.Stderr.ReplaceLineEndings("\n"));
+        Assert.Contains("FTL", typo.Stderr);
+        Assert.AreEqual(1, unknown.ExitCode);
+        Assert.StartsWith(
+            "Error: unknown command \"frobnicate\" for \"picket\"\nRun 'picket --help' for usage.\n",
+            unknown.Stderr.ReplaceLineEndings("\n"));
+        Assert.Contains("unknown command \"frobnicate\" for \"picket\"", unknown.Stderr[unknown.Stderr.IndexOf("FTL", StringComparison.Ordinal)..]);
+    }
+
+    /// <summary>
+    /// Verifies that -r - -f json writes the JSON report to standard output.
     /// </summary>
     [TestMethod]
     public async Task DirectoryScanWritesStdoutReportPath()
@@ -72,7 +148,7 @@ public sealed class CliCompatibilityTests
         string configPath = WriteTokenConfig(root.Path);
         File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345");
 
-        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("\"Secret\": \"token-12345\"", result.Stdout);
@@ -711,6 +787,8 @@ public sealed class CliCompatibilityTests
             "-c",
             configPath,
             "--no-banner",
+            "-f",
+            "json",
             "-r",
             "-").ConfigureAwait(false);
         CliResult native = await RunCliWithInputAsync(
@@ -791,7 +869,7 @@ public sealed class CliCompatibilityTests
         await RunGitCommandAsync(repositoryPath, "commit", "-m", "add certificate").ConfigureAwait(false);
         string commit = (await RunGitCommandAsync(repositoryPath, "rev-parse", "HEAD").ConfigureAwait(false)).Trim();
 
-        CliResult compatibility = await RunCliAsync("git", repositoryPath, "-c", configPath, "-r", "-").ConfigureAwait(false);
+        CliResult compatibility = await RunCliAsync("git", repositoryPath, "-c", configPath, "-f", "json", "-r", "-").ConfigureAwait(false);
         CliResult native = await RunCliAsync(
             "git",
             repositoryPath,
@@ -1853,20 +1931,28 @@ public sealed class CliCompatibilityTests
     }
 
     /// <summary>
-    /// Verifies that POSIX short-option bundling is not enabled for scanner commands.
+    /// Verifies that strict commands read shorthand groups and attached shorthand values as pflag does, while native
+    /// commands keep rejecting them.
     /// </summary>
     [TestMethod]
-    public async Task CommandLineDoesNotBundleShortOptions()
+    public async Task StrictCommandsReadShorthandGroupsAsPflagDoes()
     {
         using TempDirectory root = TempDirectory.Create();
         string configPath = WriteTokenConfig(root.Path);
         File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345");
 
-        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "-fcsv").ConfigureAwait(false);
+        CliResult strict = await RunCliAsync("dir", root.Path, "-c", configPath, "-fcsv", "-r-", "--no-banner").ConfigureAwait(false);
+        CliResult grouped = await RunCliAsync("dir", root.Path, "-c" + configPath, "-vf", "json", "-r", "-", "--no-banner").ConfigureAwait(false);
+        CliResult native = await RunCliAsync("scan", root.Path, "-c", configPath, "-fcsv").ConfigureAwait(false);
 
-        Assert.AreEqual(126, result.ExitCode);
-        Assert.Contains("unknown flag: -fcsv", result.Stderr);
-        Assert.DoesNotContain("token-12345", result.Stdout);
+        Assert.AreEqual(1, strict.ExitCode, strict.Stderr);
+        Assert.StartsWith("RuleID,Commit,File,", strict.Stdout);
+        Assert.Contains("secret.txt,,token-12345,token-12345,1,1,1,11", strict.Stdout);
+        Assert.AreEqual(1, grouped.ExitCode, grouped.Stderr);
+        Assert.Contains("Finding:", grouped.Stdout);
+        Assert.Contains("\"RuleID\": \"token\"", grouped.Stdout);
+        Assert.AreEqual(126, native.ExitCode);
+        Assert.Contains("unknown flag: -fcsv", native.Stderr);
     }
 
     /// <summary>
@@ -3621,6 +3707,8 @@ public sealed class CliCompatibilityTests
             ".",
             "-c",
             configPath,
+            "-f",
+            "json",
             "-r",
             "-").ConfigureAwait(false);
 
@@ -4532,7 +4620,7 @@ public sealed class CliCompatibilityTests
         string configPath = WriteTokenConfig(root.Path);
         File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345");
 
-        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, option, "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, option, "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode, result.Stderr);
         Assert.Contains("\"Secret\": \"token-12345\"", result.Stdout);
@@ -4557,7 +4645,7 @@ public sealed class CliCompatibilityTests
         string configPath = WriteTokenConfig(root.Path);
         File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345");
 
-        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, option, "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, option, "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.IsEmpty(result.Stdout);
@@ -4575,9 +4663,9 @@ public sealed class CliCompatibilityTests
         string configPath = WriteTokenConfig(root.Path);
         File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345\nencoded=dG9rZW4tMTIzNDU2Nzg5\n");
 
-        CliResult noDecoding = await RunCliAsync("dir", root.Path, "-c", configPath, "--max-decode-depth=-3", "-r", "-").ConfigureAwait(false);
-        CliResult decoding = await RunCliAsync("dir", root.Path, "-c", configPath, "-r", "-").ConfigureAwait(false);
-        CliResult redacted = await RunCliAsync("dir", root.Path, "-c", configPath, "--redact=250", "-r", "-").ConfigureAwait(false);
+        CliResult noDecoding = await RunCliAsync("dir", root.Path, "-c", configPath, "--max-decode-depth=-3", "-f", "json", "-r", "-").ConfigureAwait(false);
+        CliResult decoding = await RunCliAsync("dir", root.Path, "-c", configPath, "-f", "json", "-r", "-").ConfigureAwait(false);
+        CliResult redacted = await RunCliAsync("dir", root.Path, "-c", configPath, "--redact=250", "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, noDecoding.ExitCode, noDecoding.Stderr);
         Assert.Contains("\"Secret\": \"token-12345\"", noDecoding.Stdout);
@@ -4857,11 +4945,13 @@ public sealed class CliCompatibilityTests
             """);
         File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345");
 
-        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath).ConfigureAwait(false);
+        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "--no-banner").ConfigureAwait(false);
 
-        Assert.AreEqual(1, result.ExitCode);
+        // Gitleaks 8.30.1 compiles rule regexes with regexp.MustCompile (config/config.go Translate), so a bad pattern
+        // panics with Go's parse error and exits 2.
+        Assert.AreEqual(2, result.ExitCode);
         Assert.IsEmpty(result.Stdout);
-        Assert.Contains("token: invalid regex pattern 'token-([0-9]+'", result.Stderr);
+        Assert.StartsWith("panic: regexp: Compile(`token-([0-9]+`): error parsing regexp: missing closing ): `token-([0-9]+`\n", result.Stderr.ReplaceLineEndings("\n"));
     }
 
     /// <summary>
@@ -4884,11 +4974,12 @@ public sealed class CliCompatibilityTests
             """);
         File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345");
 
-        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath).ConfigureAwait(false);
+        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "--no-banner").ConfigureAwait(false);
 
-        Assert.AreEqual(1, result.ExitCode);
+        // Allowlist regexes also go through regexp.MustCompile (config/config.go parseAllowlist).
+        Assert.AreEqual(2, result.ExitCode);
         Assert.IsEmpty(result.Stdout);
-        Assert.Contains("token: [[rules.allowlists]]: invalid allowlist regex pattern '('", result.Stderr);
+        Assert.StartsWith("panic: regexp: Compile(`(`): error parsing regexp: missing closing ): `(`\n", result.Stderr.ReplaceLineEndings("\n"));
     }
 
     /// <summary>
@@ -4914,6 +5005,8 @@ public sealed class CliCompatibilityTests
             "--no-banner",
             "--timeout=30",
             "--max-target-megabytes=0",
+            "-f",
+            "json",
             "-r",
             "-").ConfigureAwait(false);
 
@@ -4968,7 +5061,7 @@ public sealed class CliCompatibilityTests
         secretBytes.CopyTo(binaryBytes, 1);
         File.WriteAllBytes(Path.Combine(root.Path, "secret.bin"), binaryBytes);
 
-        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         using JsonDocument report = JsonDocument.Parse(result.Stdout);
@@ -5083,7 +5176,7 @@ public sealed class CliCompatibilityTests
         Encoding.UTF8.GetBytes(" token-12345", content.AsSpan(12 + SkippablePayloadLength));
         File.WriteAllBytes(Path.Combine(root.Path, "large.txt"), content);
 
-        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("\"Secret\": \"token-12345\"", result.Stdout);
@@ -5142,7 +5235,7 @@ public sealed class CliCompatibilityTests
         string content = string.Concat(new string('a', 124_995), "token-12345", new string('z', 32));
         File.WriteAllText(sourcePath, content);
 
-        CliResult compatible = await RunCliAsync("dir", root.Path, "-c", configPath, "-r", "-").ConfigureAwait(false);
+        CliResult compatible = await RunCliAsync("dir", root.Path, "-c", configPath, "-f", "json", "-r", "-").ConfigureAwait(false);
         CliResult native = await RunCliAsync(
             "scan",
             root.Path,
@@ -5271,6 +5364,8 @@ public sealed class CliCompatibilityTests
             ".",
             "-c",
             configPath,
+            "-f",
+            "json",
             "-r",
             "-").ConfigureAwait(false);
         CliResult enabled = await RunCliWithInputFromDirectoryAsync(
@@ -5281,6 +5376,8 @@ public sealed class CliCompatibilityTests
             "-c",
             configPath,
             "--follow-symlinks",
+            "-f",
+            "json",
             "-r",
             "-").ConfigureAwait(false);
 
@@ -5301,8 +5398,8 @@ public sealed class CliCompatibilityTests
         string configPath = WriteTokenConfig(root.Path);
         File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "encoded=dG9rZW4tMTIzNDU2Nzg5");
 
-        CliResult decoded = await RunCliAsync("dir", root.Path, "-c", configPath, "-r", "-").ConfigureAwait(false);
-        CliResult disabled = await RunCliAsync("dir", root.Path, "-c", configPath, "--max-decode-depth=0", "-r", "-").ConfigureAwait(false);
+        CliResult decoded = await RunCliAsync("dir", root.Path, "-c", configPath, "-f", "json", "-r", "-").ConfigureAwait(false);
+        CliResult disabled = await RunCliAsync("dir", root.Path, "-c", configPath, "--max-decode-depth=0", "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, decoded.ExitCode);
         Assert.Contains("\"Secret\": \"token-123456789\"", decoded.Stdout);
@@ -5323,7 +5420,7 @@ public sealed class CliCompatibilityTests
             Path.Combine(root.Path, "secret.txt"),
             "encoded=\\u0074\\u006f\\u006b\\u0065\\u006e\\u002d\\u0031\\u0032\\u0033\\u0034\\u0035");
 
-        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("\"Secret\": \"token-12345\"", result.Stdout);
@@ -5347,6 +5444,8 @@ public sealed class CliCompatibilityTests
             ".",
             "-c",
             configPath,
+            "-f",
+            "json",
             "-r",
             "-").ConfigureAwait(false);
         CliResult enabled = await RunCliWithInputFromDirectoryAsync(
@@ -5357,6 +5456,8 @@ public sealed class CliCompatibilityTests
             "-c",
             configPath,
             "--max-archive-depth=1",
+            "-f",
+            "json",
             "-r",
             "-").ConfigureAwait(false);
 
@@ -5380,7 +5481,7 @@ public sealed class CliCompatibilityTests
             ("ignored.txt", "token-11111"),
             ("kept.txt", "token-22222"));
 
-        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "--max-archive-depth=1", "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "--max-archive-depth=1", "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.DoesNotContain("\"Secret\": \"token-11111\"", result.Stdout);
@@ -5401,8 +5502,8 @@ public sealed class CliCompatibilityTests
         await RunGitCommandAsync(root.Path, "commit", "-m", "add archive").ConfigureAwait(false);
         string commit = (await RunGitCommandAsync(root.Path, "rev-parse", "HEAD").ConfigureAwait(false)).Trim();
 
-        CliResult disabled = await RunCliAsync("git", root.Path, "-c", configPath, "-r", "-").ConfigureAwait(false);
-        CliResult enabled = await RunCliAsync("git", root.Path, "-c", configPath, "--max-archive-depth=1", "-r", "-").ConfigureAwait(false);
+        CliResult disabled = await RunCliAsync("git", root.Path, "-c", configPath, "-f", "json", "-r", "-").ConfigureAwait(false);
+        CliResult enabled = await RunCliAsync("git", root.Path, "-c", configPath, "--max-archive-depth=1", "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(0, disabled.ExitCode);
         Assert.AreEqual("[]\n", disabled.Stdout);
@@ -5430,7 +5531,7 @@ public sealed class CliCompatibilityTests
         await RunGitCommandAsync(root.Path, "add", "secrets.zip").ConfigureAwait(false);
         await RunGitCommandAsync(root.Path, "commit", "-m", "add archive").ConfigureAwait(false);
 
-        CliResult result = await RunCliAsync("git", root.Path, "-c", configPath, "--max-archive-depth=1", "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("git", root.Path, "-c", configPath, "--max-archive-depth=1", "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.DoesNotContain("\"Secret\": \"token-11111\"", result.Stdout);
@@ -5457,6 +5558,8 @@ public sealed class CliCompatibilityTests
             "cpu,mem,trace",
             "--diagnostics-dir",
             diagnosticsDir,
+            "-f",
+            "json",
             "-r",
             "-").ConfigureAwait(false);
 
@@ -5501,6 +5604,8 @@ public sealed class CliCompatibilityTests
         process.StartInfo.ArgumentList.Add(configPath);
         process.StartInfo.ArgumentList.Add("--diagnostics=http");
         process.StartInfo.ArgumentList.Add("--no-banner");
+        process.StartInfo.ArgumentList.Add("-f");
+        process.StartInfo.ArgumentList.Add("json");
         process.StartInfo.ArgumentList.Add("-r");
         process.StartInfo.ArgumentList.Add("-");
 
@@ -5618,7 +5723,7 @@ public sealed class CliCompatibilityTests
         string configPath = WriteTokenConfig(root.Path);
         File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345 // gitleaks:allow");
 
-        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(0, result.ExitCode);
         Assert.AreEqual("[]\n", result.Stdout);
@@ -5634,7 +5739,7 @@ public sealed class CliCompatibilityTests
         string configPath = WriteTokenConfig(root.Path);
         File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345 // gitleaks:allow");
 
-        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "--ignore-gitleaks-allow", "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "--ignore-gitleaks-allow", "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("\"Secret\": \"token-12345\"", result.Stdout);
@@ -5658,7 +5763,7 @@ public sealed class CliCompatibilityTests
             """);
         File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345");
 
-        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(0, result.ExitCode);
         Assert.AreEqual("[]\n", result.Stdout);
@@ -5673,7 +5778,7 @@ public sealed class CliCompatibilityTests
         using TempDirectory root = TempDirectory.Create();
         File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "picket_key = abc123def456ghi7890");
 
-        CliResult result = await RunCliAsync("dir", root.Path, "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("dir", root.Path, "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("\"RuleID\": \"generic-api-key\"", result.Stdout);
@@ -5690,7 +5795,7 @@ public sealed class CliCompatibilityTests
         string configPath = WriteTwoRuleConfig(root.Path);
         File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "alpha-12345\nbeta-12345\n");
 
-        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "--enable-rule", "alpha-token", "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "--enable-rule", "alpha-token", "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("\"RuleID\": \"alpha-token\"", result.Stdout);
@@ -5708,7 +5813,7 @@ public sealed class CliCompatibilityTests
         string configPath = WriteTwoRuleConfig(root.Path);
         File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "alpha-12345\nbeta-12345\n");
 
-        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "--enable-rule=alpha-token,beta-token", "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "--enable-rule=alpha-token,beta-token", "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("\"RuleID\": \"alpha-token\"", result.Stdout);
@@ -5741,7 +5846,7 @@ public sealed class CliCompatibilityTests
         using TempDirectory root = TempDirectory.Create();
         string configPath = WriteTwoRuleConfig(root.Path);
 
-        CliResult result = await RunCliWithInputAsync("alpha-12345\nbeta-12345\n", "stdin", "-c", configPath, "--enable-rule", "beta-token", "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliWithInputAsync("alpha-12345\nbeta-12345\n", "stdin", "-c", configPath, "--enable-rule", "beta-token", "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.DoesNotContain("\"RuleID\": \"alpha-token\"", result.Stdout);
@@ -5836,6 +5941,8 @@ public sealed class CliCompatibilityTests
             "native-only-secret",
             environment,
             "stdin",
+            "-f",
+            "json",
             "-r",
             "-").ConfigureAwait(false);
 
@@ -5866,7 +5973,7 @@ public sealed class CliCompatibilityTests
         using TempDirectory root = TempDirectory.Create();
         WriteTokenConfig(root.Path, ".gitleaks.toml");
 
-        CliResult result = await RunCliWithInputFromDirectoryAsync(root.Path, "token-12345", "stdin", "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliWithInputFromDirectoryAsync(root.Path, "token-12345", "stdin", "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("\"RuleID\": \"token\"", result.Stdout);
@@ -5883,7 +5990,7 @@ public sealed class CliCompatibilityTests
         string configPath = WriteTokenConfig(root.Path);
         File.WriteAllText(Path.Combine(root.Path, ".gitleaksignore"), ":token:1\n");
 
-        CliResult result = await RunCliWithInputFromDirectoryAsync(root.Path, "token-12345", "stdin", "-c", configPath, "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliWithInputFromDirectoryAsync(root.Path, "token-12345", "stdin", "-c", configPath, "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(0, result.ExitCode);
         Assert.AreEqual("[]\n", result.Stdout);
@@ -5898,7 +6005,7 @@ public sealed class CliCompatibilityTests
         using TempDirectory root = TempDirectory.Create();
         string configPath = WriteTokenConfig(root.Path);
 
-        CliResult result = await RunCliWithInputAsync("token-12345", "stdin", "-c", configPath, "--timeout=30", "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliWithInputAsync("token-12345", "stdin", "-c", configPath, "--timeout=30", "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("\"Secret\": \"token-12345\"", result.Stdout);
@@ -5913,7 +6020,7 @@ public sealed class CliCompatibilityTests
         using TempDirectory root = TempDirectory.Create();
         string configPath = WriteTokenConfig(root.Path);
 
-        CliResult result = await RunCliWithInputAsync("token-12345", "stdin", "-c", configPath, "--max-archive-depth=1", "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliWithInputAsync("token-12345", "stdin", "-c", configPath, "--max-archive-depth=1", "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("\"Secret\": \"token-12345\"", result.Stdout);
@@ -5929,7 +6036,7 @@ public sealed class CliCompatibilityTests
         string configPath = WriteTokenConfig(root.Path);
         string input = new string('x', 2_000_001) + "token-12345";
 
-        CliResult result = await RunCliWithInputAsync(input, "stdin", "-c", configPath, "--max-target-megabytes=1", "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliWithInputAsync(input, "stdin", "-c", configPath, "--max-target-megabytes=1", "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("\"Secret\": \"token-12345\"", result.Stdout);
@@ -5960,7 +6067,7 @@ public sealed class CliCompatibilityTests
             """);
         File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "username=\"alice\"\npassword=\"secret\"");
 
-        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("\"RuleID\": \"primary-rule\"", result.Stdout);
@@ -5986,7 +6093,7 @@ public sealed class CliCompatibilityTests
             """);
         File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "base-12345");
 
-        CliResult result = await RunCliAsync("dir", root.Path, "-c", childConfigPath, "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("dir", root.Path, "-c", childConfigPath, "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("\"RuleID\": \"base-token\"", result.Stdout);
@@ -6007,7 +6114,7 @@ public sealed class CliCompatibilityTests
         await RunGitCommandAsync(root.Path, "commit", "-m", "add secret").ConfigureAwait(false);
         string commit = (await RunGitCommandAsync(root.Path, "rev-parse", "HEAD").ConfigureAwait(false)).Trim();
 
-        CliResult result = await RunCliAsync("git", root.Path, "-c", configPath, "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("git", root.Path, "-c", configPath, "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("\"RuleID\": \"token\"", result.Stdout);
@@ -6077,6 +6184,8 @@ public sealed class CliCompatibilityTests
             environment,
             "git",
             root.Path,
+            "-f",
+            "json",
             "-r",
             "-").ConfigureAwait(false);
 
@@ -6111,7 +6220,7 @@ public sealed class CliCompatibilityTests
         await RunGitCommandAsync(root.Path, "add", "secret.txt").ConfigureAwait(false);
         await RunGitCommandAsync(root.Path, "commit", "-m", "add oversized path secret").ConfigureAwait(false);
 
-        CliResult result = await RunCliAsync("git", root.Path, "-c", configPath, "--max-target-megabytes=1", "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("git", root.Path, "-c", configPath, "--max-target-megabytes=1", "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("\"RuleID\": \"path-secret\"", result.Stdout);
@@ -6134,7 +6243,7 @@ public sealed class CliCompatibilityTests
         string commit = (await RunGitCommandAsync(root.Path, "rev-parse", "HEAD").ConfigureAwait(false)).Trim();
         string expectedLink = $"https://github.com/gitleaks/test/blob/{commit}/secret.txt#L1";
 
-        CliResult json = await RunCliAsync("git", root.Path, "-c", configPath, "-r", "-").ConfigureAwait(false);
+        CliResult json = await RunCliAsync("git", root.Path, "-c", configPath, "-f", "json", "-r", "-").ConfigureAwait(false);
         CliResult csv = await RunCliAsync("git", root.Path, "-c", configPath, "--platform", "github", "-f", "csv", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, json.ExitCode);
@@ -6157,7 +6266,7 @@ public sealed class CliCompatibilityTests
         await RunGitCommandAsync(root.Path, "add", "secret.txt").ConfigureAwait(false);
         await RunGitCommandAsync(root.Path, "commit", "-m", "add secrets").ConfigureAwait(false);
 
-        CliResult result = await RunCliAsync("git", root.Path, "-c", configPath, "--enable-rule", "beta-token", "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("git", root.Path, "-c", configPath, "--enable-rule", "beta-token", "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.DoesNotContain("\"RuleID\": \"alpha-token\"", result.Stdout);
@@ -6179,7 +6288,7 @@ public sealed class CliCompatibilityTests
         await RunGitCommandAsync(root.Path, "commit", "-m", "add secret").ConfigureAwait(false);
         File.WriteAllText(Path.Combine(root.Path, ".gitleaksignore"), "secret.txt:token:1\n");
 
-        CliResult result = await RunCliAsync("git", root.Path, "-c", configPath, "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("git", root.Path, "-c", configPath, "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(0, result.ExitCode);
         Assert.AreEqual("[]\n", result.Stdout);
@@ -6197,7 +6306,7 @@ public sealed class CliCompatibilityTests
         File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345\n");
         await RunGitCommandAsync(root.Path, "add", "secret.txt").ConfigureAwait(false);
 
-        CliResult result = await RunCliAsync("git", root.Path, "-c", configPath, "--staged", "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("git", root.Path, "-c", configPath, "--staged", "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("\"Commit\": \"\"", result.Stdout);
@@ -6219,7 +6328,7 @@ public sealed class CliCompatibilityTests
         await RunGitCommandAsync(root.Path, "commit", "-m", "add secret").ConfigureAwait(false);
         string commit = (await RunGitCommandAsync(root.Path, "rev-parse", "HEAD").ConfigureAwait(false)).Trim();
 
-        CliResult result = await RunCliAsync("detect", "--source", root.Path, "-c", configPath, "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("detect", "--source", root.Path, "-c", configPath, "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.Contains($"\"Commit\": \"{commit}\"", result.Stdout);
@@ -6236,7 +6345,7 @@ public sealed class CliCompatibilityTests
         string configPath = WriteTokenConfig(root.Path);
         File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345\n");
 
-        CliResult result = await RunCliAsync("detect", "--no-git", "--source", root.Path, "-c", configPath, "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("detect", "--no-git", "--source", root.Path, "-c", configPath, "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("\"Commit\": \"\"", result.Stdout);
@@ -6255,7 +6364,7 @@ public sealed class CliCompatibilityTests
         using TempDirectory root = TempDirectory.Create();
         string configPath = WriteTokenConfig(root.Path);
 
-        CliResult result = await RunCliWithInputAsync("token-12345", "detect", "--pipe", "--source", root.Path, "-c", configPath, "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliWithInputAsync("token-12345", "detect", "--pipe", "--source", root.Path, "-c", configPath, "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("\"File\": \"\"", result.Stdout);
@@ -6276,7 +6385,7 @@ public sealed class CliCompatibilityTests
         await RunGitCommandAsync(root.Path, "commit", "-m", "seed").ConfigureAwait(false);
         File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345\n");
 
-        CliResult result = await RunCliAsync("protect", "--source", root.Path, "-c", configPath, "-r", "-").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("protect", "--source", root.Path, "-c", configPath, "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("\"Commit\": \"\"", result.Stdout);
@@ -6497,6 +6606,8 @@ public sealed class CliCompatibilityTests
             root.Path,
             "-c",
             configPath,
+            "-f",
+            "json",
             "-r",
             "-").ConfigureAwait(false);
 

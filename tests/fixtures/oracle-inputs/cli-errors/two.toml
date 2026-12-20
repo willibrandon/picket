@@ -1,0 +1,8 @@
+[[rules]]
+id = "alpha"
+regex = '''abcdefgh[0-9]+'''
+keywords = ["abcdefgh"]
+
+[[rules]]
+id = "beta"
+regex = '''zyxwvuts[0-9]+'''

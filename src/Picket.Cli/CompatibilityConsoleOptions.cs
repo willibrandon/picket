@@ -25,4 +25,11 @@ internal sealed class CompatibilityConsoleOptions
     {
         StartTimestamp = Stopwatch.GetTimestamp();
     }
+
+    // Restarts the scan timer as if it had started the given number of Stopwatch ticks earlier, for work Gitleaks
+    // times that Picket runs before the restart.
+    internal void RestartTiming(long elapsedTicks)
+    {
+        StartTimestamp = Stopwatch.GetTimestamp() - elapsedTicks;
+    }
 }

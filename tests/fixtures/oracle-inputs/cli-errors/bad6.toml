@@ -1,0 +1,4 @@
+minVersion = "v99.0.0"
+[[rules]]
+id = "x"
+regex = '''abc'''

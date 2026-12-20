@@ -1,0 +1,3 @@
+<time> INF scanned ~1914 bytes (1.91 KB) in <duration>
+<time> WRN leaks found: 1
+<time> FTL failed to write report error="template: custom:2:3: executing \"custom\" at <index .Tags 5>: error calling index: index out of range: 5"

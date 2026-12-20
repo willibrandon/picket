@@ -125,6 +125,48 @@ public sealed class GitleaksRegexDialectTests
     }
 
     /// <summary>
+    /// Verifies rules match what Go's regexp matches where Scout's own parser would read the pattern differently.
+    /// </summary>
+    /// <remarks>
+    /// Expectations are Go 1.24.11's <c>FindStringSubmatch</c> results. They cover Go-only syntax (<c>\Q...\E</c>,
+    /// octal escapes, <c>\p{^X}</c>, a repetition after a flag group, a group name that starts with a digit), Go's
+    /// literal reading of <c>[a&amp;&amp;b]</c>, <c>[]-a]</c>, and <c>\&lt;</c>, Go's ASCII POSIX classes, Go's
+    /// Unicode 15.0 tables, a surrogate escape, <c>\v</c> in a class, and an inline flag after a literal in a group,
+    /// which Scout 0.6.1 does not apply to the class that follows.
+    /// </remarks>
+    /// <param name="pattern">The rule pattern.</param>
+    /// <param name="input">The scanned text.</param>
+    /// <param name="expectedSecret">The secret Go finds, or <see langword="null" /> when Go finds nothing.</param>
+    [TestMethod]
+    [DataRow(@"\b(?:PMAK-(?i)[a-f0-9]{4})", "PMAK-AB12", "PMAK-AB12")]
+    [DataRow("[[:alpha:]]+", "\u00E9", null)]
+    [DataRow(@"\Qa.b\E", "xa.b", "a.b")]
+    [DataRow(@"[\101]+", "AAB", "AA")]
+    [DataRow(@"\p{^Greek}+", "\u03B1abc", "abc")]
+    [DataRow("[a&&b]+", "&&", "&&")]
+    [DataRow(@"\p{Lu}", "\u1C89", null)]
+    [DataRow(@"x\<", "x<", "x<")]
+    [DataRow("a(?i)*b", "aaab", "aaab")]
+    [DataRow("(?P<1>t)ok", "tok", "t")]
+    [DataRow("[]-a]+", "^_", "^_")]
+    [DataRow(@"\x{D800}|z", "z", "z")]
+    [DataRow(@"[\v]", "\u000B", "\u000B")]
+    public void ScanMatchesGoWhereScoutReadsPatternDifferently(string pattern, string input, string? expectedSecret)
+    {
+        IReadOnlyList<Finding> findings = Scan(pattern, input);
+
+        if (expectedSecret is null)
+        {
+            Assert.IsEmpty(findings);
+        }
+        else
+        {
+            Assert.HasCount(1, findings);
+            Assert.AreEqual(expectedSecret, findings[0].Secret);
+        }
+    }
+
+    /// <summary>
     /// Verifies Unicode entropy thresholds reproduce Gitleaks' rune-count and byte-length calculation.
     /// </summary>
     [TestMethod]

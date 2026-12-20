@@ -5,6 +5,7 @@ using Picket.Store;
 using Picket.Verify;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Text;
 
 namespace Picket;
 
@@ -22,6 +23,11 @@ internal static partial class Program
     {
         for (int i = 0; i < args.Length; i++)
         {
+            if (args[i].Equals("--", StringComparison.Ordinal))
+            {
+                break;
+            }
+
             if (IsHelp(args[i]))
             {
                 return true;
@@ -345,11 +351,21 @@ internal static partial class Program
         return false;
     }
 
-    static bool TryReadRuleIdFlag(string[] args, ref int index, List<string> enabledRuleIds)
+    /// <summary>
+    /// Reads <c>--enable-rule</c>. Native commands split a value on commas and trim each ID; strict commands read the one
+    /// ID per token that <see cref="GitleaksCommandLine" /> wrote after reading the value as CSV, as pflag does.
+    /// </summary>
+    static bool TryReadRuleIdFlag(string[] args, ref int index, List<string> enabledRuleIds, bool splitValues = true)
     {
         if (!TryReadStringFlag(args, ref index, "--enable-rule", out string? value))
         {
             return false;
+        }
+
+        if (!splitValues)
+        {
+            enabledRuleIds.Add(value);
+            return true;
         }
 
         foreach (string ruleId in value.Split(','))
@@ -1439,6 +1455,27 @@ internal static partial class Program
         return false;
     }
 
+    static bool TryValidateGitleaksPlatform(CompatibilityConsoleOptions consoleOptions, ref string? platform)
+    {
+        // cmd/scm/scm.go PlatformFromString lowercases with strings.ToLower and does not trim.
+        string value = platform ?? string.Empty;
+        var lower = new StringBuilder(value.Length);
+        foreach (Rune rune in value.EnumerateRunes())
+        {
+            lower.Append(char.ConvertFromUtf32(GoUnicode.ToLower(rune.Value)));
+        }
+
+        string normalized = lower.ToString();
+        if (normalized is "" or "unknown" or "none" or "github" or "gitlab" or "azuredevops" or "gitea" or "bitbucket")
+        {
+            platform = normalized;
+            return true;
+        }
+
+        CompatibilityConsoleWriter.WriteFatal(consoleOptions, string.Empty, ("error", "invalid scm platform value: " + value));
+        return false;
+    }
+
     static string NormalizeScmPlatform(string? platform)
     {
         return TryNormalizeScmPlatform(platform, out string? normalizedPlatform) ? normalizedPlatform : "unknown";
@@ -1489,8 +1526,15 @@ internal static partial class Program
         IReadOnlyList<string> enabledRuleIds,
         List<string> additionalRulePacks,
         bool nativeConfig,
-        [NotNullWhen(true)] out CompiledRuleSet? rules)
+        [NotNullWhen(true)] out CompiledRuleSet? rules,
+        CompatibilityConsoleOptions? consoleOptions = null,
+        Action? beforeEnabledRules = null)
     {
+        if (!nativeConfig && consoleOptions is not null)
+        {
+            return TryLoadGitleaksRules(configPath, source, enabledRuleIds, consoleOptions, beforeEnabledRules, out rules);
+        }
+
         try
         {
             RuleSet ruleSet = nativeConfig
@@ -1509,6 +1553,88 @@ internal static partial class Program
         {
             Console.Error.WriteLine(ex.Message);
             rules = null;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Loads rules for a strict scan as Gitleaks does, writing its log lines for config warnings and failures and for
+    /// <c>--enable-rule</c> (cmd/root.go initConfig, Config, and Detector).
+    /// </summary>
+    /// <exception cref="GoRuntimeExitException">The config panics in Gitleaks, as a regex that regexp.MustCompile
+    /// rejects does.</exception>
+    static bool TryLoadGitleaksRules(
+        string? configPath,
+        string source,
+        IReadOnlyList<string> enabledRuleIds,
+        CompatibilityConsoleOptions consoleOptions,
+        Action? beforeEnabledRules,
+        [NotNullWhen(true)] out CompiledRuleSet? rules)
+    {
+        rules = null;
+        GitleaksStrictConfigResult result = GitleaksStrictConfigLoader.Load(configPath, source);
+        foreach (GitleaksConfigLogEntry warning in result.Warnings)
+        {
+            CompatibilityConsoleWriter.WriteWarning(consoleOptions, warning.Message, [.. warning.Fields]);
+        }
+
+        if (result.Panic is not null)
+        {
+            throw GoRuntimeExitException.Panic(result.Panic);
+        }
+
+        if (result.Fatal is { } fatal)
+        {
+            CompatibilityConsoleWriter.WriteFatal(consoleOptions, fatal.Message, [.. fatal.Fields]);
+            return false;
+        }
+
+        RuleSet ruleSet = result.RuleSet!;
+        s_gitleaksSarifRules = result.ReportRules;
+
+        // Detector loads the .gitleaksignore files and the baseline before it applies --enable-rule.
+        beforeEnabledRules?.Invoke();
+        if (enabledRuleIds.Count > 0)
+        {
+            CompatibilityConsoleWriter.WriteInfo(consoleOptions, string.Concat("Overriding enabled rules: ", string.Join(", ", enabledRuleIds)));
+            var byId = new HashSet<string>(StringComparer.Ordinal);
+            foreach (SecretRule rule in ruleSet.Rules)
+            {
+                byId.Add(rule.Id);
+            }
+
+            var requested = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string ruleId in enabledRuleIds)
+            {
+                if (!byId.Contains(ruleId))
+                {
+                    CompatibilityConsoleWriter.WriteFatal(consoleOptions, $"Requested rule {ruleId} not found in rules");
+                    return false;
+                }
+
+                requested.Add(ruleId);
+            }
+
+            var selected = new List<SecretRule>(requested.Count);
+            foreach (SecretRule rule in ruleSet.Rules)
+            {
+                if (requested.Contains(rule.Id))
+                {
+                    selected.Add(rule);
+                }
+            }
+
+            ruleSet = new RuleSet(selected, ruleSet.Allowlists, ruleSet.RegexesPrevalidated, ruleSet.Prefilter, ruleSet.Filter);
+        }
+
+        try
+        {
+            rules = CompiledRuleSet.Compile(ruleSet);
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or NotSupportedException or ArgumentException)
+        {
+            Console.Error.WriteLine(ex.Message);
             return false;
         }
     }

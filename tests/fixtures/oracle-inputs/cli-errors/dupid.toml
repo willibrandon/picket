@@ -1,0 +1,8 @@
+[[rules]]
+id = "x"
+regex = '''abcdefgh[0-9]{4}'''
+
+[[rules]]
+id = "x"
+description = "second"
+regex = '''abcdefgh[0-9]+'''
