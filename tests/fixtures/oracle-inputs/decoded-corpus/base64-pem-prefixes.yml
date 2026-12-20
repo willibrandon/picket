@@ -1,0 +1,7 @@
+pattern: |
+  (?x)
+  (
+      | LS0tLS1CRUdJTiBSU0EgUFJJVkFURSBLRVktLS0tLQ    (?# base64 of `-----BEGIN RSA PRIVATE KEY-----` )
+      | LS0tLS1CRUdJTiBFQyBQUklWQVRFIEtFWS0tLS0t    (?# base64 of `-----BEGIN EC PRIVATE KEY-----` )
+      | LS0tLS1CRUdJTiBQUklWQVRFIEtFWS0tLS0t    (?# base64 of `-----BEGIN PRIVATE KEY-----` )
+  )

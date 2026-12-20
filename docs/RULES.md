@@ -458,7 +458,11 @@ withinLines = 3
 withinColumns = 80
 ```
 
-Picket resolves required evidence after the original input and all enabled decoding passes have been scanned. A primary finding can therefore be satisfied by supporting evidence discovered through base64, hex, percent, Unicode, or other recursive decoding. Line and column proximity always use positions remapped to the original source. Supporting rules with `skipReport = true` participate in the composite match without producing their own top-level findings.
+Native scans resolve required evidence after the original input and all enabled decoding passes have been scanned. A primary finding can therefore be satisfied by supporting evidence discovered through base64, hex, percent, Unicode, or other recursive decoding. Line and column proximity use positions remapped to the original source, and `withinColumns` applies only when both findings start on the same line.
+
+Strict Gitleaks-compatible scans follow Gitleaks: a primary finding is satisfied only by evidence from the same decoding pass, required rules run on that pass even when their keywords are absent, and `withinColumns` compares start columns whatever the lines. See `docs/PARITY.md`, "Native Decoding And Composite Rules".
+
+Supporting rules with `skipReport = true` participate in the composite match without producing their own top-level findings.
 
 Every required rule ID must exist, and a rule must not require itself.
 

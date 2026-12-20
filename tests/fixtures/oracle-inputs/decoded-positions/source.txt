@@ -1,0 +1,12 @@
+plain token-plain1 end
+b64=dG9rZW4tYmFzZTY0LXZhbHVl
+short=dG9rZW4tc2hydA== (body under 16 characters)
+pct=%74%6f%6b%65%6e%2d%70%63%74 tail %21 end
+hex=746f6b656e2d6865782d76616c756531
+ucp=U+0074 U+006F U+006B U+0065 U+006E U+002D U+0075 U+0063 U+0070
+uesc=\u0074\u006f\u006b\u0065\u006e\u002d\u0075\u0065\u0073\u0063
+nested=%64%47%39%72%5a%57%34%74%62%6d%56%7a%64%47%56%6b%4c%58%5a%68%62%48%56%6c
+pem=eAp0b2tlbi1uZXdsaW5lCnk=
+bytes token-ÿþbadÃ end
+utf8=dG9rZW4tw6ljbGFpcg== (decoded text is not ASCII)
+last token-last1

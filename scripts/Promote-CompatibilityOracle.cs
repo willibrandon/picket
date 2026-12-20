@@ -3,8 +3,10 @@
 #:property PackAsTool=false
 #:include ScriptSupport.cs
 
+using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using System.Text.Unicode;
 
 try
 {
@@ -315,8 +317,32 @@ internal static partial class PromoteCompatibilityOracleApp
             throw new FileNotFoundException($"Expected capture file '{sourcePath}' does not exist.");
         }
 
-        string normalized = NormalizeContent(ScriptSupport.ReadTextFile(sourcePath), redactions, pathReplacements);
-        ScriptSupport.WriteTextFile(destinationPath, normalized);
+        byte[] content = File.ReadAllBytes(sourcePath);
+        if (Utf8.IsValid(content))
+        {
+            string normalized = NormalizeContent(ScriptSupport.ReadTextFile(sourcePath), redactions, pathReplacements);
+            ScriptSupport.WriteTextFile(destinationPath, normalized);
+            return;
+        }
+
+        // Gitleaks writes bytes that are not valid UTF-8 as it read them in CSV and template reports. Normalize a view
+        // with one character per byte so the promoted fixture keeps those bytes.
+        string byteView = NormalizeContent(
+            Encoding.Latin1.GetString(content),
+            [.. redactions.Select(static entry => (ToByteView(entry.Secret), ToByteView(entry.Placeholder)))],
+            [.. pathReplacements.Select(static entry => (ToByteView(entry.Original), ToByteView(entry.Replacement)))]);
+        Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
+        File.WriteAllBytes(destinationPath, Encoding.Latin1.GetBytes(byteView));
+    }
+
+    /// <summary>
+    /// Returns text as one character per UTF-8 byte, to match content read with <see cref="Encoding.Latin1" />.
+    /// </summary>
+    /// <param name="value">The text.</param>
+    /// <returns>The byte view.</returns>
+    private static string ToByteView(string value)
+    {
+        return Encoding.Latin1.GetString(Encoding.UTF8.GetBytes(value));
     }
 
     /// <summary>

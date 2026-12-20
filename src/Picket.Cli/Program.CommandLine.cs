@@ -259,6 +259,63 @@ internal static partial class Program
         return false;
     }
 
+    /// <summary>
+    /// Reads a scan limit: native commands require a non-negative integer, while Gitleaks-compatible commands accept
+    /// any Go integer, as pflag does.
+    /// </summary>
+    /// <remarks>
+    /// Gitleaks treats a negative decode depth or timeout like zero, and skips every archive, with a warning, for a
+    /// negative archive depth (detect/detect.go, cmd/root.go, sources/file.go).
+    /// </remarks>
+    static bool TryReadScanLimitFlag(
+        string[] args,
+        ref int index,
+        string longName,
+        bool nativeMode,
+        out int value,
+        bool keepNegative = false)
+    {
+        if (nativeMode)
+        {
+            return TryReadNonNegativeIntFlag(args, ref index, longName, out value);
+        }
+
+        if (TryReadStringFlag(args, ref index, longName, out string? text) && GoIntegerParser.TryParseInt64(text, out long parsed))
+        {
+            value = (int)Math.Clamp(parsed, keepNegative ? int.MinValue : 0, int.MaxValue);
+            return true;
+        }
+
+        Console.Error.WriteLine($"{longName} requires an integer value");
+        value = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// Reads <c>--max-target-megabytes</c>; Gitleaks-compatible commands accept any Go integer and apply no limit
+    /// unless it is positive (detect/detect.go, sources/files.go).
+    /// </summary>
+    static bool TryReadMaxTargetMegabytesFlag(string[] args, ref int index, bool nativeMode, out long? maxTargetBytes)
+    {
+        if (nativeMode)
+        {
+            return TryReadMegabytesFlag(args, ref index, out maxTargetBytes);
+        }
+
+        if (TryReadStringFlag(args, ref index, "--max-target-megabytes", out string? text)
+            && GoIntegerParser.TryParseInt64(text, out long megabytes))
+        {
+            maxTargetBytes = megabytes <= 0
+                ? null
+                : megabytes > long.MaxValue / 1_000_000 ? long.MaxValue : megabytes * 1_000_000;
+            return true;
+        }
+
+        Console.Error.WriteLine("--max-target-megabytes requires an integer value");
+        maxTargetBytes = null;
+        return false;
+    }
+
     static bool TryReadPositiveIntFlag(string[] args, ref int index, string longName, out int value)
     {
         if (!TryReadIntFlag(args, ref index, longName, out value))
@@ -1254,11 +1311,20 @@ internal static partial class Program
             value = arg["--redact=".Length..];
         }
 
-        if (TryParseRedactionPercent(value, out redactionPercent))
+        // Gitleaks reads --redact as an unsigned Go integer and redacts everything above 100 percent
+        // (report/finding.go Redact).
+        if (!allowSeparateValue && GoIntegerParser.TryParseUInt64(value, out ulong gitleaksPercent))
+        {
+            redactionPercent = (int)Math.Min(gitleaksPercent, 100);
+            return true;
+        }
+
+        if (allowSeparateValue && TryParseRedactionPercent(value, out redactionPercent))
         {
             return true;
         }
 
+        redactionPercent = 0;
         Console.Error.WriteLine("--redact requires an integer value from 0 through 100");
         return false;
     }

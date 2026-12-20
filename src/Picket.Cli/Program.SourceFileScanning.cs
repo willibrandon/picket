@@ -548,6 +548,7 @@ internal static partial class Program
             {
                 BlobSha256 = blobSha256,
                 EnableNativeDetectors = true,
+                EnableNativeDecoding = true,
                 EnableNativePredicates = true,
                 EnableRandomnessScoring = true,
                 PositionKind = FindingPositionKind.UnicodeCodePointsExclusive,
@@ -591,6 +592,7 @@ internal static partial class Program
         {
             BlobSha256 = blobSha256,
             EnableNativeDetectors = nativeMode,
+            EnableNativeDecoding = nativeMode,
             EnableNativePredicates = nativeMode,
             EnableRandomnessScoring = nativeMode,
             PositionKind = nativeMode
@@ -627,6 +629,7 @@ internal static partial class Program
             cancellationToken: cancellationToken)
         {
             EnableNativeDetectors = true,
+            EnableNativeDecoding = true,
             EnableNativePredicates = true,
             EnableRandomnessScoring = true,
             EvaluateContentRules = false,

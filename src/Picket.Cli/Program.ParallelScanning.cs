@@ -214,6 +214,7 @@ internal static partial class Program
             cancellationToken: cancellationToken)
         {
             EnableNativeDetectors = nativeMode,
+            EnableNativeDecoding = nativeMode,
             EnableNativePredicates = nativeMode,
             EnableRandomnessScoring = nativeMode,
             PositionKind = nativeMode

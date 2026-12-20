@@ -196,6 +196,152 @@ internal static partial class Program
         };
     }
 
+    /// <summary>
+    /// Checks the Gitleaks-compatible report options before a scan starts, as Gitleaks does when it builds its reporter.
+    /// </summary>
+    /// <remarks>
+    /// Gitleaks ignores the report format and template when no report path is set, and otherwise exits with a fatal log
+    /// line for a path it cannot create, an unknown format, an unreadable template, or a template with another format
+    /// (cmd/root.go Detector).
+    /// Picket also writes JSON for <c>--report-path -</c> without a format, where Gitleaks stops; docs/PARITY.md records it.
+    /// </remarks>
+    static bool TryValidateGitleaksReportOptions(
+        CompatibilityConsoleOptions consoleOptions,
+        string? reportPath,
+        string? reportFormat,
+        string? reportTemplatePath)
+    {
+        if (string.IsNullOrEmpty(reportPath))
+        {
+            return true;
+        }
+
+        if (!reportPath.Equals("-", StringComparison.Ordinal))
+        {
+            // Gitleaks proves the path is writable by creating the file, then removes it and ignores a removal failure.
+            try
+            {
+                File.Create(reportPath).Dispose();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                CompatibilityConsoleWriter.WriteFatal(
+                    consoleOptions,
+                    $"Report path is not writable: {reportPath}",
+                    ("error", DescribeGoFileError(reportPath, ex, creating: true)));
+                return false;
+            }
+
+            try
+            {
+                File.Delete(reportPath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // The report is written over the path later.
+            }
+        }
+
+        string format = reportFormat ?? string.Empty;
+        if (format.Length == 0)
+        {
+            if (reportPath.Equals("-", StringComparison.Ordinal) && string.IsNullOrEmpty(reportTemplatePath))
+            {
+                return true;
+            }
+
+            string extension = Path.GetExtension(reportPath).ToLowerInvariant();
+            format = extension switch
+            {
+                ".csv" => "csv",
+                ".json" => "json",
+                ".sarif" => "sarif",
+                _ => string.Empty,
+            };
+            if (format.Length == 0)
+            {
+                CompatibilityConsoleWriter.WriteFatal(consoleOptions, "Unknown report format: ");
+                return false;
+            }
+        }
+
+        switch (format.Trim().ToLowerInvariant())
+        {
+            case "csv" or "json" or "junit" or "sarif":
+                break;
+            case "template":
+                if (!TryReadGitleaksReportTemplate(reportTemplatePath, out string? error))
+                {
+                    CompatibilityConsoleWriter.WriteFatal(consoleOptions, "Invalid report template", ("error", error));
+                    return false;
+                }
+
+                break;
+            default:
+                CompatibilityConsoleWriter.WriteFatal(consoleOptions, $"unknown report format {format}");
+                return false;
+        }
+
+        if (!string.IsNullOrEmpty(reportTemplatePath) && !format.Equals("template", StringComparison.Ordinal))
+        {
+            CompatibilityConsoleWriter.WriteFatal(
+                consoleOptions,
+                "Report format must be 'template' if --report-template is specified");
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Reads a report template and describes a failure with the text Gitleaks' Go runtime would use.
+    /// </summary>
+    static bool TryReadGitleaksReportTemplate(string? reportTemplatePath, [NotNullWhen(false)] out string? error)
+    {
+        if (string.IsNullOrEmpty(reportTemplatePath))
+        {
+            error = "template path cannot be empty";
+            return false;
+        }
+
+        try
+        {
+            _ = File.ReadAllText(reportTemplatePath);
+            error = null;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            error = string.Concat("error reading file: ", DescribeGoFileError(reportTemplatePath, ex));
+            return false;
+        }
+    }
+
+    static string DescribeGoFileError(string path, Exception exception, bool creating = false)
+    {
+        bool windows = OperatingSystem.IsWindows();
+        if (Directory.Exists(path))
+        {
+            // Go opens a directory for reading and fails on the read; creating a file over a directory fails on open.
+            return (creating, windows) switch
+            {
+                (true, true) => $"open {path}: Access is denied.",
+                (true, false) => $"open {path}: is a directory",
+                (false, true) => $"read {path}: Incorrect function.",
+                (false, false) => $"read {path}: is a directory",
+            };
+        }
+
+        string reason = exception switch
+        {
+            FileNotFoundException => windows ? "The system cannot find the file specified." : "no such file or directory",
+            DirectoryNotFoundException => windows ? "The system cannot find the path specified." : "no such file or directory",
+            UnauthorizedAccessException => windows ? "Access is denied." : "permission denied",
+            _ => exception.Message,
+        };
+        return $"open {path}: {reason}";
+    }
+
     static bool TryWriteReport(
         IReadOnlyList<Finding> findings,
         IReadOnlyList<SecretRule> rules,
@@ -205,14 +351,15 @@ internal static partial class Program
         bool nativeReportFormats = false,
         bool scanComplete = true)
     {
+        // Gitleaks builds no reporter without a report path, so it never reads the format or template.
+        if (!nativeReportFormats && string.IsNullOrEmpty(reportPath))
+        {
+            return true;
+        }
+
         if (!TryResolveReportFormat(reportPath, reportFormat, reportTemplatePath, nativeReportFormats, out string? resolvedReportFormat))
         {
             return false;
-        }
-
-        if (!nativeReportFormats && string.IsNullOrWhiteSpace(reportPath))
-        {
-            return true;
         }
 
         string report;
@@ -247,8 +394,7 @@ internal static partial class Program
         {
             try
             {
-                Console.Out.Write(report);
-                Console.Out.Flush();
+                StandardOutputText.Write(report);
                 return true;
             }
             catch (IOException ex)
@@ -265,7 +411,7 @@ internal static partial class Program
                 return false;
             }
 
-            File.WriteAllText(reportPath, report);
+            File.WriteAllBytes(reportPath, GitleaksText.GetBytes(report));
             if (announceReportPath)
             {
                 Console.Error.WriteLine($"report written: {reportPath}");

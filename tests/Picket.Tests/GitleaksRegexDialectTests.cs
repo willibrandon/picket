@@ -236,6 +236,9 @@ public sealed class GitleaksRegexDialectTests
     /// <summary>
     /// Verifies complementary ASCII classes consume malformed UTF-8 bytes like Go regexp.
     /// </summary>
+    /// <remarks>
+    /// Gitleaks-compatible findings keep the byte as U+DCFF so reports can write it as Gitleaks does.
+    /// </remarks>
     [TestMethod]
     public void ScanComplementaryPerlClassMatchesMalformedUtf8()
     {
@@ -250,9 +253,9 @@ public sealed class GitleaksRegexDialectTests
 
         Assert.HasCount(1, findings);
         Finding finding = findings[0];
-        Assert.AreEqual("\uFFFD", finding.Match);
-        Assert.AreEqual("\uFFFD", finding.Secret);
-        Assert.AreEqual("\uFFFD", finding.Line);
+        Assert.AreEqual("\uDCFF", finding.Match);
+        Assert.AreEqual("\uDCFF", finding.Secret);
+        Assert.AreEqual("\uDCFF", finding.Line);
         Assert.AreEqual(1, finding.StartLine);
         Assert.AreEqual(1, finding.EndLine);
         Assert.AreEqual(1, finding.StartColumn);
@@ -263,6 +266,10 @@ public sealed class GitleaksRegexDialectTests
     /// <summary>
     /// Verifies malformed UTF-8 matches retain the original line and byte position.
     /// </summary>
+    /// <remarks>
+    /// Gitleaks 8.30.1 reports 2:2-2:2 with the line <c>a\n\xFFZ</c>: a match that starts on an unterminated final line
+    /// takes its line from the start of the input.
+    /// </remarks>
     [TestMethod]
     public void ScanMapsMalformedUtf8MatchToOriginalPosition()
     {
@@ -279,8 +286,8 @@ public sealed class GitleaksRegexDialectTests
 
         Assert.HasCount(1, findings);
         Finding finding = findings[0];
-        Assert.AreEqual(replacement, finding.Secret);
-        Assert.AreEqual(string.Concat(replacement, "Z"), finding.Line);
+        Assert.AreEqual("\uDCFF", finding.Secret);
+        Assert.AreEqual("a\n\uDCFFZ", finding.Line);
         Assert.AreEqual(2, finding.StartLine);
         Assert.AreEqual(2, finding.EndLine);
         Assert.AreEqual(2, finding.StartColumn);

@@ -1,0 +1,3 @@
+examples:
+  - Endpoint=sb://picket.example.invalid/;SharedAccessKeyName=Listen;SharedAccessKey=WnE4UnZUM21XcDZLcysxMzU3OTI0NjgwL0xkTmhZY1E=
+  - done

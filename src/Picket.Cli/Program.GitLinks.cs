@@ -51,6 +51,7 @@ internal static partial class Program
             isCancellationRequested: () => IsTimedOut(timeoutTimestamp))
         {
             EnableNativeDetectors = nativeMode,
+            EnableNativeDecoding = nativeMode,
             EnableNativePredicates = nativeMode,
             EnableRandomnessScoring = nativeMode,
             EvaluateContentRules = !fragment.IsBinary,

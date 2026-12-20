@@ -57,7 +57,8 @@ internal static class ArchiveReader
         Func<string, bool>? isPathAllowed,
         Action<string>? warningSink,
         Func<bool>? isCancellationRequested,
-        List<ArchiveEntry> entries)
+        List<ArchiveEntry> entries,
+        Action<string>? skippedArchiveSink = null)
     {
         if (maxArchiveDepth <= 0)
         {
@@ -76,7 +77,13 @@ internal static class ArchiveReader
             }
 
             stream.Position = 0;
-            var budget = new ArchiveReadBudget(maxArchiveEntries, maxArchiveBytes, maxArchiveCompressionRatio, isCancellationRequested, warningSink);
+            var budget = new ArchiveReadBudget(
+                maxArchiveEntries,
+                maxArchiveBytes,
+                maxArchiveCompressionRatio,
+                isCancellationRequested,
+                warningSink,
+                skippedArchiveSink);
             AddEntries(displayPath, stream, archiveKind, maxArchiveDepth, maxEntryBytes, isPathAllowed, budget, entries, archiveDepth: 1);
             return true;
         }
@@ -97,7 +104,8 @@ internal static class ArchiveReader
         Func<string, bool>? isPathAllowed,
         Action<string>? warningSink,
         Func<bool>? isCancellationRequested,
-        List<ArchiveEntry> entries)
+        List<ArchiveEntry> entries,
+        Action<string>? skippedArchiveSink = null)
     {
         if (maxArchiveDepth <= 0)
         {
@@ -113,7 +121,13 @@ internal static class ArchiveReader
         try
         {
             using var stream = new MemoryStream(content, writable: false);
-            var budget = new ArchiveReadBudget(maxArchiveEntries, maxArchiveBytes, maxArchiveCompressionRatio, isCancellationRequested, warningSink);
+            var budget = new ArchiveReadBudget(
+                maxArchiveEntries,
+                maxArchiveBytes,
+                maxArchiveCompressionRatio,
+                isCancellationRequested,
+                warningSink,
+                skippedArchiveSink);
             AddEntries(displayPath, stream, archiveKind, maxArchiveDepth, maxEntryBytes, isPathAllowed, budget, entries, archiveDepth: 1);
             return true;
         }
@@ -327,6 +341,7 @@ internal static class ArchiveReader
             int innerArchiveDepth = IsCompressedArchiveKind(innerArchiveKind) ? archiveDepth + 1 : archiveDepth;
             if (innerArchiveDepth > maxArchiveDepth)
             {
+                budget.ReportSkippedArchive(displayPath);
                 return;
             }
 
@@ -380,6 +395,7 @@ internal static class ArchiveReader
             int innerArchiveDepth = IsCompressedArchiveKind(innerArchiveKind) ? archiveDepth + 1 : archiveDepth;
             if (innerArchiveDepth > maxArchiveDepth)
             {
+                budget.ReportSkippedArchive(displayPath);
                 return;
             }
 
@@ -421,6 +437,7 @@ internal static class ArchiveReader
 
         if (archiveDepth >= maxArchiveDepth)
         {
+            budget.ReportSkippedArchive(entryDisplayPath);
             return;
         }
 

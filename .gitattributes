@@ -7,3 +7,8 @@
 *.png binary
 *.snk binary
 *.zip binary
+
+# Byte-exact oracle fixtures that hold bytes which are not valid UTF-8.
+tests/fixtures/oracle-inputs/decoded-positions/source.txt -text
+tests/fixtures/oracles/decoded-positions/*.csv -text
+tests/fixtures/oracles/decoded-positions-template/*.template -text

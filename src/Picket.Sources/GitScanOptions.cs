@@ -17,6 +17,7 @@ namespace Picket.Sources;
 /// <param name="isCancellationRequested">An optional predicate that stops enumeration when it returns <see langword="true" />.</param>
 /// <param name="identifyArchivesByContent">A value indicating whether binary archives are identified from content instead of Gitleaks-compatible path names.</param>
 /// <param name="reportBinaryFiles">A value indicating whether added non-archive binary files are yielded as binary fragments so path-only rules can evaluate them.</param>
+/// <param name="skippedArchiveSink">An optional callback that receives the path of each archive skipped because it exceeds <paramref name="maxArchiveDepth" />.</param>
 public sealed class GitScanOptions(
     string root,
     string? logOptions = null,
@@ -31,7 +32,8 @@ public sealed class GitScanOptions(
     int maxArchiveCompressionRatio = ArchiveScanDefaults.DefaultMaxCompressionRatio,
     Func<bool>? isCancellationRequested = null,
     bool identifyArchivesByContent = false,
-    bool reportBinaryFiles = false)
+    bool reportBinaryFiles = false,
+    Action<string>? skippedArchiveSink = null)
 {
     /// <summary>
     /// Gets the full git repository path.
@@ -96,6 +98,8 @@ public sealed class GitScanOptions(
     internal Func<string, bool>? IsPathAllowed { get; } = isPathAllowed;
 
     internal Action<string>? WarningSink { get; } = warningSink;
+
+    internal Action<string>? SkippedArchiveSink { get; } = skippedArchiveSink;
 
     internal Func<bool>? IsCancellationRequested { get; } = isCancellationRequested;
 

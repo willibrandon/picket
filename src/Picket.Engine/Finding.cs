@@ -3,6 +3,14 @@ namespace Picket.Engine;
 /// <summary>
 /// Represents a detected secret finding using the Gitleaks-compatible field model.
 /// </summary>
+/// <remarks>
+/// Source bytes that are not valid UTF-8 appear in <see cref="Line" />, <see cref="Match" />, and
+/// <see cref="Secret" /> as U+FFFD when <see cref="PositionKind" /> is
+/// <see cref="FindingPositionKind.UnicodeCodePointsExclusive" />. Gitleaks-compatible findings instead keep each such byte
+/// as the lone low surrogate U+DC80 through U+DCFF whose low byte is the source byte, so compatibility reports can write
+/// the bytes Gitleaks writes. Encoders that do not recognize the escape, such as <see cref="System.Text.Encoding.UTF8" />,
+/// write it as U+FFFD.
+/// </remarks>
 /// <param name="ruleID">The rule identifier.</param>
 /// <param name="description">The rule description.</param>
 /// <param name="startLine">The one-based start line.</param>

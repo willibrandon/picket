@@ -12,7 +12,7 @@ public sealed class SecretScanner
     /// <summary>
     /// Gets the stable version of matching behavior that participates in cache and checkpoint identities.
     /// </summary>
-    public const string MatchingBehaviorVersion = "picket.matching.v11";
+    public const string MatchingBehaviorVersion = "picket.matching.v12";
 
     private static readonly List<CompiledAllowlist> s_emptyAllowlists = [];
 
@@ -80,6 +80,10 @@ public sealed class SecretScanner
         Dictionary<string, List<Finding>>? requiredFindingsByRuleId =
             CreateRequiredFindingsByRuleId(request.RuleSet);
 
+        // Gitleaks correlates a composite rule with the evidence found in the same decoding pass (detect/detect.go
+        // processRequiredRules); native scans correlate evidence from every pass once all passes complete.
+        bool correlateRequiredFindingsPerPass = !request.EnableNativeDecoding && requiredFindingsByRuleId is not null;
+        List<Finding> passFindings = correlateRequiredFindingsPerPass ? [] : findings;
         ScanPass(
             originalInput,
             originalInput,
@@ -94,32 +98,53 @@ public sealed class SecretScanner
             maxTargetBytes,
             request.SymlinkFile,
             blobIdentity,
-            findings,
+            passFindings,
             requiredFindingsByRuleId,
+            correlateRequiredFindingsPerPass,
             request.EnableNativeDetectors,
             request.EnableNativePredicates,
             request.EnableRandomnessScoring,
             request.EvaluateContentRules,
             predicateContext,
             isCancellationRequested);
+        if (correlateRequiredFindingsPerPass)
+        {
+            CompletePass(passFindings, findings, request.RuleSet, requiredFindingsByRuleId!, request.PositionKind);
+        }
 
+        Dictionary<string, List<Finding>>? unresolvedRequiredFindingsByRuleId =
+            correlateRequiredFindingsPerPass ? null : requiredFindingsByRuleId;
+
+        // Gitleaks decodes text that is too large to scan, because a decoded pass is shorter and may fit the limit; each
+        // pass checks its own size (detect/detect.go detectRule).
         if (request.MaxDecodeDepth == 0
             || !request.EvaluateContentRules
-            || IsTooLargeForContentScan(originalInput.Length, maxTargetBytes)
+            || (request.EnableNativeDecoding && IsTooLargeForContentScan(originalInput.Length, maxTargetBytes))
             || IsCancellationRequested(isCancellationRequested))
         {
-            return CompleteScan(request, findings, requiredFindingsByRuleId);
+            return CompleteScan(request, findings, unresolvedRequiredFindingsByRuleId);
         }
 
         DecodedInput? current = null;
         for (int depth = 0; depth < request.MaxDecodeDepth; depth++)
         {
-            bool enableCSharpStringConcatenation = depth == 0
-                && request.EnableCSharpStringConcatenation
-                && IsCSharpSourceFile(request.FileName);
-            DecodedInput? decoded = depth == 0
-                ? SecretDecoder.DecodeOriginal(originalInput, enableCSharpStringConcatenation)
-                : SecretDecoder.Decode(current!, enableCSharpStringConcatenation);
+            DecodedInput? decoded;
+            if (request.EnableNativeDecoding)
+            {
+                bool enableCSharpStringConcatenation = depth == 0
+                    && request.EnableCSharpStringConcatenation
+                    && IsCSharpSourceFile(request.FileName);
+                decoded = depth == 0
+                    ? SecretDecoder.DecodeOriginal(originalInput, enableCSharpStringConcatenation)
+                    : SecretDecoder.Decode(current!, enableCSharpStringConcatenation);
+            }
+            else
+            {
+                decoded = depth == 0
+                    ? GitleaksDecoder.DecodeOriginal(originalInput)
+                    : GitleaksDecoder.Decode(current!);
+            }
+
             if (decoded is null)
             {
                 break;
@@ -139,15 +164,21 @@ public sealed class SecretScanner
                 maxTargetBytes,
                 request.SymlinkFile,
                 blobIdentity,
-                findings,
+                passFindings,
                 requiredFindingsByRuleId,
+                correlateRequiredFindingsPerPass,
                 request.EnableNativeDetectors,
                 request.EnableNativePredicates,
                 request.EnableRandomnessScoring,
                 evaluateContentRules: true,
                 predicateContext,
                 isCancellationRequested);
-            if (IsTooLargeForContentScan(decoded.Bytes.Length, maxTargetBytes)
+            if (correlateRequiredFindingsPerPass)
+            {
+                CompletePass(passFindings, findings, request.RuleSet, requiredFindingsByRuleId!, request.PositionKind);
+            }
+
+            if ((request.EnableNativeDecoding && IsTooLargeForContentScan(decoded.Bytes.Length, maxTargetBytes))
                 || IsCancellationRequested(isCancellationRequested))
             {
                 break;
@@ -156,7 +187,7 @@ public sealed class SecretScanner
             current = decoded;
         }
 
-        return CompleteScan(request, findings, requiredFindingsByRuleId);
+        return CompleteScan(request, findings, unresolvedRequiredFindingsByRuleId);
     }
 
     private static List<Finding> CompleteScan(
@@ -167,13 +198,32 @@ public sealed class SecretScanner
         List<Finding> resolvedFindings = ResolveRequiredFindings(
             findings,
             request.RuleSet,
-            requiredFindingsByRuleId);
+            requiredFindingsByRuleId,
+            request.PositionKind);
         List<Finding> completedFindings = request.EnableRandomnessScoring
             ? SecretRandomnessFindingProcessor.Apply(resolvedFindings, request.RuleSet)
             : resolvedFindings;
         return request.EnableNativeDetectors
             ? ApplyNativeFindingPrecedence(completedFindings, request.RuleSet)
             : ApplyGitleaksGenericRulePrecedence(completedFindings);
+    }
+
+    /// <summary>
+    /// Correlates the composite-rule findings of one decoding pass with the evidence found in that pass.
+    /// </summary>
+    private static void CompletePass(
+        List<Finding> passFindings,
+        List<Finding> findings,
+        CompiledRuleSet ruleSet,
+        Dictionary<string, List<Finding>> requiredFindingsByRuleId,
+        FindingPositionKind positionKind)
+    {
+        findings.AddRange(ResolveRequiredFindings(passFindings, ruleSet, requiredFindingsByRuleId, positionKind));
+        passFindings.Clear();
+        foreach (List<Finding> requiredFindings in requiredFindingsByRuleId.Values)
+        {
+            requiredFindings.Clear();
+        }
     }
 
     private static Dictionary<string, List<Finding>>? CreateRequiredFindingsByRuleId(
@@ -355,6 +405,7 @@ public sealed class SecretScanner
         SourceBlobIdentity blobIdentity,
         List<Finding> findings,
         Dictionary<string, List<Finding>>? requiredFindingsByRuleId,
+        bool scanRequiredRulesWithoutKeywords,
         bool enableNativeDetectors,
         bool enableNativePredicates,
         bool enableRandomnessScoring,
@@ -371,6 +422,7 @@ public sealed class SecretScanner
             ? stackalloc bool[ruleCount]
             : new bool[ruleCount];
         ruleSet.KeywordPrefilter.PopulateCandidates(input, keywordCandidates);
+        bool hasCompositeFindings = false;
         for (int ruleIndex = 0; ruleIndex < ruleCount; ruleIndex++)
         {
             CompiledRule compiledRule = ruleSet.CompiledRules[ruleIndex];
@@ -434,6 +486,7 @@ public sealed class SecretScanner
             }
 
             requiredRuleFindings?.AddRange(ruleFindings);
+            hasCompositeFindings |= compiledRule.Rule.RequiredRules.Count != 0 && ruleFindings.Count != 0;
             if (!compiledRule.Rule.SkipReport)
             {
                 findings.AddRange(ruleFindings);
@@ -443,6 +496,50 @@ public sealed class SecretScanner
             {
                 return;
             }
+        }
+
+        // Gitleaks looks for required evidence without checking the required rule's keywords, so a composite finding
+        // can be satisfied by a rule whose keywords the pass does not contain.
+        if (!scanRequiredRulesWithoutKeywords || !hasCompositeFindings || requiredFindingsByRuleId is null)
+        {
+            return;
+        }
+
+        for (int ruleIndex = 0; ruleIndex < ruleCount; ruleIndex++)
+        {
+            CompiledRule compiledRule = ruleSet.CompiledRules[ruleIndex];
+            if (keywordCandidates[ruleIndex]
+                || !requiredFindingsByRuleId.TryGetValue(compiledRule.Rule.Id, out List<Finding>? requiredRuleFindings)
+                || IsCommitOrPathAllowed(compiledRule.Allowlists, fileNameBytes, windowsFileNameBytes, commit))
+            {
+                continue;
+            }
+
+            if (IsCancellationRequested(isCancellationRequested))
+            {
+                return;
+            }
+
+            requiredRuleFindings.AddRange(ScanCompiledRule(
+                input,
+                originalInput,
+                originalLineIndex,
+                decodedInput,
+                fileName,
+                fileNameBytes,
+                windowsFileNameBytes,
+                GetGlobalAllowlists(ruleSet, compiledRule),
+                ignoreGitleaksAllow,
+                commit,
+                maxTargetBytes,
+                symlinkFile,
+                blobIdentity,
+                compiledRule,
+                detectorContext,
+                includeSkipReport: true,
+                enableRandomnessScoring,
+                evaluateContentRules,
+                isCancellationRequested));
         }
     }
 
@@ -654,7 +751,8 @@ public sealed class SecretScanner
     private static List<Finding> ResolveRequiredFindings(
         List<Finding> findings,
         CompiledRuleSet ruleSet,
-        Dictionary<string, List<Finding>>? requiredFindingsByRuleId)
+        Dictionary<string, List<Finding>>? requiredFindingsByRuleId,
+        FindingPositionKind positionKind)
     {
         if (findings.Count == 0 || requiredFindingsByRuleId is null)
         {
@@ -688,6 +786,7 @@ public sealed class SecretScanner
                 finding,
                 requiredRules,
                 requiredFindingsByRuleId,
+                positionKind,
                 out List<RequiredFinding>? requiredFindings))
             {
                 resolvedFindings.Add(finding.WithRequiredFindings(requiredFindings));
@@ -701,6 +800,7 @@ public sealed class SecretScanner
         Finding primaryFinding,
         IReadOnlyList<SecretRequiredRule> requiredRules,
         Dictionary<string, List<Finding>> requiredFindingsByRuleId,
+        FindingPositionKind positionKind,
         out List<RequiredFinding> supportingFindings)
     {
         supportingFindings = [];
@@ -714,7 +814,7 @@ public sealed class SecretScanner
 
             foreach (Finding requiredFinding in requiredFindings)
             {
-                if (IsWithinProximity(primaryFinding, requiredFinding, requiredRule))
+                if (IsWithinProximity(primaryFinding, requiredFinding, requiredRule, positionKind))
                 {
                     foundRuleIds.Add(requiredRule.Id);
                     supportingFindings.Add(new RequiredFinding(
@@ -749,7 +849,18 @@ public sealed class SecretScanner
             : s_emptyAllowlists;
     }
 
-    private static bool IsWithinProximity(Finding primaryFinding, Finding requiredFinding, SecretRequiredRule requiredRule)
+    /// <summary>
+    /// Returns whether required evidence is close enough to a composite-rule finding.
+    /// </summary>
+    /// <remarks>
+    /// Gitleaks compares start columns whatever lines the findings start on (detect/detect.go withinProximity). Native
+    /// Unicode columns compare only when both findings start on the same line.
+    /// </remarks>
+    private static bool IsWithinProximity(
+        Finding primaryFinding,
+        Finding requiredFinding,
+        SecretRequiredRule requiredRule,
+        FindingPositionKind positionKind)
     {
         if (requiredRule.WithinLines is null && requiredRule.WithinColumns is null)
         {
@@ -767,7 +878,8 @@ public sealed class SecretScanner
             return true;
         }
 
-        return primaryFinding.StartLine == requiredFinding.StartLine
+        return (positionKind == FindingPositionKind.GitleaksUtf8BytesInclusive
+                || primaryFinding.StartLine == requiredFinding.StartLine)
             && Math.Abs(primaryFinding.StartColumn - requiredFinding.StartColumn) <= withinColumns;
     }
 
@@ -798,14 +910,15 @@ public sealed class SecretScanner
                 return;
             }
 
-            if (!TryMapMatch(
+            if (!TryReportMatch(
+                input,
+                originalInput,
+                originalLineIndex,
                 decodedInput,
                 matchStart,
                 matchEnd,
-                out int reportStart,
-                out int reportEnd,
-                out IReadOnlyList<string> decodeTags,
-                out IReadOnlyList<string> decodePath))
+                matchEnd,
+                out ReportedMatch reportedMatch))
             {
                 offset = AdvanceAfterMatch(matchStart, matchEnd, input.Length);
                 continue;
@@ -821,20 +934,20 @@ public sealed class SecretScanner
             }
 
             ReadOnlySpan<byte> reportInput = decodedInput is null ? input : originalInput;
-            SourcePosition start = originalLineIndex.FromOffset(reportStart);
-            SourcePosition end = originalLineIndex.FromExclusiveEndOffset(reportStart, reportEnd);
+            SourcePosition start = reportedMatch.Start;
+            SourcePosition end = reportedMatch.End;
             ReadOnlySpan<byte> matchBytes = input[matchStart..matchEnd];
-            ReadOnlySpan<byte> lineBytes = ExtractLineSpan(reportInput, reportStart, reportEnd);
-            ReadOnlySpan<byte> allowlistLineBytes = ExtractLineSpan(input, matchStart, matchEnd);
+            ReadOnlySpan<byte> lineBytes = reportInput[reportedMatch.LineStart..reportedMatch.LineEnd];
+            ReadOnlySpan<byte> allowlistLineBytes = input[reportedMatch.AllowlistLineStart..reportedMatch.AllowlistLineEnd];
             if (!ignoreGitleaksAllow && ContainsGitleaksAllow(lineBytes))
             {
                 offset = AdvanceAfterMatch(matchStart, matchEnd, input.Length);
                 continue;
             }
 
-            string matchText = DecodeReportText(matchBytes);
-            string secretText = DecodeReportText(secretBytes);
-            string lineText = DecodeReportText(lineBytes);
+            string matchText = DecodeReportText(matchBytes, originalLineIndex.PositionKind);
+            string secretText = DecodeReportText(secretBytes, originalLineIndex.PositionKind);
+            string lineText = DecodeReportText(lineBytes, originalLineIndex.PositionKind);
             if (IsAllowed(
                 globalAllowlists,
                 compiledRule.Allowlists,
@@ -867,15 +980,15 @@ public sealed class SecretScanner
                 string.Empty,
                 string.Empty,
                 string.Empty,
-                CombineTags(rule.Tags, decodeTags),
+                CombineTags(rule.Tags, reportedMatch.DecodeTags),
                 CreateFingerprint(commit, fileName, rule.Id, start.Line),
                 lineText,
                 blobSha256: blobIdentity.Sha256,
-                decodePath: decodePath,
+                decodePath: reportedMatch.DecodePath,
                 randomness: CreateRandomnessAssessment(entropyBytes, enableRandomnessScoring),
                 positionKind: originalLineIndex.PositionKind)
             {
-                SecretLocation = CreateSecretLocation(decodedInput, originalLineIndex, secretStart, secretEnd, reportStart, reportEnd),
+                SecretLocation = CreateSecretLocation(decodedInput, originalLineIndex, secretStart, secretEnd, reportedMatch.ReportStart, reportedMatch.ReportEnd),
             });
 
             offset = AdvanceAfterMatch(matchStart, matchEnd, input.Length);
@@ -909,14 +1022,15 @@ public sealed class SecretScanner
                 return;
             }
 
-            if (!TryMapMatch(
+            if (!TryReportMatch(
+                input,
+                originalInput,
+                originalLineIndex,
                 decodedInput,
                 matchStart,
                 matchEnd,
-                out int reportStart,
-                out int reportEnd,
-                out IReadOnlyList<string> decodeTags,
-                out IReadOnlyList<string> decodePath))
+                matchEnd,
+                out ReportedMatch reportedMatch))
             {
                 offset = AdvanceAfterMatch(matchStart, matchEnd, input.Length);
                 continue;
@@ -932,18 +1046,18 @@ public sealed class SecretScanner
             }
 
             ReadOnlySpan<byte> reportInput = decodedInput is null ? input : originalInput;
-            SourcePosition start = originalLineIndex.FromOffset(reportStart);
-            SourcePosition end = originalLineIndex.FromExclusiveEndOffset(reportStart, reportEnd);
-            ReadOnlySpan<byte> lineBytes = ExtractLineSpan(reportInput, reportStart, reportEnd);
-            ReadOnlySpan<byte> allowlistLineBytes = ExtractLineSpan(input, matchStart, matchEnd);
+            SourcePosition start = reportedMatch.Start;
+            SourcePosition end = reportedMatch.End;
+            ReadOnlySpan<byte> lineBytes = reportInput[reportedMatch.LineStart..reportedMatch.LineEnd];
+            ReadOnlySpan<byte> allowlistLineBytes = input[reportedMatch.AllowlistLineStart..reportedMatch.AllowlistLineEnd];
             if (!ignoreGitleaksAllow && ContainsGitleaksAllow(lineBytes))
             {
                 offset = AdvanceAfterMatch(matchStart, matchEnd, input.Length);
                 continue;
             }
 
-            string matchText = DecodeReportText(secretBytes);
-            string lineText = DecodeReportText(lineBytes);
+            string matchText = DecodeReportText(secretBytes, originalLineIndex.PositionKind);
+            string lineText = DecodeReportText(lineBytes, originalLineIndex.PositionKind);
             if (IsAllowed(
                 globalAllowlists,
                 compiledRule.Allowlists,
@@ -976,15 +1090,15 @@ public sealed class SecretScanner
                 string.Empty,
                 string.Empty,
                 string.Empty,
-                CombineTags(rule.Tags, decodeTags),
+                CombineTags(rule.Tags, reportedMatch.DecodeTags),
                 CreateFingerprint(commit, fileName, rule.Id, start.Line),
                 lineText,
                 blobSha256: blobIdentity.Sha256,
-                decodePath: decodePath,
+                decodePath: reportedMatch.DecodePath,
                 randomness: CreateRandomnessAssessment(entropyBytes, enableRandomnessScoring),
                 positionKind: originalLineIndex.PositionKind)
             {
-                SecretLocation = CreateSecretLocation(decodedInput, originalLineIndex, matchStart, matchEnd, reportStart, reportEnd),
+                SecretLocation = CreateSecretLocation(decodedInput, originalLineIndex, matchStart, matchEnd, reportedMatch.ReportStart, reportedMatch.ReportEnd),
             });
 
             offset = AdvanceAfterMatch(matchStart, matchEnd, input.Length);
@@ -1021,14 +1135,15 @@ public sealed class SecretScanner
 
             NativeDetectorMatch match = matches[i];
             if (!IsValidDetectorMatch(match, input.Length)
-                || !TryMapMatch(
+                || !TryReportMatch(
+                    input,
+                    originalInput,
+                    originalLineIndex,
                     decodedInput,
                     match.MatchStart,
                     match.MatchEnd,
-                    out int reportStart,
-                    out int reportEnd,
-                    out IReadOnlyList<string> decodeTags,
-                    out IReadOnlyList<string> decodePath))
+                    match.MatchEnd,
+                    out ReportedMatch reportedMatch))
             {
                 continue;
             }
@@ -1041,12 +1156,12 @@ public sealed class SecretScanner
             }
 
             ReadOnlySpan<byte> reportInput = decodedInput is null ? input : originalInput;
-            SourcePosition start = originalLineIndex.FromOffset(reportStart);
-            SourcePosition end = originalLineIndex.FromExclusiveEndOffset(reportStart, reportEnd);
+            SourcePosition start = reportedMatch.Start;
+            SourcePosition end = reportedMatch.End;
             ReadOnlySpan<byte> matchBytes = input[match.MatchStart..match.MatchEnd];
             ReadOnlySpan<byte> secretBytes = input[match.SecretStart..match.SecretEnd];
-            ReadOnlySpan<byte> lineBytes = ExtractLineSpan(reportInput, reportStart, reportEnd);
-            ReadOnlySpan<byte> allowlistLineBytes = ExtractLineSpan(input, match.MatchStart, match.MatchEnd);
+            ReadOnlySpan<byte> lineBytes = reportInput[reportedMatch.LineStart..reportedMatch.LineEnd];
+            ReadOnlySpan<byte> allowlistLineBytes = input[reportedMatch.AllowlistLineStart..reportedMatch.AllowlistLineEnd];
             if (!ignoreGitleaksAllow && ContainsGitleaksAllow(lineBytes))
             {
                 continue;
@@ -1084,15 +1199,15 @@ public sealed class SecretScanner
                 string.Empty,
                 string.Empty,
                 string.Empty,
-                CombineTags(rule.Tags, CombineTags(decodeTags, detectorTags)),
+                CombineTags(rule.Tags, CombineTags(reportedMatch.DecodeTags, detectorTags)),
                 CreateFingerprint(commit, fileName, rule.Id, start.Line),
-                DecodeReportText(lineBytes),
+                DecodeReportText(lineBytes, originalLineIndex.PositionKind),
                 blobSha256: blobIdentity.Sha256,
-                decodePath: CombineDecodePaths(decodePath, match.DecodePath),
+                decodePath: CombineDecodePaths(reportedMatch.DecodePath, match.DecodePath),
                 randomness: CreateRandomnessAssessment(entropyBytes, enableRandomnessScoring),
                 positionKind: originalLineIndex.PositionKind)
             {
-                SecretLocation = CreateSecretLocation(decodedInput, originalLineIndex, match.SecretStart, match.SecretEnd, reportStart, reportEnd),
+                SecretLocation = CreateSecretLocation(decodedInput, originalLineIndex, match.SecretStart, match.SecretEnd, reportedMatch.ReportStart, reportedMatch.ReportEnd),
             });
         }
     }
@@ -1135,14 +1250,15 @@ public sealed class SecretScanner
             ReadOnlySpan<byte> rawMatchBytes = match.Value(input);
             ReadOnlySpan<byte> matchBytes = TrimLineFeeds(rawMatchBytes, out int trimmedMatchStart);
             int effectiveMatchEnd = match.Start + matchBytes.Length;
-            if (!TryMapMatch(
+            if (!TryReportMatch(
+                input,
+                originalInput,
+                originalLineIndex,
                 decodedInput,
                 match.Start,
+                match.End,
                 effectiveMatchEnd,
-                out int reportStart,
-                out int reportEnd,
-                out IReadOnlyList<string> decodeTags,
-                out IReadOnlyList<string> decodePath))
+                out ReportedMatch reportedMatch))
             {
                 offset = AdvanceAfterMatch(match, input.Length);
                 continue;
@@ -1165,19 +1281,19 @@ public sealed class SecretScanner
             }
 
             ReadOnlySpan<byte> reportInput = decodedInput is null ? input : originalInput;
-            SourcePosition start = originalLineIndex.FromOffset(reportStart);
-            SourcePosition end = originalLineIndex.FromExclusiveEndOffset(reportStart, reportEnd);
-            ReadOnlySpan<byte> lineBytes = ExtractLineSpan(reportInput, reportStart, reportEnd);
-            ReadOnlySpan<byte> allowlistLineBytes = ExtractLineSpan(input, match.Start, effectiveMatchEnd);
+            SourcePosition start = reportedMatch.Start;
+            SourcePosition end = reportedMatch.End;
+            ReadOnlySpan<byte> lineBytes = reportInput[reportedMatch.LineStart..reportedMatch.LineEnd];
+            ReadOnlySpan<byte> allowlistLineBytes = input[reportedMatch.AllowlistLineStart..reportedMatch.AllowlistLineEnd];
             if (!ignoreGitleaksAllow && ContainsGitleaksAllow(lineBytes))
             {
                 offset = AdvanceAfterMatch(match, input.Length);
                 continue;
             }
 
-            string matchText = DecodeReportText(matchBytes);
-            string secretText = DecodeReportText(secretBytes);
-            string lineText = DecodeReportText(lineBytes);
+            string matchText = DecodeReportText(matchBytes, originalLineIndex.PositionKind);
+            string secretText = DecodeReportText(secretBytes, originalLineIndex.PositionKind);
+            string lineText = DecodeReportText(lineBytes, originalLineIndex.PositionKind);
             if (IsAllowed(
                 globalAllowlists,
                 compiledRule.Allowlists,
@@ -1210,19 +1326,135 @@ public sealed class SecretScanner
                 string.Empty,
                 string.Empty,
                 string.Empty,
-                CombineTags(rule.Tags, decodeTags),
+                CombineTags(rule.Tags, reportedMatch.DecodeTags),
                 CreateFingerprint(commit, fileName, rule.Id, start.Line),
                 lineText,
                 blobSha256: blobIdentity.Sha256,
-                decodePath: decodePath,
+                decodePath: reportedMatch.DecodePath,
                 randomness: CreateRandomnessAssessment(entropyBytes, enableRandomnessScoring),
                 positionKind: originalLineIndex.PositionKind)
             {
-                SecretLocation = CreateSecretLocation(decodedInput, originalLineIndex, secretStart, secretEnd, reportStart, reportEnd),
+                SecretLocation = CreateSecretLocation(decodedInput, originalLineIndex, secretStart, secretEnd, reportedMatch.ReportStart, reportedMatch.ReportEnd),
             });
 
             offset = AdvanceAfterMatch(match, input.Length);
         }
+    }
+
+    /// <summary>
+    /// Maps a match in the scanned pass to its reported source position, reported line, and allowlist line.
+    /// </summary>
+    /// <param name="input">The text of the scanned pass.</param>
+    /// <param name="originalInput">The original source text.</param>
+    /// <param name="originalLineIndex">The line index of the original source.</param>
+    /// <param name="decodedInput">The decoded pass, or <see langword="null" /> for the original text.</param>
+    /// <param name="matchStart">The match start in the scanned pass.</param>
+    /// <param name="matchEnd">The exclusive match end in the scanned pass.</param>
+    /// <param name="trimmedMatchEnd">The exclusive match end after trailing line feeds are trimmed.</param>
+    /// <param name="reportedMatch">The reported location.</param>
+    /// <returns><see langword="false" /> when a decoded-pass match touches no value decoded in that pass.</returns>
+    /// <remarks>
+    /// Gitleaks reports an undecoded match up to the end of its trimmed text, and a decoded match by mapping its whole
+    /// range through the decoded values it overlaps or touches. Line allowlists read the reported line of an undecoded
+    /// match and the decoded line of a decoded match. Gitleaks positions also reproduce Gitleaks' line arithmetic.
+    /// </remarks>
+    private static bool TryReportMatch(
+        ReadOnlySpan<byte> input,
+        ReadOnlySpan<byte> originalInput,
+        SourceLineIndex originalLineIndex,
+        DecodedInput? decodedInput,
+        int matchStart,
+        int matchEnd,
+        int trimmedMatchEnd,
+        out ReportedMatch reportedMatch)
+    {
+        int reportStart;
+        int reportEnd;
+        int allowlistLineStart = 0;
+        int allowlistLineEnd = 0;
+        IReadOnlyList<string> decodeTags;
+        IReadOnlyList<string> decodePath;
+        if (decodedInput is null)
+        {
+            reportStart = matchStart;
+            reportEnd = trimmedMatchEnd;
+            decodeTags = [];
+            decodePath = [];
+        }
+        else if (decodedInput.IsGitleaksDecoding)
+        {
+            List<DecodedSegment>? segments = GitleaksDecoder.FindTouchingSegments(decodedInput, matchStart, matchEnd);
+            if (segments is null)
+            {
+                reportedMatch = default;
+                return false;
+            }
+
+            reportStart = matchStart;
+            reportEnd = matchEnd;
+            GitleaksDecoder.MapToOriginal(segments, ref reportStart, ref reportEnd);
+            decodeTags = GitleaksDecoder.CreateTags(segments);
+            decodePath = segments[0].DecodePath;
+            GitleaksDecoder.FindCurrentLine(segments, input, out allowlistLineStart, out allowlistLineEnd);
+        }
+        else
+        {
+            if (!TryMapMatch(
+                decodedInput,
+                matchStart,
+                trimmedMatchEnd,
+                out reportStart,
+                out reportEnd,
+                out decodeTags,
+                out decodePath))
+            {
+                reportedMatch = default;
+                return false;
+            }
+
+            ExtractLineRange(input, matchStart, trimmedMatchEnd, out allowlistLineStart, out allowlistLineEnd);
+        }
+
+        ReadOnlySpan<byte> reportInput = decodedInput is null ? input : originalInput;
+        SourcePosition start;
+        SourcePosition end;
+        int lineStart;
+        int lineEnd;
+        if (originalLineIndex.PositionKind == FindingPositionKind.GitleaksUtf8BytesInclusive)
+        {
+            GitleaksSourceLocation location = originalLineIndex.GetGitleaksLocation(reportInput, reportStart, reportEnd);
+            start = location.Start;
+            end = location.End;
+            lineStart = location.LineStart;
+            lineEnd = location.LineEnd;
+        }
+        else
+        {
+            reportStart = Math.Clamp(reportStart, 0, reportInput.Length);
+            reportEnd = Math.Clamp(reportEnd, reportStart, reportInput.Length);
+            start = originalLineIndex.FromOffset(reportStart);
+            end = originalLineIndex.FromExclusiveEndOffset(reportStart, reportEnd);
+            ExtractLineRange(reportInput, reportStart, reportEnd, out lineStart, out lineEnd);
+        }
+
+        if (decodedInput is null)
+        {
+            allowlistLineStart = lineStart;
+            allowlistLineEnd = lineEnd;
+        }
+
+        reportedMatch = new ReportedMatch(
+            Math.Clamp(reportStart, 0, reportInput.Length),
+            Math.Clamp(reportEnd, Math.Clamp(reportStart, 0, reportInput.Length), reportInput.Length),
+            start,
+            end,
+            lineStart,
+            lineEnd,
+            allowlistLineStart,
+            allowlistLineEnd,
+            decodeTags,
+            decodePath);
+        return true;
     }
 
     private static bool TryMapMatch(
@@ -1683,9 +1915,12 @@ public sealed class SecretScanner
         return matchEnd;
     }
 
-    private static string DecodeReportText(ReadOnlySpan<byte> bytes)
+    private static string DecodeReportText(ReadOnlySpan<byte> bytes, FindingPositionKind positionKind)
     {
-        return Encoding.UTF8.GetString(bytes);
+        // Gitleaks-compatible findings keep bytes that are not valid UTF-8 so reports can write them as Gitleaks does.
+        return positionKind == FindingPositionKind.GitleaksUtf8BytesInclusive
+            ? GitleaksText.Decode(bytes)
+            : Encoding.UTF8.GetString(bytes);
     }
 
     private static ReadOnlySpan<byte> TrimLineFeeds(ReadOnlySpan<byte> input, out int trimmedStart)
@@ -1706,21 +1941,24 @@ public sealed class SecretScanner
         return input[start..end];
     }
 
-    private static ReadOnlySpan<byte> ExtractLineSpan(ReadOnlySpan<byte> input, int startOffset, int endOffset)
+    private static void ExtractLineRange(
+        ReadOnlySpan<byte> input,
+        int startOffset,
+        int endOffset,
+        out int lineStart,
+        out int lineEnd)
     {
-        int start = startOffset;
-        while (start > 0 && input[start - 1] != (byte)'\n')
+        lineStart = startOffset;
+        while (lineStart > 0 && input[lineStart - 1] != (byte)'\n')
         {
-            start--;
+            lineStart--;
         }
 
-        int end = Math.Max(startOffset, endOffset);
-        while (end < input.Length && input[end] != (byte)'\n')
+        lineEnd = Math.Max(startOffset, endOffset);
+        while (lineEnd < input.Length && input[lineEnd] != (byte)'\n')
         {
-            end++;
+            lineEnd++;
         }
-
-        return input[start..end];
     }
 
     private static long? GetEffectiveMaxTargetBytes(ScanRequest request)

@@ -133,13 +133,14 @@ public sealed class DirectorySource
         }
 
         FileInfo fileInfo = new(options.Root);
+        string displayPath = CreateDisplayPath(options, options.Root);
         if (options.MaxTargetBytes.HasValue && fileInfo.Length > options.MaxTargetBytes.Value)
         {
+            options.SkippedLargeFileSink?.Invoke(displayPath, fileInfo.Length);
             return [];
         }
 
         var sourceFiles = new List<SourceFile>();
-        string displayPath = CreateDisplayPath(options, options.Root);
         if (!IsPathAllowed(options.IsPathAllowed, displayPath))
         {
             string scanFullPath = options.Root;
@@ -173,9 +174,25 @@ public sealed class DirectorySource
             return;
         }
 
+        // A caller that reports oversized files checks the size here instead of in the walker, before archive detection,
+        // as Gitleaks does (sources/files.go).
+        if (options.SkippedLargeFileSink is not null && options.MaxTargetBytes is long maxTargetBytes)
+        {
+            long length = new FileInfo(fullPath).Length;
+            if (length > maxTargetBytes)
+            {
+                options.SkippedLargeFileSink(displayPath, length);
+                return;
+            }
+        }
+
         if (ArchiveReader.IsArchiveFile(fullPath, options.IdentifyArchivesByContent))
         {
-            if (options.MaxArchiveDepth > 0)
+            if (options.MaxArchiveDepth <= 0)
+            {
+                options.SkippedArchiveSink?.Invoke(displayPath);
+            }
+            else
             {
                 var entries = new List<ArchiveEntry>();
                 if (ArchiveReader.TryReadFileEntries(
@@ -189,7 +206,8 @@ public sealed class DirectorySource
                     options.IsPathAllowed,
                     options.WarningSink,
                     options.IsCancellationRequested,
-                    entries))
+                    entries,
+                    options.SkippedArchiveSink))
                 {
                     foreach (ArchiveEntry entry in entries)
                     {
@@ -217,7 +235,7 @@ public sealed class DirectorySource
             ReadGlobalGitIgnore = options.ReadGlobalGitIgnore,
             RequireGitRepository = options.ReadGitIgnoreFiles,
             Sort = FileWalkSort.FullPath,
-            MaxFileSize = options.MaxTargetBytes,
+            MaxFileSize = options.SkippedLargeFileSink is null ? options.MaxTargetBytes : null,
         };
 
         if (options.ReadPicketIgnoreFiles)

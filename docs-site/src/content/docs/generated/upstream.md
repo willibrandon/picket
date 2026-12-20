@@ -201,10 +201,48 @@ The promotion step writes normalized files under `tests/fixtures/oracles` and a
 It strips known local paths, normalizes line endings, applies the redaction map,
 normalizes volatile Gitleaks stderr timestamps and scan durations, and fails if
 promoted files still contain drive-root paths or any redaction-map secret.
-`-AllowUnredacted` is only for synthetic no-secret captures.
+`-AllowUnredacted` is only for synthetic no-secret captures. A captured file
+that is not valid UTF-8, such as a CSV or template report that keeps a source
+byte, is normalized byte for byte so the fixture keeps that byte; mark such
+fixtures `-text` in `.gitattributes`.
+
+Gitleaks orders findings from several files or rules nondeterministically. A
+fixture with more than one file or rule, such as `decoded-corpus`, is compared
+per file as a set of findings rather than byte for byte.
 
 Picket compatibility tests should compare normalized reports, fingerprints,
 config diagnostics, exit codes, and stderr text against this pinned version.
+
+### Strict Differential Corpus
+
+Before a release that changes matching, decoding, locations, or the duplicate
+filter, run strict `dir` scans with Picket and the pinned Gitleaks binary over
+public clones and compare every JSON field of every finding, plus exit codes
+and stderr. Build the pinned binary from the pin commit with the release
+version stamped, for example
+`go build -ldflags "-X github.com/zricethezav/gitleaks/v8/version.Version=8.30.1"`.
+Run both tools from the clone root with `dir . -f json -r <out> --no-banner -l
+error` and no `GITLEAKS_CONFIG` or `GITLEAKS_CONFIG_TOML`.
+
+The last run, for issue #69, found 4,350 findings and no differences in any
+field, exit code, or stderr line:
+
+| Clone | Commit |
+|---|---|
+| `npgsql/npgsql` | `b35800b47764` |
+| `dotnet/roslyn` | `73470d978c73` |
+| `NuGet/NuGet.Client` | `ebc9615813b3` |
+| `microsoft/vscode` | `44065855e430` |
+| `dotnet/sdk` | `6f18fbcb4c87` |
+| `dotnet/msbuild` | `595f954ca815` |
+| `trufflesecurity/trufflehog` | `bcfcf73aaf47` |
+| `mongodb/kingfisher` | `7e6c72677518` |
+| `praetorian-inc/noseyparker` | `2e6e7f36ce36` |
+| `betterleaks/betterleaks` | `6cf4f1a29160` |
+| `dotnet/runtime`, `src/libraries` only | `206bf81aa71b` |
+
+The `decoded-corpus` oracle fixture holds synthetic reductions of the
+differences earlier runs found, so the suite keeps them without the clones.
 
 ## Gitleaks Issue Review
 

@@ -3,13 +3,20 @@ namespace Picket.Engine;
 internal sealed class DecodedInput(
     byte[] bytes,
     IReadOnlyList<DecodedSourceMapSegment> sourceMap,
-    IReadOnlyList<DecodedSegment> segments)
+    IReadOnlyList<DecodedSegment> segments,
+    bool isGitleaksDecoding = false)
 {
     internal byte[] Bytes { get; } = bytes;
 
     internal IReadOnlyList<DecodedSourceMapSegment> SourceMap { get; } = sourceMap;
 
     internal IReadOnlyList<DecodedSegment> Segments { get; } = segments;
+
+    /// <summary>
+    /// Gets a value indicating whether <see cref="GitleaksDecoder" /> produced this pass, so matches map back to the
+    /// source with Gitleaks' segment arithmetic instead of the source map.
+    /// </summary>
+    internal bool IsGitleaksDecoding { get; } = isGitleaksDecoding;
 
     internal static DecodedInput CreateOriginal(ReadOnlySpan<byte> input)
     {
@@ -18,6 +25,21 @@ internal sealed class DecodedInput(
             ? []
             : [new DecodedSourceMapSegment(0, bytes.Length, 0, bytes.Length, isLinear: true)];
         return new DecodedInput(bytes, sourceMap, []);
+    }
+
+    /// <summary>
+    /// Copies a range of this pass unchanged into the next pass and records where it came from.
+    /// </summary>
+    internal void CopyRange(int start, int end, List<byte> output, List<DecodedSourceMapSegment> sourceMap)
+    {
+        if (start == end)
+        {
+            return;
+        }
+
+        int outputStart = output.Count;
+        output.AddRange(Bytes.AsSpan(start, end - start));
+        AppendSourceMap(start, end, outputStart, sourceMap);
     }
 
     internal void AppendSourceMap(int start, int end, int outputStart, List<DecodedSourceMapSegment> destination)

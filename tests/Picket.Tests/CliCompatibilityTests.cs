@@ -283,11 +283,13 @@ public sealed class CliCompatibilityTests
         string configPath = WriteTokenConfig(root.Path);
         File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345");
 
-        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "-f", "jsonl").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "-f", "jsonl", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.IsEmpty(result.Stdout);
-        Assert.Contains("unsupported report format: jsonl", result.Stderr);
+        Assert.Contains("FTL", result.Stderr);
+        Assert.Contains("unknown report format jsonl", result.Stderr);
+        Assert.DoesNotContain("scanned ~", result.Stderr);
     }
 
     /// <summary>
@@ -300,11 +302,13 @@ public sealed class CliCompatibilityTests
         string configPath = WriteTokenConfig(root.Path);
         File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345");
 
-        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "-f", "gitlab").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "-f", "gitlab", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.IsEmpty(result.Stdout);
-        Assert.Contains("unsupported report format: gitlab", result.Stderr);
+        Assert.Contains("FTL", result.Stderr);
+        Assert.Contains("unknown report format gitlab", result.Stderr);
+        Assert.DoesNotContain("scanned ~", result.Stderr);
     }
 
     /// <summary>
@@ -317,11 +321,13 @@ public sealed class CliCompatibilityTests
         string configPath = WriteTokenConfig(root.Path);
         File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345");
 
-        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "-f", "html").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "-f", "html", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.IsEmpty(result.Stdout);
-        Assert.Contains("unsupported report format: html", result.Stderr);
+        Assert.Contains("FTL", result.Stderr);
+        Assert.Contains("unknown report format html", result.Stderr);
+        Assert.DoesNotContain("scanned ~", result.Stderr);
     }
 
     /// <summary>
@@ -334,11 +340,13 @@ public sealed class CliCompatibilityTests
         string configPath = WriteTokenConfig(root.Path);
         File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345");
 
-        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "-f", "toon").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "-f", "toon", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.IsEmpty(result.Stdout);
-        Assert.Contains("unsupported report format: toon", result.Stderr);
+        Assert.Contains("FTL", result.Stderr);
+        Assert.Contains("unknown report format toon", result.Stderr);
+        Assert.DoesNotContain("scanned ~", result.Stderr);
     }
 
     /// <summary>
@@ -4366,11 +4374,391 @@ public sealed class CliCompatibilityTests
         File.WriteAllText(templatePath, "{{ len . }}\n");
         File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345");
 
-        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "--report-template", templatePath, "-f", "json").ConfigureAwait(false);
+        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "--report-template", templatePath, "-f", "json", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, result.ExitCode);
         Assert.IsEmpty(result.Stdout);
-        Assert.Contains("report format must be 'template' if --report-template is specified", result.Stderr);
+        Assert.Contains("FTL", result.Stderr);
+        Assert.Contains("Report format must be 'template' if --report-template is specified", result.Stderr);
+        Assert.DoesNotContain("scanned ~", result.Stderr);
+    }
+
+    /// <summary>
+    /// Verifies report option errors stop a compatibility scan before it starts, with Gitleaks' fatal log line.
+    /// </summary>
+    /// <remarks>
+    /// Messages are those of Gitleaks 8.30.1, which checks report options when it builds its detector
+    /// (cmd/root.go Detector).
+    /// </remarks>
+    /// <param name="reportFormat">The <c>-f</c> value, or <see langword="null" /> to omit it.</param>
+    /// <param name="reportTemplate">The <c>--report-template</c> value, or <see langword="null" /> to omit it.</param>
+    /// <param name="reportPath">The <c>-r</c> value.</param>
+    /// <param name="expected">The expected log line after its timestamp.</param>
+    [TestMethod]
+    [DataRow("bogus", null, "report.json", "FTL unknown report format bogus")]
+    [DataRow(null, null, "report.txt", "FTL Unknown report format: ")]
+    [DataRow("template", null, "report.txt", "FTL Invalid report template error=\"template path cannot be empty\"")]
+    [DataRow("json", "report.tmpl", "report.json", "FTL Report format must be 'template' if --report-template is specified")]
+    [DataRow(null, "report.tmpl", "report.txt", "FTL Unknown report format: ")]
+    [DataRow(null, "report.tmpl", "-", "FTL Unknown report format: ")]
+    public async Task DirectoryScanStopsOnGitleaksReportOptionErrors(
+        string? reportFormat,
+        string? reportTemplate,
+        string reportPath,
+        string expected)
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string configPath = WriteTokenConfig(root.Path);
+        File.WriteAllText(Path.Combine(root.Path, "report.tmpl"), "{{ len . }}\n");
+        Directory.CreateDirectory(Path.Combine(root.Path, "source"));
+        File.WriteAllText(Path.Combine(root.Path, "source", "secret.txt"), "token-12345");
+        List<string> arguments = ["dir", "source", "-c", configPath, "--no-banner", "--no-color", "-r", reportPath];
+        if (reportFormat is not null)
+        {
+            arguments.Add("-f");
+            arguments.Add(reportFormat);
+        }
+
+        if (reportTemplate is not null)
+        {
+            arguments.Add("--report-template");
+            arguments.Add(reportTemplate);
+        }
+
+        CliResult result = await RunCliWithInputFromDirectoryAsync(root.Path, null, [.. arguments]).ConfigureAwait(false);
+
+        Assert.AreEqual(1, result.ExitCode);
+        Assert.IsEmpty(result.Stdout);
+        string line = Assert.ContainsSingle(result.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        Assert.AreEqual(expected, line[(line.IndexOf(' ', StringComparison.Ordinal) + 1)..]);
+        Assert.IsFalse(File.Exists(Path.Combine(root.Path, reportPath)));
+    }
+
+    /// <summary>
+    /// Verifies an unreadable report template or unwritable report path stops a compatibility scan with Gitleaks' Go
+    /// error text.
+    /// </summary>
+    [TestMethod]
+    public async Task DirectoryScanReportsGitleaksFileErrorsForReportOptions()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string configPath = WriteTokenConfig(root.Path);
+        File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345");
+        string missingFile = OperatingSystem.IsWindows() ? "The system cannot find the file specified." : "no such file or directory";
+        string missingPath = OperatingSystem.IsWindows() ? "The system cannot find the path specified." : "no such file or directory";
+
+        CliResult template = await RunCliWithInputFromDirectoryAsync(
+            root.Path,
+            null,
+            "dir",
+            ".",
+            "-c",
+            configPath,
+            "--no-banner",
+            "--no-color",
+            "-f",
+            "template",
+            "--report-template",
+            "missing.tmpl",
+            "-r",
+            "report.txt").ConfigureAwait(false);
+        CliResult reportPath = await RunCliWithInputFromDirectoryAsync(
+            root.Path,
+            null,
+            "dir",
+            ".",
+            "-c",
+            configPath,
+            "--no-banner",
+            "--no-color",
+            "-r",
+            "missing/report.json").ConfigureAwait(false);
+
+        Assert.AreEqual(1, template.ExitCode);
+        Assert.Contains(
+            $"FTL Invalid report template error=\"error reading file: open missing.tmpl: {missingFile}\"\n",
+            template.Stderr);
+        Assert.DoesNotContain("scanned ~", template.Stderr);
+        Assert.AreEqual(1, reportPath.ExitCode);
+        Assert.Contains(
+            $"FTL Report path is not writable: missing/report.json error=\"open missing/report.json: {missingPath}\"\n",
+            reportPath.Stderr);
+        Assert.DoesNotContain("scanned ~", reportPath.Stderr);
+    }
+
+    /// <summary>
+    /// Verifies compatibility scans without a report path ignore the report format and template, as Gitleaks does.
+    /// </summary>
+    /// <param name="option">The report option.</param>
+    /// <param name="value">The report option value.</param>
+    [TestMethod]
+    [DataRow("-f", "bogus")]
+    [DataRow("--report-template", "missing.tmpl")]
+    public async Task DirectoryScanIgnoresReportOptionsWithoutReportPath(string option, string value)
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string configPath = WriteTokenConfig(root.Path);
+        File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345");
+
+        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "--no-banner", "--no-color", option, value).ConfigureAwait(false);
+
+        Assert.AreEqual(1, result.ExitCode);
+        Assert.IsEmpty(result.Stdout);
+        Assert.Contains(" WRN leaks found: 1\n", result.Stderr);
+        Assert.DoesNotContain("FTL", result.Stderr);
+        Assert.DoesNotContain("report", result.Stderr);
+    }
+
+    /// <summary>
+    /// Verifies compatibility scans read integer limits as Gitleaks' flag library does, including negative values and
+    /// Go integer prefixes.
+    /// </summary>
+    /// <param name="option">The limit option.</param>
+    [TestMethod]
+    [DataRow("--max-decode-depth=-1")]
+    [DataRow("--max-decode-depth=0b1")]
+    [DataRow("--max-target-megabytes=-1")]
+    [DataRow("--max-archive-depth=-1")]
+    [DataRow("--timeout=-1")]
+    [DataRow("--timeout=1_000")]
+    [DataRow("--timeout=0x3C")]
+    [DataRow("--timeout=017")]
+    [DataRow("--timeout=+60")]
+    [DataRow("--max-target-megabytes=0o17")]
+    [DataRow("--redact=0x0")]
+    public async Task DirectoryScanAcceptsGitleaksIntegerLimits(string option)
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string configPath = WriteTokenConfig(root.Path);
+        File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345");
+
+        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, option, "-r", "-").ConfigureAwait(false);
+
+        Assert.AreEqual(1, result.ExitCode, result.Stderr);
+        Assert.Contains("\"Secret\": \"token-12345\"", result.Stdout);
+    }
+
+    /// <summary>
+    /// Verifies compatibility scans reject integer text that Go's <c>strconv</c> parsing rejects.
+    /// </summary>
+    /// <param name="option">The limit option.</param>
+    [TestMethod]
+    [DataRow("--timeout=08")]
+    [DataRow("--timeout=1__0")]
+    [DataRow("--timeout=_1")]
+    [DataRow("--timeout=0x")]
+    [DataRow("--timeout=1.5")]
+    [DataRow("--max-decode-depth=9223372036854775808")]
+    [DataRow("--redact=-1")]
+    [DataRow("--redact=+1")]
+    public async Task DirectoryScanRejectsInvalidGoIntegerLimits(string option)
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string configPath = WriteTokenConfig(root.Path);
+        File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345");
+
+        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, option, "-r", "-").ConfigureAwait(false);
+
+        Assert.AreEqual(1, result.ExitCode);
+        Assert.IsEmpty(result.Stdout);
+        Assert.Contains(option[..option.IndexOf('=', StringComparison.Ordinal)], result.Stderr);
+    }
+
+    /// <summary>
+    /// Verifies a negative decode depth disables decoding and a redaction above 100 percent redacts everything, as in
+    /// Gitleaks.
+    /// </summary>
+    [TestMethod]
+    public async Task DirectoryScanAppliesGitleaksOutOfRangeLimits()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string configPath = WriteTokenConfig(root.Path);
+        File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345\nencoded=dG9rZW4tMTIzNDU2Nzg5\n");
+
+        CliResult noDecoding = await RunCliAsync("dir", root.Path, "-c", configPath, "--max-decode-depth=-3", "-r", "-").ConfigureAwait(false);
+        CliResult decoding = await RunCliAsync("dir", root.Path, "-c", configPath, "-r", "-").ConfigureAwait(false);
+        CliResult redacted = await RunCliAsync("dir", root.Path, "-c", configPath, "--redact=250", "-r", "-").ConfigureAwait(false);
+
+        Assert.AreEqual(1, noDecoding.ExitCode, noDecoding.Stderr);
+        Assert.Contains("\"Secret\": \"token-12345\"", noDecoding.Stdout);
+        Assert.DoesNotContain("token-123456789", noDecoding.Stdout);
+        Assert.Contains("\"Secret\": \"token-123456789\"", decoding.Stdout);
+        Assert.AreEqual(1, redacted.ExitCode, redacted.Stderr);
+        Assert.Contains("\"Secret\": \"REDACTED\"", redacted.Stdout);
+        Assert.DoesNotContain("token-12345", redacted.Stdout);
+    }
+
+    /// <summary>
+    /// Verifies compatibility scans write Gitleaks' warnings for skipped archives and oversized files.
+    /// </summary>
+    /// <remarks>
+    /// Gitleaks 8.30.1 warns from sources/file.go and sources/files.go; a depth of zero logs the archive at trace level.
+    /// </remarks>
+    [TestMethod]
+    public async Task DirectoryScanWritesGitleaksSkipWarnings()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string configPath = WriteTokenConfig(root.Path, "config.toml");
+        string sourcePath = Path.Combine(root.Path, "source");
+        Directory.CreateDirectory(sourcePath);
+        using (var nestedStream = new MemoryStream())
+        {
+            using (var nested = new ZipArchive(nestedStream, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                using Stream entry = nested.CreateEntry("in.txt").Open();
+                entry.Write("token-111\n"u8);
+            }
+
+            using var outerStream = new MemoryStream();
+            using (var outer = new ZipArchive(outerStream, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                using (Stream entry = outer.CreateEntry("nested.zip").Open())
+                {
+                    entry.Write(nestedStream.ToArray());
+                }
+
+                using Stream top = outer.CreateEntry("top.txt").Open();
+                top.Write("token-222\n"u8);
+            }
+
+            File.WriteAllBytes(Path.Combine(sourcePath, "outer.zip"), outerStream.ToArray());
+        }
+
+        File.WriteAllText(Path.Combine(sourcePath, "big.txt"), new string('x', 2_100_000));
+
+        CliResult nestedLimit = await RunCliWithInputFromDirectoryAsync(
+            sourcePath,
+            null,
+            "dir",
+            ".",
+            "-c",
+            configPath,
+            "--no-banner",
+            "--no-color",
+            "--max-archive-depth=1",
+            "--max-target-megabytes=1").ConfigureAwait(false);
+        CliResult negative = await RunCliWithInputFromDirectoryAsync(
+            sourcePath,
+            null,
+            "dir",
+            ".",
+            "-c",
+            configPath,
+            "--no-banner",
+            "--no-color",
+            "--max-archive-depth=-1").ConfigureAwait(false);
+        CliResult zeroTrace = await RunCliWithInputFromDirectoryAsync(
+            sourcePath,
+            null,
+            "dir",
+            ".",
+            "-c",
+            configPath,
+            "--no-banner",
+            "--no-color",
+            "-l",
+            "trace").ConfigureAwait(false);
+
+        Assert.AreEqual(1, nestedLimit.ExitCode, nestedLimit.Stderr);
+        Assert.Contains(" WRN skipping archive: exceeds max archive depth max_archive_depth=1 path=outer.zip!nested.zip\n", nestedLimit.Stderr);
+        Assert.Contains(" WRN skipping file: too large max_size=1MB, size=2MB path=big.txt\n", nestedLimit.Stderr);
+        Assert.AreEqual(0, negative.ExitCode, negative.Stderr);
+        Assert.Contains(" WRN skipping archive: exceeds max archive depth max_archive_depth=-1 path=outer.zip\n", negative.Stderr);
+        Assert.Contains(" TRC skipping archive: exceeds max archive depth max_archive_depth=0 path=outer.zip\n", zeroTrace.Stderr);
+    }
+
+    /// <summary>
+    /// Verifies strict git scans write Gitleaks' warning for a committed archive skipped by the archive depth.
+    /// </summary>
+    [TestMethod]
+    public async Task GitScanWritesGitleaksSkippedArchiveWarning()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string configPath = WriteTokenConfig(root.Path, "config.toml");
+        string repositoryPath = Path.Combine(root.Path, "repo");
+        Directory.CreateDirectory(repositoryPath);
+        await InitializeGitRepositoryAsync(repositoryPath).ConfigureAwait(false);
+        WriteZipFile(Path.Combine(repositoryPath, "outer.zip"), ("in.txt", "token-111\n"));
+        File.WriteAllText(Path.Combine(repositoryPath, "plain.txt"), "token-222\n");
+        await RunGitCommandAsync(repositoryPath, "add", ".").ConfigureAwait(false);
+        await RunGitCommandAsync(repositoryPath, "commit", "-m", "add").ConfigureAwait(false);
+
+        CliResult result = await RunCliAsync("git", repositoryPath, "-c", configPath, "--no-banner", "--no-color", "--max-archive-depth=-1").ConfigureAwait(false);
+
+        Assert.AreEqual(1, result.ExitCode, result.Stderr);
+        Assert.Contains(" WRN skipping archive: exceeds max archive depth max_archive_depth=-1 path=outer.zip\n", result.Stderr);
+        Assert.Contains(" WRN leaks found: 1\n", result.Stderr);
+    }
+
+    /// <summary>
+    /// Verifies compatibility log lines honor the <c>NO_COLOR</c> environment variable, as Gitleaks' zerolog writer does.
+    /// </summary>
+    [TestMethod]
+    public async Task DirectoryScanHonorsNoColorEnvironmentVariable()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string configPath = WriteTokenConfig(root.Path);
+        File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345");
+
+        CliResult colored = await RunCliAsync("dir", root.Path, "-c", configPath, "--no-banner").ConfigureAwait(false);
+        CliResult plain = await RunCliWithEnvironmentAsync(
+            new Dictionary<string, string?>(StringComparer.Ordinal) { ["NO_COLOR"] = "1" },
+            "dir",
+            root.Path,
+            "-c",
+            configPath,
+            "--no-banner").ConfigureAwait(false);
+
+        Assert.Contains("\u001b[", colored.Stderr);
+        Assert.DoesNotContain("\u001b[", plain.Stderr);
+        Assert.Contains(" WRN leaks found: 1\n", plain.Stderr);
+    }
+
+    /// <summary>
+    /// Verifies partial redaction cuts secrets by bytes and leaves an empty secret empty, as Gitleaks does, and that
+    /// reports write the resulting bytes as Gitleaks writes them.
+    /// </summary>
+    /// <remarks>
+    /// Gitleaks 8.30.1 writes the cut secret <c>tok\xFFEN_\xC3...</c> as those bytes in CSV and as
+    /// <c>tok\ufffdEN_\ufffd...</c> in JSON (report/finding.go maskSecret).
+    /// </remarks>
+    [TestMethod]
+    public async Task DirectoryScanRedactsSecretBytesLikeGitleaks()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string configPath = Path.Combine(root.Path, "config.toml");
+        File.WriteAllText(
+            configPath,
+            """
+            [[rules]]
+            id = "bytes"
+            regex = '''tok[^ ]+'''
+
+            [[rules]]
+            id = "empty"
+            regex = '''nil=(x?)END'''
+            secretGroup = 1
+            """);
+        string sourcePath = Path.Combine(root.Path, "source");
+        Directory.CreateDirectory(sourcePath);
+        File.WriteAllBytes(
+            Path.Combine(sourcePath, "a.txt"),
+            [.. "key = tok"u8, 0xFF, .. "EN_"u8, 0xC3, 0xA9, 0xC3, 0xA9, .. "_12"u8, 0xE2, 0x82, .. " trailing\nnil=END here\n"u8]);
+        string csvPath = Path.Combine(root.Path, "report.csv");
+        string jsonPath = Path.Combine(root.Path, "report.json");
+
+        CliResult csv = await RunCliAsync("dir", sourcePath, "-c", configPath, "--redact=50", "-f", "csv", "-r", csvPath).ConfigureAwait(false);
+        CliResult json = await RunCliAsync("dir", sourcePath, "-c", configPath, "--redact=50", "-f", "json", "-r", jsonPath).ConfigureAwait(false);
+
+        Assert.AreEqual(1, csv.ExitCode, csv.Stderr);
+        Assert.AreEqual(1, json.ExitCode, json.Stderr);
+        byte[] csvBytes = File.ReadAllBytes(csvPath);
+        byte[] expectedSecret = [.. ",tok"u8, 0xFF, .. "EN_"u8, 0xC3, .. "...,tok"u8, 0xFF, .. "EN_"u8, 0xC3, .. "...,"u8];
+        Assert.IsGreaterThanOrEqualTo(0, csvBytes.AsSpan().IndexOf(expectedSecret));
+        Assert.IsGreaterThanOrEqualTo(0, csvBytes.AsSpan().IndexOf(",,nil=END,"u8));
+        string jsonReport = File.ReadAllText(jsonPath);
+        Assert.Contains("\"Secret\": \"tok\\ufffdEN_\\ufffd...\"", jsonReport);
+        Assert.Contains("\"Match\": \"nil=END\",\n  \"Secret\": \"\",", jsonReport);
     }
 
     /// <summary>
@@ -4911,13 +5299,13 @@ public sealed class CliCompatibilityTests
     {
         using TempDirectory root = TempDirectory.Create();
         string configPath = WriteTokenConfig(root.Path);
-        File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "encoded=dG9rZW4tMTIzNDU=");
+        File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "encoded=dG9rZW4tMTIzNDU2Nzg5");
 
         CliResult decoded = await RunCliAsync("dir", root.Path, "-c", configPath, "-r", "-").ConfigureAwait(false);
         CliResult disabled = await RunCliAsync("dir", root.Path, "-c", configPath, "--max-decode-depth=0", "-r", "-").ConfigureAwait(false);
 
         Assert.AreEqual(1, decoded.ExitCode);
-        Assert.Contains("\"Secret\": \"token-12345\"", decoded.Stdout);
+        Assert.Contains("\"Secret\": \"token-123456789\"", decoded.Stdout);
         Assert.Contains("\"decoded:base64\"", decoded.Stdout);
         Assert.AreEqual(0, disabled.ExitCode);
         Assert.AreEqual("[]\n", disabled.Stdout);

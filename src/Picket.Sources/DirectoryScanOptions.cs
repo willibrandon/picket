@@ -22,6 +22,8 @@ namespace Picket.Sources;
 /// <param name="isCancellationRequested">An optional predicate that stops enumeration when it returns <see langword="true" />.</param>
 /// <param name="identifyArchivesByContent">A value indicating whether archive containers are identified from content instead of Gitleaks-compatible path names.</param>
 /// <param name="preserveSourcePaths">A value indicating whether display paths preserve the source argument's absolute or working-directory-relative form.</param>
+/// <param name="skippedArchiveSink">An optional callback that receives the display path of each archive skipped because it exceeds <paramref name="maxArchiveDepth" />.</param>
+/// <param name="skippedLargeFileSink">An optional callback that receives the display path and byte length of each file skipped because it exceeds <paramref name="maxTargetBytes" />.</param>
 public sealed class DirectoryScanOptions(
     string root,
     long? maxTargetBytes = null,
@@ -41,7 +43,9 @@ public sealed class DirectoryScanOptions(
     int maxArchiveCompressionRatio = ArchiveScanDefaults.DefaultMaxCompressionRatio,
     Func<bool>? isCancellationRequested = null,
     bool identifyArchivesByContent = false,
-    bool preserveSourcePaths = false)
+    bool preserveSourcePaths = false,
+    Action<string>? skippedArchiveSink = null,
+    Action<string, long>? skippedLargeFileSink = null)
 {
     private readonly string[] _ignoreFilePaths = RequireIgnoreFilePaths(ignoreFilePaths);
 
@@ -130,6 +134,10 @@ public sealed class DirectoryScanOptions(
     internal Func<string, bool>? IsPathAllowed { get; } = isPathAllowed;
 
     internal Action<string>? WarningSink { get; } = warningSink;
+
+    internal Action<string>? SkippedArchiveSink { get; } = skippedArchiveSink;
+
+    internal Action<string, long>? SkippedLargeFileSink { get; } = skippedLargeFileSink;
 
     internal Func<bool>? IsCancellationRequested { get; } = isCancellationRequested;
 

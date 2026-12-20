@@ -200,10 +200,17 @@ public static class GitleaksFindingRedactor
 
         if (!requirePartialMask)
         {
-            byte[] secretBytes = Encoding.UTF8.GetBytes(secret);
+            // Gitleaks keeps an empty secret empty and otherwise cuts the secret's bytes, so a cut through a multibyte
+            // character leaves bytes that are not valid UTF-8 (report/finding.go maskSecret).
+            if (secret.Length == 0)
+            {
+                return secret;
+            }
+
+            byte[] secretBytes = GitleaksText.GetBytes(secret);
             double visibleByteLengthValue = Math.Round((double)secretBytes.Length * (100 - redactionPercent) / 100.0, MidpointRounding.ToEven);
             int visibleByteLength = (int)Math.Clamp(visibleByteLengthValue, 0, secretBytes.Length);
-            return string.Concat(Encoding.UTF8.GetString(secretBytes.AsSpan(0, visibleByteLength)), "...");
+            return string.Concat(GitleaksText.Decode(secretBytes.AsSpan(0, visibleByteLength)), "...");
         }
 
         double visibleLengthValue = Math.Round((double)secret.Length * (100 - redactionPercent) / 100.0, MidpointRounding.ToEven);
@@ -218,12 +225,22 @@ public static class GitleaksFindingRedactor
 
     private static string InterleaveReplacement(string value, string replacement)
     {
+        // Go's strings.ReplaceAll with an empty pattern inserts the replacement before each character and at the end,
+        // treating each byte that is not valid UTF-8 as a character.
         var builder = new StringBuilder(value.Length + ((value.Length + 1) * replacement.Length));
         builder.Append(replacement);
-        foreach (Rune rune in value.EnumerateRunes())
+        int index = 0;
+        while (index < value.Length)
         {
-            builder.Append(rune.ToString());
+            int consumed = 1;
+            if (!GitleaksText.TryGetEscapedByte(value[index], out _))
+            {
+                Rune.DecodeFromUtf16(value.AsSpan(index), out _, out consumed);
+            }
+
+            builder.Append(value, index, consumed);
             builder.Append(replacement);
+            index += consumed;
         }
 
         return builder.ToString();

@@ -191,7 +191,7 @@ internal static partial class Program
 
             if (IsMaxDecodeDepthFlag(arg))
             {
-                if (!TryReadNonNegativeIntFlag(args, ref i, "--max-decode-depth", out maxDecodeDepth))
+                if (!TryReadScanLimitFlag(args, ref i, "--max-decode-depth", nativeMode, out maxDecodeDepth))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -201,7 +201,7 @@ internal static partial class Program
 
             if (IsMaxArchiveDepthFlag(arg))
             {
-                if (!TryReadNonNegativeIntFlag(args, ref i, "--max-archive-depth", out _))
+                if (!TryReadScanLimitFlag(args, ref i, "--max-archive-depth", nativeMode, out _))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -211,7 +211,7 @@ internal static partial class Program
 
             if (IsMaxTargetMegabytesFlag(arg))
             {
-                if (!TryReadMegabytesFlag(args, ref i, out maxTargetBytes))
+                if (!TryReadMaxTargetMegabytesFlag(args, ref i, nativeMode, out maxTargetBytes))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -221,7 +221,7 @@ internal static partial class Program
 
             if (IsTimeoutFlag(arg))
             {
-                if (!TryReadNonNegativeIntFlag(args, ref i, "--timeout", out timeoutSeconds))
+                if (!TryReadScanLimitFlag(args, ref i, "--timeout", nativeMode, out timeoutSeconds))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -298,6 +298,11 @@ internal static partial class Program
 
         long timeoutTimestamp = CreateTimeoutTimestamp(timeoutSeconds);
         if (!TryLoadRules(configPath, configSource, enabledRuleIds, additionalRulePacks, nativeConfig: nativeMode, out CompiledRuleSet? rules))
+        {
+            return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
+        }
+
+        if (!nativeMode && !TryValidateGitleaksReportOptions(consoleOptions, reportPath, reportFormat, reportTemplatePath))
         {
             return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
         }

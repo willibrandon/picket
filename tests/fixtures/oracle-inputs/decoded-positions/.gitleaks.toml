@@ -1,0 +1,7 @@
+title = "decoded positions oracle"
+
+[[rules]]
+id = "oracle-token"
+description = "Oracle token"
+regex = '''token-[^\s]+'''
+keywords = ["token-"]

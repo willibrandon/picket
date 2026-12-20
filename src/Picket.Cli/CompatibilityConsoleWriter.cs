@@ -8,14 +8,18 @@ namespace Picket;
 
 internal static class CompatibilityConsoleWriter
 {
+    private const string AnsiBlue = "\u001b[34m";
     private const string AnsiBold = "\u001b[1m";
+    private const string AnsiCyan = "\u001b[36m";
     private const string AnsiGray = "\u001b[90m";
     private const string AnsiGreen = "\u001b[32m";
     private const string AnsiMatch = "\u001b[38;2;245;212;69m";
+    private const string AnsiRed = "\u001b[31m";
     private const string AnsiReset = "\u001b[0m";
     private const string AnsiSecret = "\u001b[1;3;38;2;240;92;7m";
     private const string AnsiSecretRedirected = "\u001b[1;3;m";
     private const string AnsiWarn = "\u001b[33m";
+    private const string ErrorFieldName = "error";
     private const string Banner = """
 
             ○
@@ -88,6 +92,59 @@ internal static class CompatibilityConsoleWriter
         WriteLog(options, CompatibilityLogLevel.Warn, message);
     }
 
+    /// <summary>
+    /// Writes a warning with zerolog fields, as Gitleaks does.
+    /// </summary>
+    internal static void WriteWarning(
+        CompatibilityConsoleOptions options,
+        string message,
+        params ReadOnlySpan<(string Name, string Value)> fields)
+    {
+        WriteLog(options, CompatibilityLogLevel.Warn, message, fields);
+    }
+
+    /// <summary>
+    /// Reports an archive skipped for depth: a warning when archive scanning is enabled, otherwise a trace line
+    /// (sources/file.go).
+    /// </summary>
+    internal static void WriteSkippedArchive(CompatibilityConsoleOptions options, int maxArchiveDepth, string path)
+    {
+        WriteLog(
+            options,
+            maxArchiveDepth != 0 ? CompatibilityLogLevel.Warn : CompatibilityLogLevel.Trace,
+            "skipping archive: exceeds max archive depth",
+            ("max_archive_depth", maxArchiveDepth.ToString(CultureInfo.InvariantCulture)),
+            ("path", path));
+    }
+
+    /// <summary>
+    /// Reports a file skipped because it exceeds <c>--max-target-megabytes</c> (sources/files.go).
+    /// </summary>
+    internal static void WriteSkippedLargeFile(CompatibilityConsoleOptions options, long maxTargetBytes, string path, long length)
+    {
+        WriteLog(
+            options,
+            CompatibilityLogLevel.Warn,
+            string.Concat(
+                "skipping file: too large max_size=",
+                (maxTargetBytes / 1_000_000).ToString(CultureInfo.InvariantCulture),
+                "MB, size=",
+                (length / 1_000_000).ToString(CultureInfo.InvariantCulture),
+                "MB"),
+            ("path", path));
+    }
+
+    /// <summary>
+    /// Writes a fatal error line as Gitleaks does before it exits.
+    /// </summary>
+    internal static void WriteFatal(
+        CompatibilityConsoleOptions options,
+        string message,
+        params ReadOnlySpan<(string Name, string Value)> fields)
+    {
+        WriteLog(options, CompatibilityLogLevel.Fatal, message, fields);
+    }
+
     internal static void WriteVerboseFindings(
         CompatibilityConsoleOptions options,
         IReadOnlyList<Finding> findings)
@@ -99,7 +156,9 @@ internal static class CompatibilityConsoleWriter
 
         for (int i = 0; i < findings.Count; i++)
         {
-            WriteVerboseFinding(options, findings[i]);
+            using var writer = new StringWriter(CultureInfo.InvariantCulture);
+            WriteVerboseFinding(options, findings[i], writer);
+            StandardOutputText.Write(writer.ToString());
         }
     }
 
@@ -158,47 +217,190 @@ internal static class CompatibilityConsoleWriter
     private static void WriteLog(
         CompatibilityConsoleOptions options,
         CompatibilityLogLevel level,
-        string message)
+        string message,
+        params ReadOnlySpan<(string Name, string Value)> fields)
     {
         if (!IsEnabled(options, level))
         {
             return;
         }
 
-        if (options.NoColor)
+        WriteZerologLine(level, message, options.NoColor, fields);
+    }
+
+    /// <summary>
+    /// Writes one log line in the format of the zerolog console writer that Gitleaks uses.
+    /// </summary>
+    /// <remarks>
+    /// Fields are sorted by name with <c>error</c> first, string values that need it are quoted, and the
+    /// <c>NO_COLOR</c> environment variable disables color as <c>--no-color</c> does (zerolog console.go).
+    /// </remarks>
+    private static void WriteZerologLine(
+        CompatibilityLogLevel level,
+        string message,
+        bool noColor,
+        ReadOnlySpan<(string Name, string Value)> fields)
+    {
+        noColor |= !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NO_COLOR"));
+        var builder = new StringBuilder(message.Length + 32);
+        AppendColorized(builder, DateTime.Now.ToString("h:mmtt", CultureInfo.InvariantCulture), AnsiGray, noColor);
+        builder.Append(' ');
+        AppendColorized(builder, GetLevelName(level), GetLevelColor(level), noColor);
+        builder.Append(' ');
+        AppendColorized(builder, message, AnsiBold, noColor);
+        if (!fields.IsEmpty)
         {
-            string levelName = level == CompatibilityLogLevel.Warn ? "WRN" : "INF";
-            Console.Error.Write(
-                $"{DateTime.Now.ToString("h:mmtt", CultureInfo.InvariantCulture)} {levelName} {message}\n");
-            return;
+            (string Name, string Value)[] sortedFields = fields.ToArray();
+            Array.Sort(sortedFields, static (left, right) => CompareFieldNames(left.Name, right.Name));
+            foreach ((string name, string value) in sortedFields)
+            {
+                builder.Append(' ');
+                AppendColorized(builder, string.Concat(name, "="), AnsiCyan, noColor);
+                string formattedValue = NeedsQuote(value) ? QuoteGoString(value) : value;
+                if (name.Equals(ErrorFieldName, StringComparison.Ordinal) && !noColor)
+                {
+                    builder.Append(AnsiRed).Append(AnsiBold).Append(formattedValue).Append(AnsiReset).Append(AnsiReset);
+                }
+                else
+                {
+                    builder.Append(formattedValue);
+                }
+            }
         }
 
-        WriteColoredLog(level, message);
+        builder.Append('\n');
+        Console.Error.Write(builder.ToString());
     }
 
     private static void WriteColoredLog(CompatibilityLogLevel level, string message)
     {
-        string levelName = level == CompatibilityLogLevel.Warn ? "WRN" : "INF";
-        string levelColor = level == CompatibilityLogLevel.Warn ? AnsiWarn : AnsiGreen;
-        Console.Error.Write(AnsiGray);
-        Console.Error.Write(DateTime.Now.ToString("h:mmtt", CultureInfo.InvariantCulture));
-        Console.Error.Write(AnsiReset);
-        Console.Error.Write(' ');
-        Console.Error.Write(levelColor);
-        Console.Error.Write(levelName);
-        Console.Error.Write(AnsiReset);
-        Console.Error.Write(' ');
-        Console.Error.Write(AnsiBold);
-        Console.Error.Write(message);
-        Console.Error.Write(AnsiReset);
-        Console.Error.Write('\n');
+        WriteZerologLine(level, message, noColor: false, []);
+    }
+
+    private static void AppendColorized(StringBuilder builder, string value, string color, bool noColor)
+    {
+        if (noColor || color.Length == 0)
+        {
+            builder.Append(value);
+            return;
+        }
+
+        builder.Append(color).Append(value).Append(AnsiReset);
+    }
+
+    private static int CompareFieldNames(string left, string right)
+    {
+        bool leftIsError = left.Equals(ErrorFieldName, StringComparison.Ordinal);
+        bool rightIsError = right.Equals(ErrorFieldName, StringComparison.Ordinal);
+        if (leftIsError != rightIsError)
+        {
+            return leftIsError ? -1 : 1;
+        }
+
+        return string.CompareOrdinal(left, right);
+    }
+
+    private static string GetLevelName(CompatibilityLogLevel level)
+    {
+        return level switch
+        {
+            CompatibilityLogLevel.Trace => "TRC",
+            CompatibilityLogLevel.Debug => "DBG",
+            CompatibilityLogLevel.Info => "INF",
+            CompatibilityLogLevel.Warn => "WRN",
+            CompatibilityLogLevel.Error => "ERR",
+            _ => "FTL",
+        };
+    }
+
+    private static string GetLevelColor(CompatibilityLogLevel level)
+    {
+        return level switch
+        {
+            CompatibilityLogLevel.Trace => AnsiBlue,
+            CompatibilityLogLevel.Debug => string.Empty,
+            CompatibilityLogLevel.Info => AnsiGreen,
+            CompatibilityLogLevel.Warn => AnsiWarn,
+            _ => AnsiRed,
+        };
+    }
+
+    private static bool NeedsQuote(string value)
+    {
+        foreach (char character in value)
+        {
+            if (character < 0x20 || character > 0x7E || character is ' ' or '\\' or '"')
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string QuoteGoString(string value)
+    {
+        // Matches Go's strconv.Quote for the text of log fields: printable characters stay, others are escaped.
+        var builder = new StringBuilder(value.Length + 2);
+        builder.Append('"');
+        foreach (Rune rune in value.EnumerateRunes())
+        {
+            switch (rune.Value)
+            {
+                case '"':
+                    builder.Append("\\\"");
+                    break;
+                case '\\':
+                    builder.Append("\\\\");
+                    break;
+                case '\a':
+                    builder.Append("\\a");
+                    break;
+                case '\b':
+                    builder.Append("\\b");
+                    break;
+                case '\f':
+                    builder.Append("\\f");
+                    break;
+                case '\n':
+                    builder.Append("\\n");
+                    break;
+                case '\r':
+                    builder.Append("\\r");
+                    break;
+                case '\t':
+                    builder.Append("\\t");
+                    break;
+                case '\v':
+                    builder.Append("\\v");
+                    break;
+                default:
+                    if (rune.Value < 0x20 || rune.Value == 0x7F)
+                    {
+                        builder.Append("\\x").Append(rune.Value.ToString("x2", CultureInfo.InvariantCulture));
+                    }
+                    else if (rune.Value is >= 0x80 and < 0xA0)
+                    {
+                        builder.Append("\\u").Append(rune.Value.ToString("x4", CultureInfo.InvariantCulture));
+                    }
+                    else
+                    {
+                        builder.Append(rune.ToString());
+                    }
+
+                    break;
+            }
+        }
+
+        builder.Append('"');
+        return builder.ToString();
     }
 
     private static void WriteVerboseFinding(
         CompatibilityConsoleOptions options,
-        Finding finding)
+        Finding finding,
+        TextWriter writer)
     {
-        TextWriter writer = Console.Out;
         string line = finding.Line.Trim();
         string match = finding.Match.Trim();
         string secret = finding.Secret.Trim();

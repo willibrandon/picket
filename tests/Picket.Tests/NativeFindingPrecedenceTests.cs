@@ -140,6 +140,59 @@ public sealed class NativeFindingPrecedenceTests
     }
 
     /// <summary>
+    /// Verifies that an Artifactory API key and reference token are reported once each by native scans, by the
+    /// Artifactory rules, although the JFrog rules read the same tokens; strict scans report both rules, as Gitleaks
+    /// does.
+    /// </summary>
+    [TestMethod]
+    public void NativeDefaultReportsArtifactoryTokensOnce()
+    {
+        string apiKey = string.Concat("AKCp6hsSDCiugj0RRMnTQAZypzPeGuXryX4C2", "gfcFwsibqCWX1hFZ14T0eiw7IoMZfZdHzWcX");
+        string referenceToken = string.Concat("cmVmdVZVtj98N4w8hm1jL3IQeUszgjF7", "BXrIM3GjUgYrW5Tw1fVlLhf5DYddQ8nq");
+        string input = $"artifactory_api_key = \"{apiKey}\"\nartifactory_token = \"{referenceToken}\"\n";
+
+        IReadOnlyList<Finding> nativeFindings = ScanNative("settings.cfg", input);
+        IReadOnlyList<Finding> strictFindings = ScanStrict("settings.cfg", input);
+
+        AssertFindings(
+            nativeFindings,
+            ("artifactory-api-key", apiKey),
+            ("artifactory-reference-token", referenceToken));
+        AssertFindings(
+            strictFindings,
+            ("artifactory-api-key", apiKey),
+            ("artifactory-reference-token", referenceToken),
+            ("jfrog-api-key", apiKey),
+            ("jfrog-identity-token", referenceToken));
+    }
+
+    /// <summary>
+    /// Verifies that when two equally ranked rules report the same secret at the same place, native scans keep the
+    /// finding from the rule declared first.
+    /// </summary>
+    /// <param name="firstRuleId">The rule declared first.</param>
+    /// <param name="secondRuleId">The rule declared second.</param>
+    [TestMethod]
+    [DataRow("vendor-token", "partner-token")]
+    [DataRow("partner-token", "vendor-token")]
+    public void NativeScanBreaksDuplicateTieByRuleOrder(string firstRuleId, string secondRuleId)
+    {
+        var ruleSet = new RuleSet([
+            SecretRule.Create(firstRuleId, "First token", "\\b(vtk_[a-z0-9]{16})\\b", secretGroup: 1),
+            SecretRule.Create(secondRuleId, "Second token", "\\b(vtk_[a-z0-9]{16})\\b", secretGroup: 1),
+        ]);
+
+        IReadOnlyList<Finding> nativeFindings = Scan("settings.txt", "key = vtk_0123456789abcdef", ruleSet, native: true);
+        IReadOnlyList<Finding> strictFindings = Scan("settings.txt", "key = vtk_0123456789abcdef", ruleSet, native: false);
+
+        AssertFindings(nativeFindings, (firstRuleId, "vtk_0123456789abcdef"));
+        AssertFindings(
+            strictFindings,
+            (firstRuleId, "vtk_0123456789abcdef"),
+            (secondRuleId, "vtk_0123456789abcdef"));
+    }
+
+    /// <summary>
     /// Verifies that native scans decide duplicates by where each secret is in the file, so the same text at another
     /// place on the line is still reported, while strict scans keep the Gitleaks same-line check.
     /// </summary>
@@ -328,6 +381,7 @@ public sealed class NativeFindingPrecedenceTests
         {
             EnableNativeDetectors = native,
             EnableNativePredicates = native,
+            EnableNativeDecoding = native,
             EnableRandomnessScoring = native,
         });
     }

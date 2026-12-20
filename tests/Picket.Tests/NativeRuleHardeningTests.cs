@@ -144,6 +144,7 @@ public sealed class NativeRuleHardeningTests
             enableCSharpStringConcatenation: true)
         {
             EnableNativeDetectors = true,
+            EnableNativeDecoding = true,
             EnableRandomnessScoring = true,
         });
 

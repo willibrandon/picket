@@ -203,10 +203,55 @@ as deliberate.
   `NativeDefaultReportsKubernetesSecretBase64ValueOnce`,
   `NativeScanTakesGenericFromRuleDefinition`,
   `NativeScanPrefersRuleMatchingTokenItself`,
-  `NativeScanReportsThirdStrictReviewExamplesOncePerSecret`.
+  `NativeScanReportsThirdStrictReviewExamplesOncePerSecret`,
+  `NativeDefaultReportsArtifactoryTokensOnce`,
+  `NativeScanBreaksDuplicateTieByRuleOrder`; strict filter:
+  `ScanFiltersGitleaksGenericDuplicateByReportedStartLine`.
 - **Migration guidance:** Use strict compatibility commands for Gitleaks
   finding counts. Set `generic = true` on a custom catch-all rule whose ID does
   not contain `generic` so native scans let specific rules report its secrets.
+
+## Native Decoding And Composite Rules
+
+- **Upstream behavior:** Gitleaks decodes percent, Unicode, hex, and base64
+  values found by one leftmost-first alternation, requires hex and base64 text
+  to decode to printable ASCII, and maps a decoded match back to the source
+  with `toOriginal` arithmetic (`detect/codec`). A match that runs past a
+  decoded value is reported over neighboring text as if it were not encoded,
+  so a decoded secret can be reported at text that is not its encoding.
+  Composite rules correlate required evidence within one decoding pass, and
+  `withinColumns` compares start columns on any line (`detect/detect.go`
+  `processRequiredRules`, `withinProximity`).
+- **Picket behavior:** Strict Gitleaks-compatible scans reproduce that decoder,
+  its reported positions, tags, and line allowlist text, and its composite
+  rules. Native scans use Picket's decoder: decoded text can be printable
+  non-ASCII UTF-8 but no control characters, each finding is reported at the
+  source span of its encoded value, hex and base64 tokens are probed once, C#
+  string-literal concatenations decode in `.cs` files, composite evidence
+  correlates across decoding passes, and `withinColumns` applies only on the
+  same line.
+- **Mode/profile affected:** Picket-native `scan`, `verify`, `analyze`, and
+  `rules test`, and compatibility commands only when `--profile picket` is
+  selected. Library callers choose with `ScanRequest.EnableNativeDecoding`.
+- **Reason:** Native reports should point at the encoded secret and keep
+  composite evidence found through different decoders; strict reports must
+  match the pinned oracle.
+- **User impact:** Native scans can report a decoded secret that strict scans
+  miss or place elsewhere, and can satisfy a composite rule with evidence from
+  another pass. Strict scans match Gitleaks 8.30.1 on every field over the
+  public clones listed in `docs/UPSTREAM.md`.
+- **Test name:** `DecodedCorpusFindingsMatchPromotedGitleaksOracle`,
+  `DecodedPositionsReportsMatchPromotedGitleaksOracles`,
+  `ScanDecodesPrintableUtf8Secret`,
+  `ScanRejectsDecodedUtf8ControlCharacters`,
+  `ScanCorrelatesGitleaksCompositeEvidenceWithinOneDecodingPass`,
+  `ScanIgnoresGitleaksCompositeEvidenceFromEarlierPass`,
+  `ScanFindsGitleaksRequiredEvidenceWithoutItsKeywords`,
+  `ScanReportsCompositeFindingWithRequiredEvidenceFromDecodedPass`,
+  `ScanSuppressesRequiredRuleColumnMatchOnAnotherLine`,
+  `ScanAcceptsGitleaksRequiredRuleColumnMatchOnAnotherLine`.
+- **Migration guidance:** Use strict compatibility commands when findings must
+  match Gitleaks exactly.
 
 ## Native UTF-16 Input
 
@@ -388,3 +433,81 @@ as deliberate.
   `EnumerateScansZipEntryWithZeroChecksum`.
 - **Migration guidance:** Repair or re-create the archive, or extract it with a
   tool that reports the damage and scan the extracted files.
+
+## Redacted Template Line
+
+- **Upstream behavior:** With `--redact`, Gitleaks replaces the secret in
+  `Line` and `Match` (`report/finding.go` `Redact`). `Line` holds the source
+  line, so for a decoded finding it holds the encoded secret, which the
+  replacement does not find. A template that prints `{{ .Line }}` then shows
+  the encoded secret in a redacted report.
+- **Picket behavior:** When a finding was decoded, or its line does not contain
+  the secret as written, redaction sets `Line` to the redacted secret.
+  Otherwise it replaces the secret in `Line` as Gitleaks does. JSON, CSV,
+  JUnit, SARIF, and verbose output do not include `Line` and are unaffected.
+- **Mode/profile affected:** Strict `--report-format template` with
+  `--redact`.
+- **Reason:** Redaction must not leak an encoded copy of the secret.
+- **User impact:** A redacted template that prints `.Line` for a decoded
+  finding shows the redacted secret instead of the encoded line.
+- **Test name:** `RedactMasksEncodedLineForDecodedFindings`,
+  `RedactMasksLineWhenSecretSpansMultipleLines`,
+  `RedactedDecodedFindingLeavesNoSecretInAnyNativeFormat`.
+- **Migration guidance:** Print `.Match` or `.Secret` in templates; they are
+  redacted the same way in both tools.
+
+## Report To Standard Output Without A Format
+
+- **Upstream behavior:** `gitleaks dir -r -` without `--report-format` stops
+  with `Unknown report format: ` because `-` has no extension to infer a
+  format from (`cmd/root.go`).
+- **Picket behavior:** Strict commands write the JSON report to standard
+  output. With `--report-template`, they stop with the Gitleaks message.
+- **Mode/profile affected:** Strict `git`, `dir`, and `stdin`.
+- **Reason:** `-r -` is the documented way to read a compatibility report from
+  standard output, and JSON is the Gitleaks default report shape.
+- **User impact:** A command that Gitleaks rejects succeeds. Commands Gitleaks
+  accepts behave the same.
+- **Test name:** `DirectoryScanAcceptsGitleaksIntegerLimits`,
+  `DirectoryScanStopsOnGitleaksReportOptionErrors`.
+- **Migration guidance:** Add `-f json` to commands that must run under both
+  tools.
+
+## Report Template Functions
+
+- **Upstream behavior:** Gitleaks parses `--report-template` with Go
+  `text/template` before scanning and exposes the Sprig function map without
+  `env`, `expandenv`, and `getHostByName` (`report/template.go`). A template
+  that does not parse stops the scan with `Invalid report template`.
+- **Picket behavior:** Picket's template writer supports `range`, `if`, `with`,
+  `else`, variables, finding fields, `len`, `quote`, `sub`, `ne`, `now`, and
+  `date`, which cover Gitleaks' published templates. It reads the template
+  before scanning, like Gitleaks, but finds syntax errors and other functions
+  only when it writes the report. It then prints `invalid report template:
+  <reason>`, writes no report, and exits with code 1.
+- **Mode/profile affected:** Strict `--report-format template`.
+- **Reason:** A byte-exact Go `text/template` and Sprig implementation is a
+  separate engine; the subset covers the templates Gitleaks documents.
+- **User impact:** A template that uses `printf`, `index`, `eq`, or another
+  Sprig function produces no report, and a malformed template is reported after
+  the scan with different text. Both tools exit with code 1.
+- **Test name:** `TemplateReportMatchesPromotedGitleaksOracle`,
+  `DecodedPositionsReportsMatchPromotedGitleaksOracles`.
+- **Migration guidance:** Use the supported functions, or another report
+  format.
+
+## Command-Line And Config Error Text
+
+- **Upstream behavior:** Gitleaks prints Cobra's `Error: invalid argument ...`
+  message and the command usage for a flag value it cannot parse, and a
+  `FTL unable to load gitleaks config, err: ...` line with Go TOML parser text
+  for a config it cannot read.
+- **Picket behavior:** Picket accepts and rejects the same flag values and
+  configs and exits with the same code, but prints one line in its own words,
+  such as `--timeout requires an integer value`.
+- **Mode/profile affected:** Strict `git`, `dir`, and `stdin`.
+- **Reason:** The text comes from Go libraries that Picket does not embed.
+- **User impact:** Scripts that match the error text see different messages.
+  Exit codes are the same.
+- **Test name:** `DirectoryScanRejectsInvalidGoIntegerLimits`.
+- **Migration guidance:** Check exit codes instead of error text.

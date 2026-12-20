@@ -111,6 +111,10 @@ public sealed class ScanRequest(
     /// <summary>
     /// Gets a value indicating whether native scans evaluate deterministic C# string-literal concatenations as derived input.
     /// </summary>
+    /// <remarks>
+    /// Concatenations are evaluated by the native decoder, so this applies only when <see cref="EnableNativeDecoding" />
+    /// is <see langword="true" />.
+    /// </remarks>
     public bool EnableCSharpStringConcatenation { get; } = enableCSharpStringConcatenation;
 
     /// <summary>
@@ -132,6 +136,17 @@ public sealed class ScanRequest(
     /// Gets a value indicating whether native prefilter and post-match predicates are evaluated.
     /// </summary>
     public bool EnableNativePredicates { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether decoding passes use Picket's native decoder instead of reproducing Gitleaks'.
+    /// </summary>
+    /// <remarks>
+    /// The default reproduces the pinned Gitleaks decoder: its encoded-value detection, its printable-ASCII checks, and
+    /// the arithmetic it uses to map a decoded match back to the source. The native decoder accepts printable UTF-8,
+    /// decodes only consecutive percent escapes, maps matches through an exact source map, and can evaluate C#
+    /// string-literal concatenations.
+    /// </remarks>
+    public bool EnableNativeDecoding { get; init; }
 
     /// <summary>
     /// Gets a value indicating whether rules with content patterns inspect <see cref="Input" />.

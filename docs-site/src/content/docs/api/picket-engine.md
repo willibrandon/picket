@@ -14,6 +14,10 @@ Generated from XML documentation for `Picket.Engine`.
 - [Finding](#finding) - Represents a detected secret finding using the Gitleaks-compatible field model.
 - [FindingPositionKind](#findingpositionkind) - Identifies the coordinate system used by a finding's source positions.
 - [FindingSecretLocation](#findingsecretlocation) - Describes where a finding's secret starts and ends in the scanned source.
+- [GitleaksDecoder](#gitleaksdecoder) - Reproduces the pinned Gitleaks decoder for strict compatibility scans.
+- [GitleaksEncodingCandidate](#gitleaksencodingcandidate) - An encoded value found by the Gitleaks-compatible decoder before it is decoded.
+- [GitleaksSourceLocation](#gitleakssourcelocation) - The position and reported line of a match, computed the way Gitleaks computes them.
+- [GitleaksText](#gitleakstext) - Converts between source bytes and report strings the way Gitleaks' Go strings carry them.
 - [NativeAssignmentSyntax](#nativeassignmentsyntax) - Describes how a source file writes assignment values.
 - [NativeAssignmentSyntaxClassifier](#nativeassignmentsyntaxclassifier) - Classifies source paths by how their assignment values are written.
 - [NativeCredentialSyntax](#nativecredentialsyntax) - Provides bounded byte-level parsing shared by credential assignment detectors.
@@ -36,6 +40,7 @@ Generated from XML documentation for `Picket.Engine`.
 - [NativeYamlIndex](#nativeyamlindex) - Indexes YAML mappings through the low-level event API without alias expansion.
 - [NativeYamlMapping](#nativeyamlmapping) - Represents one YAML mapping in the event index.
 - [NativeYamlScalarValue](#nativeyamlscalarvalue) - Represents one scalar mapping value and its UTF-8 source span.
+- [ReportedMatch](#reportedmatch) - Where a match is reported in the original source, and the lines that suppression checks read.
 - [RequiredFinding](#requiredfinding) - Represents supporting evidence that satisfied a composite rule requirement.
 - [ScanRequest](#scanrequest) - Describes a byte-buffer scan request.
 - [SecretRandomnessAssessment](#secretrandomnessassessment) - Represents a deterministic estimate that secret material resembles a uniformly generated token.
@@ -173,6 +178,68 @@ Describes where a finding's secret starts and ends in the scanned source.
 ### Constructors
 
 - `FindingSecretLocation(SourcePosition start, SourcePosition end, bool isExact)` - Describes where a finding's secret starts and ends in the scanned source.
+
+## GitleaksDecoder
+
+`Picket.Engine.GitleaksDecoder`
+
+Reproduces the pinned Gitleaks decoder for strict compatibility scans.
+
+### Methods
+
+- `CreateTags(List<DecodedSegment>)` - Returns the Gitleaks decoded: and decode-depth: tags for the segments a match touches.
+- `Decode(DecodedInput)` - Decodes the text of a decoded pass for the next pass.
+- `DecodeOriginal(ReadOnlySpan<byte>)` - Decodes the original text for the first decoding pass.
+- `FindCurrentLine(List<DecodedSegment>, ReadOnlySpan<byte>, out int, out int)` - Finds the text Gitleaks checks with line allowlists for a decoded match: from the line feed before the decoded values the match touches through the end of the line they end on (detect/codec/segment.goCurrentLine).
+- `FindTouchingSegments(DecodedInput, int, int)` - Returns the segments of a pass whose decoded value overlaps or touches a match.
+- `MapToOriginal(IReadOnlyList<DecodedSegment> segments, out int start, out int end)` - Maps a range in the text of a pass to the original text, the way Gitleaks maps a match or an encoded value.
+
+## GitleaksEncodingCandidate
+
+`Picket.Engine.GitleaksEncodingCandidate`
+
+An encoded value found by the Gitleaks-compatible decoder before it is decoded.
+
+### Constructors
+
+- `GitleaksEncodingCandidate(int, int, DecodedEncoding)` - An encoded value found by the Gitleaks-compatible decoder before it is decoded.
+
+### Methods
+
+- `Touches(GitleaksEncodingCandidate)` - Returns whether two candidates overlap or touch, using Gitleaks' inclusive range comparison.
+
+### Properties
+
+- `Precedence` - Gets the Gitleaks precedence that decides which of two touching candidates waits for the next pass.
+
+## GitleaksSourceLocation
+
+`Picket.Engine.GitleaksSourceLocation`
+
+The position and reported line of a match, computed the way Gitleaks computes them.
+
+### Constructors
+
+- `GitleaksSourceLocation(SourcePosition, SourcePosition, int, int)` - The position and reported line of a match, computed the way Gitleaks computes them.
+
+### Properties
+
+- `LineEnd` - Gets the exclusive offset where the reported line ends.
+- `LineStart` - Gets the offset where the reported line starts; for a line after the first, that is the line feed before it.
+
+## GitleaksText
+
+`Picket.Engine.GitleaksText`
+
+Converts between source bytes and report strings the way Gitleaks' Go strings carry them.
+
+### Methods
+
+- `ContainsEscapedBytes(string)` - Returns whether a string holds an escaped source byte.
+- `Decode(ReadOnlySpan<byte>)` - Decodes UTF-8 as Go ranges over a string: each byte that does not start a valid sequence is kept on its own.
+- `GetByteCount(string)` - Returns the length of a string in the bytes Gitleaks counts.
+- `GetBytes(string)` - Encodes a string as UTF-8, writing each escaped source byte as the original byte.
+- `TryGetEscapedByte(char, out byte)` - Returns whether a character is an escaped source byte, and the byte.
 
 ## NativeAssignmentSyntax
 
@@ -454,6 +521,43 @@ Represents one scalar mapping value and its UTF-8 source span.
 
 - `NativeYamlScalarValue(string, string, int, int, bool)` - Represents one scalar mapping value and its UTF-8 source span.
 
+## ReportedMatch
+
+`Picket.Engine.ReportedMatch`
+
+Where a match is reported in the original source, and the lines that suppression checks read.
+
+### Constructors
+
+#### `ReportedMatch(...)`
+
+```csharp
+ReportedMatch(
+    int,
+    int,
+    SourcePosition,
+    SourcePosition,
+    int,
+    int,
+    int,
+    int,
+    IReadOnlyList<string>,
+    IReadOnlyList<string>
+)
+```
+
+Where a match is reported in the original source, and the lines that suppression checks read.
+
+
+### Properties
+
+- `AllowlistLineEnd` - Gets the exclusive end of the line that line allowlists read, in the scanned pass.
+- `AllowlistLineStart` - Gets the start of the line that line allowlists read, in the scanned pass.
+- `LineEnd` - Gets the exclusive end of the reported line in the original source.
+- `LineStart` - Gets the start of the reported line, which gitleaks:allow is checked against, in the original source.
+- `ReportEnd` - Gets the reported exclusive end offset in the original source.
+- `ReportStart` - Gets the reported start offset in the original source.
+
 ## RequiredFinding
 
 `Picket.Engine.RequiredFinding`
@@ -527,6 +631,7 @@ Initializes a new scan request and compiles the supplied source rules.
 - `CancellationToken` - Gets the cancellation token that stops scanning when cancellation is requested.
 - `Commit` - Gets the git commit SHA used for commit allowlists and fingerprints, or an empty string.
 - `EnableCSharpStringConcatenation` - Gets a value indicating whether native scans evaluate deterministic C# string-literal concatenations as derived input.
+- `EnableNativeDecoding` - Gets a value indicating whether decoding passes use Picket's native decoder instead of reproducing Gitleaks'.
 - `EnableNativeDetectors` - Gets a value indicating whether rules may execute built-in native structured detectors.
 - `EnableNativePredicates` - Gets a value indicating whether native prefilter and post-match predicates are evaluated.
 - `EnableRandomnessScoring` - Gets a value indicating whether native scans calculate and apply deterministic randomness scores.
@@ -663,7 +768,39 @@ Byte-oriented secret scanner.
 
 - `ApplyGitleaksGenericRulePrecedence(List<Finding> findings)` - Drops generic-rule findings whose secret is reported on the same line by a non-generic rule.
 - `ApplyNativeFindingPrecedence(List<Finding> findings, CompiledRuleSet ruleSet)` - Keeps one finding for each secret, reported by the most specific rule.
+#### `CompletePass(...)`
+
+```csharp
+CompletePass(
+    List<Finding>,
+    List<Finding>,
+    CompiledRuleSet,
+    Dictionary<string, List<Finding>>,
+    FindingPositionKind
+)
+```
+
+Correlates the composite-rule findings of one decoding pass with the evidence found in that pass.
+
+- `IsWithinProximity(Finding, Finding, SecretRequiredRule, FindingPositionKind)` - Returns whether required evidence is close enough to a composite-rule finding.
 - `Scan(ScanRequest)` - Scans a byte buffer and returns findings in rule evaluation order.
+#### `TryReportMatch(...)`
+
+```csharp
+TryReportMatch(
+    ReadOnlySpan<byte> input,
+    ReadOnlySpan<byte> originalInput,
+    SourceLineIndex originalLineIndex,
+    DecodedInput decodedInput,
+    int matchStart,
+    int matchEnd,
+    int trimmedMatchEnd,
+    out ReportedMatch reportedMatch
+)
+```
+
+Maps a match in the scanned pass to its reported source position, reported line, and allowlist line.
+
 
 ### Fields
 

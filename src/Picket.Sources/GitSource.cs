@@ -496,6 +496,14 @@ public static class GitSource
         blob = null;
         if (options.MaxArchiveDepth == 0)
         {
+            // Gitleaks still sends an archive blob through its archive depth check, which skips it (sources/file.go).
+            if (options.SkippedArchiveSink is not null
+                && !options.IdentifyArchivesByContent
+                && ArchiveReader.IsArchivePath(filePath))
+            {
+                options.SkippedArchiveSink(filePath);
+            }
+
             return false;
         }
 
@@ -527,7 +535,8 @@ public static class GitSource
             options.IsPathAllowed,
             options.WarningSink,
             options.IsCancellationRequested,
-            entries))
+            entries,
+            options.SkippedArchiveSink))
         {
             return false;
         }

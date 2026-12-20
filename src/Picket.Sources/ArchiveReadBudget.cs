@@ -7,9 +7,18 @@ internal sealed class ArchiveReadBudget(
     long? maxBytes,
     int maxCompressionRatio,
     Func<bool>? isCancellationRequested,
-    Action<string>? warningSink)
+    Action<string>? warningSink,
+    Action<string>? skippedArchiveSink = null)
 {
     internal int MaxEntries { get; } = maxEntries;
+
+    /// <summary>
+    /// Reports a nested archive skipped because it is deeper than the archive depth limit.
+    /// </summary>
+    internal void ReportSkippedArchive(string archivePath)
+    {
+        skippedArchiveSink?.Invoke(archivePath);
+    }
 
     internal long MaxBytes { get; } = maxBytes.GetValueOrDefault();
 

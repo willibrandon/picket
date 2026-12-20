@@ -292,8 +292,19 @@ public static class GitleaksSarifReportWriter
     private static void AppendJsonString(StringBuilder builder, string value)
     {
         builder.Append('"');
-        foreach (Rune rune in value.EnumerateRunes())
+        int index = 0;
+        while (index < value.Length)
         {
+            // Go's JSON encoder writes each byte that is not valid UTF-8 as \ufffd.
+            if (GitleaksText.TryGetEscapedByte(value[index], out _))
+            {
+                builder.Append("\\ufffd");
+                index++;
+                continue;
+            }
+
+            Rune.DecodeFromUtf16(value.AsSpan(index), out Rune rune, out int consumed);
+            index += consumed;
             switch (rune.Value)
             {
                 case '"':
