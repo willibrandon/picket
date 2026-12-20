@@ -2,7 +2,7 @@ namespace Picket.Compat;
 
 internal static class EmbeddedPicketConfig
 {
-    internal const string SourceVersion = "picket-2026-12-19";
+    internal const string SourceVersion = "picket-2026-12-20";
 
     internal static string Toml { get; } = CreateToml();
 
@@ -921,7 +921,7 @@ negativeExamples = ["4c232b5014f7618360bd992b4c489cb055881c6b"]
 [[rules]]
 id = "picket-github-app-token"
 description = "Detected a GitHub App user or server token."
-regex = '''\b(ghu_[0-9A-Za-z]{36}|ghs_(?:[0-9A-Za-z]{36}|[0-9]{1,20}_[A-Za-z0-9_-]{8,256}\.[A-Za-z0-9_-]{8,1024}\.[A-Za-z0-9_-]{8,1024}))(?:[\x60'"\s;,&?#]|\\[nr]|$)'''
+regex = '''\b(ghu_[0-9A-Za-z]{36}|ghs_(?:[0-9A-Za-z]{36}|[0-9]{1,20}_[A-Za-z0-9_-]{8,256}\.[A-Za-z0-9_-]{8,1000}[A-Za-z0-9_-]{0,24}\.[A-Za-z0-9_-]{8,1000}[A-Za-z0-9_-]{0,24}))(?:[\x60'"\s;,&?#]|\\[nr]|$)'''
 secretGroup = 1
 entropy = 3
 keywords = ["ghu_", "ghs_"]

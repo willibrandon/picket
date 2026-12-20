@@ -2,7 +2,7 @@ namespace Picket.Compat;
 
 internal static class EmbeddedPicketStrictConfig
 {
-    internal const string SourceVersion = "picket-strict-2026-12-19";
+    internal const string SourceVersion = "picket-strict-2026-12-20";
 
     internal static string Toml { get; } = CreateToml();
 
@@ -22,6 +22,10 @@ internal static class EmbeddedPicketStrictConfig
         string connectionStringWordPassword = CreateExample("TopSecret", "#2025");
         string callArgumentPassword = CreateExample("Kq7#", "xW2p");
 
+        // Go rejects counted repeats whose maximums multiply past 1000, so these are written out; see EmbeddedRulePattern.
+        string connectionStringPairs = EmbeddedRulePattern.Repeat("""[ \t]*[a-z][a-z0-9 _.-]{0,40}=[^;\r\n]{0,256};""", 0, 16);
+        string sasParameters = EmbeddedRulePattern.Repeat("""[?&](?:sv|se|sp|sr)=[^&\s'"\x60]{1,256}""", 2, 8);
+
         // Mirrors NativeCredentialValueFilter: a value is a placeholder when its letters spell only placeholder and
         // filler words and at least one placeholder word appears, as in "your_password_here" or "ExamplePass1".
         string placeholderWords = "default|demo|dummy|example|fake|here|pass|passphrase|passwd|password|passwort|sample|secret|test|your";
@@ -39,7 +43,7 @@ title = "picket strict rule pack"
 [[rules]]
 id = "picket-strict-connection-string-password"
 description = "Detected a password embedded in a semicolon-delimited connection string."
-regex = '''(?i)\b(?:server|data[ \t]+source|datasource|host|hostname|address|addr|network[ \t]+address|user[ \t]*id|userid|uid|user|username|database|databasename|initial[ \t]+catalog|port|provider|dsn|driver)[ \t]*=[^;\r\n]{0,256};(?:[ \t]*[a-z][a-z0-9 _.-]{0,40}=[^;\r\n]{0,256};){0,16}[ \t]*(?:password|pwd)[ \t]*=[ \t]*(\{(?:[^}\r\n]|\}\}){1,256}\}|(?:[^\\;\r\n"'\x60]|\\[^nr;\r\n"'\x60]){5,256})'''
+regex = '''(?i)\b(?:server|data[ \t]+source|datasource|host|hostname|address|addr|network[ \t]+address|user[ \t]*id|userid|uid|user|username|database|databasename|initial[ \t]+catalog|port|provider|dsn|driver)[ \t]*=[^;\r\n]{0,256};{{connectionStringPairs}}[ \t]*(?:password|pwd)[ \t]*=[ \t]*(\{(?:[^}\r\n]|\}\}){1,256}\}|(?:[^\\;\r\n"'\x60]|\\[^nr;\r\n"'\x60]){5,256})'''
 secretGroup = 1
 entropy = 2
 keywords = ["password", "pwd"]
@@ -160,7 +164,7 @@ regexes = ['''^{{basicAuthorizationPlaceholder}}$''']
 [[rules]]
 id = "picket-strict-azure-sas-signature"
 description = "Detected a signature in an Azure shared access signature query string."
-regex = '''(?i)(?:[?&](?:sv|se|sp|sr)=[^&\s'"\x60]{1,256}){2,8}&sig=([A-Za-z0-9%+/]{20,}(?:%3D|=){0,2})'''
+regex = '''(?i){{sasParameters}}&sig=([A-Za-z0-9%+/]{20,}(?:%3D|=){0,2})'''
 secretGroup = 1
 entropy = 3
 keywords = ["sig=", "sv="]

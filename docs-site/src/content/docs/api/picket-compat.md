@@ -10,6 +10,7 @@ Generated from XML documentation for `Picket.Compat`.
 
 ## Types
 
+- [EmbeddedRulePattern](#embeddedrulepattern) - Builds the parts of built-in rule patterns that Go's regexp parser only accepts written out.
 - [GitleaksBaseline](#gitleaksbaseline) - Represents a Gitleaks-compatible baseline report used to suppress existing findings.
 - [GitleaksBaselineComparisonMode](#gitleaksbaselinecomparisonmode) - Specifies how findings are compared with a Gitleaks baseline.
 - [GitleaksConfigException](#gitleaksconfigexception) - Carries an error that Gitleaks' config.Translate returns.
@@ -54,6 +55,16 @@ Generated from XML documentation for `Picket.Compat`.
 - [PicketConfigLoader](#picketconfigloader) - Loads Picket-native rule configuration while preserving the Gitleaks-compatible rule schema.
 - [TranslateState](#translatestate) - Holds the state Gitleaks keeps globally while it translates a config and its extensions.
 - [TranslatedConfig](#translatedconfig) - Holds a config as Gitleaks' config.Config while it is translated and extended.
+
+## EmbeddedRulePattern
+
+`Picket.Compat.EmbeddedRulePattern`
+
+Builds the parts of built-in rule patterns that Go's regexp parser only accepts written out.
+
+### Methods
+
+- `Repeat(string expression, int min, int max)` - Writes (?:expression){min,max} as copies of the expression followed by max - min nested optional copies, as in xx(?:x(?:x)?)? for x{2,4}.
 
 ## GitleaksBaseline
 

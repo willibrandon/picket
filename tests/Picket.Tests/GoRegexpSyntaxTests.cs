@@ -1,6 +1,7 @@
 using Picket.Compat;
 using Picket.Engine;
 using Picket.Rules;
+using System.Reflection;
 using System.Text;
 
 namespace Picket.Tests;
@@ -295,35 +296,100 @@ public sealed class GoRegexpSyntaxTests
     }
 
     /// <summary>
-    /// Verifies every regular expression in the embedded Gitleaks configuration is one Go accepts, as Gitleaks
-    /// requires to load it.
+    /// Verifies every regular expression in every built-in rule pack is one Go accepts: rule regexes, rule paths,
+    /// and the regexes and paths of rule and global allowlists. Gitleaks compiles each of them with
+    /// <c>regexp.MustCompile</c>, so a pack with a pattern Go rejects cannot be loaded by Gitleaks.
     /// </summary>
+    /// <param name="rulePack">The built-in rule pack.</param>
+    /// <param name="minimumPatterns">A floor on the number of patterns checked, so a loader change cannot empty the test.</param>
     [TestMethod]
-    public void EmbeddedGitleaksPatternsAreValidGo()
+    [DataRow(PicketRulePackNames.Gitleaks, 200)]
+    [DataRow(PicketRulePackNames.Default, 40)]
+    [DataRow(PicketRulePackNames.Strict, 10)]
+    [DataRow(PicketRulePackNames.Experimental, 2)]
+    public void BuiltInRulePackPatternsAreValidGo(string rulePack, int minimumPatterns)
     {
-        RuleSet ruleSet = GitleaksConfigLoader.FromToml(EmbeddedGitleaksConfig.Toml, "embedded");
-        var patterns = new List<string>();
+        RuleSet ruleSet = PicketConfigLoader.LoadBuiltInRulePack(rulePack);
+        var patterns = new List<(string Location, string Pattern)>();
         foreach (SecretRule rule in ruleSet.Rules)
         {
-            patterns.Add(rule.Pattern);
-            patterns.Add(rule.PathPattern);
-            AddAllowlistPatterns(patterns, rule.Allowlists);
+            AddPattern(patterns, rule.Id + " regex", rule.Pattern);
+            AddPattern(patterns, rule.Id + " path", rule.PathPattern);
+            AddAllowlistPatterns(patterns, rule.Id + " allowlist", rule.Allowlists);
         }
 
-        AddAllowlistPatterns(patterns, ruleSet.Allowlists);
-        Assert.IsGreaterThan(200, patterns.Count);
-        foreach (string pattern in patterns)
+        AddAllowlistPatterns(patterns, "global allowlist", ruleSet.Allowlists);
+        string[] failures =
+        [
+            .. patterns
+                .Select(static entry => (entry.Location, Error: GoRegexpSyntax.Validate(entry.Pattern)))
+                .Where(static entry => entry.Error is not null)
+                .Select(static entry => entry.Location + ": " + entry.Error!.Message),
+        ];
+
+        Assert.IsGreaterThanOrEqualTo(minimumPatterns, patterns.Count);
+        Assert.IsEmpty(failures, string.Join(Environment.NewLine, failures));
+    }
+
+    /// <summary>
+    /// Verifies <see cref="BuiltInRulePackPatternsAreValidGo" /> covers every built-in rule pack, along with the
+    /// native default rule set's global allowlists, which the per-pack selection leaves out.
+    /// </summary>
+    [TestMethod]
+    public void BuiltInRulePackPatternTestCoversEveryPack()
+    {
+        string[] rulePacks =
+        [
+            .. typeof(PicketRulePackNames)
+                .GetFields(BindingFlags.Public | BindingFlags.Static)
+                .Where(static field => field.IsLiteral)
+                .Select(static field => (string)field.GetRawConstantValue()!)
+                .Order(StringComparer.Ordinal),
+        ];
+        string[] tested =
+        [
+            .. typeof(GoRegexpSyntaxTests)
+                .GetMethod(nameof(BuiltInRulePackPatternsAreValidGo))!
+                .GetCustomAttributes<DataRowAttribute>()
+                .Select(static row => (string)row.Data[0]!)
+                .Order(StringComparer.Ordinal),
+        ];
+        RuleSet defaultRuleSet = PicketConfigLoader.LoadDefaultRuleSet();
+        var patterns = new List<(string Location, string Pattern)>();
+        AddAllowlistPatterns(patterns, "global allowlist", defaultRuleSet.Allowlists);
+
+        CollectionAssert.AreEqual(rulePacks, tested);
+        Assert.IsNotEmpty(patterns);
+        foreach ((string location, string pattern) in patterns)
         {
-            Assert.IsNull(GoRegexpSyntax.Validate(pattern), pattern);
+            Assert.IsNull(GoRegexpSyntax.Validate(pattern), location + ": " + pattern);
         }
     }
 
-    private static void AddAllowlistPatterns(List<string> patterns, IReadOnlyList<SecretAllowlist> allowlists)
+    private static void AddAllowlistPatterns(
+        List<(string Location, string Pattern)> patterns,
+        string location,
+        IReadOnlyList<SecretAllowlist> allowlists)
     {
         foreach (SecretAllowlist allowlist in allowlists)
         {
-            patterns.AddRange(allowlist.RegexPatterns);
-            patterns.AddRange(allowlist.PathPatterns);
+            foreach (string pattern in allowlist.RegexPatterns)
+            {
+                AddPattern(patterns, location + " regex", pattern);
+            }
+
+            foreach (string pattern in allowlist.PathPatterns)
+            {
+                AddPattern(patterns, location + " path", pattern);
+            }
+        }
+    }
+
+    private static void AddPattern(List<(string Location, string Pattern)> patterns, string location, string pattern)
+    {
+        if (pattern.Length != 0)
+        {
+            patterns.Add((location, pattern));
         }
     }
 
