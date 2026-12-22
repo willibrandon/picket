@@ -78,6 +78,12 @@ internal static class CliOptionMetadata
             return "Set the redaction percentage used for baseline matching. Hook summaries always omit secret values.";
         }
 
+        if (key.Equals("--redact", StringComparison.Ordinal)
+            && command is "picket git" or "picket dir" or "picket stdin")
+        {
+            return "Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%. Without n, hides 100%. Strict Gitleaks-compatible scans read n only from --redact=n; with --profile picket, --redact n is also accepted unless n names an existing file or directory.";
+        }
+
         return key switch
         {
             "--" => "End option parsing before literal input.",
@@ -254,8 +260,8 @@ internal static class CliOptionMetadata
             "--platform" => "Set compatibility platform metadata.",
             "--pre-commit" => "Scan the pre-commit diff range.",
             "--print-config" => "Print the resolved config.",
-            "--profile" => "Use the named rule/profile mode.",
-            "--redact" => "Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%.",
+            "--profile" => "Select the rule/profile mode. Values: picket. Native commands always use picket; git, dir, and stdin keep strict Gitleaks compatibility unless picket is selected.",
+            "--redact" => "Redact secret text in reports. n is the percent to hide: 0 shows secrets, 100 writes REDACTED, and 75 keeps about the first 25%. Without n, hides 100%. A separate n that names an existing file or directory is read as a path; use --redact=n there.",
             "--registry-auth-endpoint" => "Use this explicitly trusted cross-host bearer-token service instead of the registry challenge realm.",
             "--registry-endpoint" => "Override the OCI Distribution API endpoint derived from the image reference.",
             "--registry-image" => "Scan this OCI or Docker registry image reference, including Docker Hub shorthand.",

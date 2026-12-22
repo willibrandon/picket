@@ -2,7 +2,7 @@ namespace Picket.Compat;
 
 internal static class EmbeddedPicketConfig
 {
-    internal const string SourceVersion = "picket-2026-07-28";
+    internal const string SourceVersion = "picket-2026-12-20";
 
     internal static string Toml { get; } = CreateToml();
 
@@ -173,6 +173,7 @@ title = "picket native default config"
 [extend]
 useDefault = true
 disabledRules = [
+    "gcp-api-key",
     "github-app-token",
     "github-fine-grained-pat",
     "github-oauth",
@@ -185,7 +186,8 @@ disabledRules = [
 
 [[rules]]
 id = "generic-api-key"
-regex = '''(?i)[\w.-]{0,50}?(?:access|auth|(?-i:[Aa]pi|API)|credential|creds|key|passw(?:or)?d|secret|token|pword|pw|seckey|tkn|signature|sign|sgn)(?:[ \t\w.-]{0,40})(?:[ \t]*:[ \t]*(?:str|SecretStr))?[ \t'" ]{0,100}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)(?:[ \t]*(?:\\[ \t]*\r?\n)?[\x60'"\s=(]{0,100})(?:(?:str|SecretStr)[ \t]*\([\x60'"\s]{0,100})?([\w.=-]{10,150}|[a-z0-9][a-z0-9+/]{11,}={0,3})(?:[\x60'"\s;)\]]|\\[nr]|$)'''
+generic = true
+regex = '''(?i)[\w.-]{0,50}?(?:access|auth|(?-i:[Aa]pi|API)|credential|creds|key|passw(?:or)?d|secret|token|pword|pw|seckey|tkn|signature|sign|sgn)(?:[ \t\w.-]{0,40})(?:[ \t]*:[ \t]*(?:str|SecretStr))?[ \t'" ]{0,100}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)(?:[ \t]*(?:\\[ \t]*\r?\n)?[\x60'"\s=(]{0,100})(?:(?:str|SecretStr)[ \t]*\([\x60'"\s]{0,100})?([\w.=-]{10,150}|[a-z0-9][a-z0-9+/]{11,}={0,3})(?:[\x60'"\s;]|\\[nr]|$)'''
 keywords = ["pword", "pw", "seckey", "tkn", "signature", "sign", "sgn"]
 randomnessThreshold = 0.5
 examples = [
@@ -227,6 +229,7 @@ regexes = ['''\brev[ \t]*=[ \t]*"[0-9a-fA-F]{40}"''']
 [[rules]]
 id = "picket-generated-password"
 description = "Detected a likely generated password in an assignment."
+generic = true
 regex = '''(?i)(?:password|passwd)[ \t'"`]{0,31}(?:=|:)'''
 keywords = ["password", "passwd"]
 randomnessThreshold = 0.6
@@ -245,6 +248,7 @@ negativeExamples = [
     "password = \"correct horse battery staple\"",
     "password = \"${DATABASE_PASSWORD}\"",
     '''{{passwordTemplateReference}}''',
+    '''cn.ConnectionString = "Server=db;User ID=sa;Password=" & txtPassword.Text & ";"''',
 ]
 
 [[rules]]
@@ -737,6 +741,7 @@ negativeExamples = ['''{{jwkPublicExample}}''']
 [[rules]]
 id = "picket-kubernetes-secret"
 description = "Detected a value in a Kubernetes Secret resource."
+generic = true
 regex = '''(?i)\bkind[ \t]*:[ \t]*Secret\b'''
 keywords = ["kind", "secret"]
 tags = ["picket", "kubernetes", "secret", "yaml", "structured"]
@@ -761,6 +766,7 @@ regexes = ['''^\{\{[ \t]*(?:[.]|index[ \t]+[.])[^{}\r\n]*\}\}$''']
 [[rules]]
 id = "picket-mcp-server-credential"
 description = "Detected a credential in a Model Context Protocol server configuration."
+generic = true
 regex = '''(?i)"mcpServers"[ \t\r\n]*:'''
 keywords = ["mcpServers"]
 randomnessThreshold = 0.5
@@ -778,6 +784,7 @@ negativeExamples = ['''{{mcpServerEnvironmentReference}}''', '''{{mcpServerOutsi
 [[rules]]
 id = "picket-npm-auth-token"
 description = "Detected an npm authentication token in npm configuration."
+generic = true
 regex = '''(?i)_authToken[ \t]*='''
 keywords = ["_authtoken"]
 tags = ["picket", "npm", "auth-token", "structured"]
@@ -794,6 +801,7 @@ negativeExamples = ["//registry.npmjs.org/:_authToken=${NPM_TOKEN}"]
 [[rules]]
 id = "picket-npm-basic-auth"
 description = "Detected npm basic authentication credentials in npm configuration."
+generic = true
 regex = '''(?i)_(?:auth|password)[ \t]*='''
 keywords = ["_auth", "_password"]
 tags = ["picket", "npm", "basic-auth", "structured"]
@@ -913,7 +921,7 @@ negativeExamples = ["4c232b5014f7618360bd992b4c489cb055881c6b"]
 [[rules]]
 id = "picket-github-app-token"
 description = "Detected a GitHub App user or server token."
-regex = '''\b(ghu_[0-9A-Za-z]{36}|ghs_(?:[0-9A-Za-z]{36}|[0-9]{1,20}_[A-Za-z0-9_-]{8,256}\.[A-Za-z0-9_-]{8,1024}\.[A-Za-z0-9_-]{8,1024}))(?:[\x60'"\s;,&?#]|\\[nr]|$)'''
+regex = '''\b(ghu_[0-9A-Za-z]{36}|ghs_(?:[0-9A-Za-z]{36}|[0-9]{1,20}_[A-Za-z0-9_-]{8,256}\.[A-Za-z0-9_-]{8,1000}[A-Za-z0-9_-]{0,24}\.[A-Za-z0-9_-]{8,1000}[A-Za-z0-9_-]{0,24}))(?:[\x60'"\s;,&?#]|\\[nr]|$)'''
 secretGroup = 1
 entropy = 3
 keywords = ["ghu_", "ghs_"]

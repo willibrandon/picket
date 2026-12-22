@@ -16,6 +16,8 @@ namespace Picket.Sources;
 /// <param name="maxArchiveCompressionRatio">The maximum archive expansion ratio, or 0 for no cap.</param>
 /// <param name="isCancellationRequested">An optional predicate that stops enumeration when it returns <see langword="true" />.</param>
 /// <param name="identifyArchivesByContent">A value indicating whether binary archives are identified from content instead of Gitleaks-compatible path names.</param>
+/// <param name="reportBinaryFiles">A value indicating whether added non-archive binary files are yielded as binary fragments so path-only rules can evaluate them.</param>
+/// <param name="skippedArchiveSink">An optional callback that receives the path of each archive skipped because it exceeds <paramref name="maxArchiveDepth" />.</param>
 public sealed class GitScanOptions(
     string root,
     string? logOptions = null,
@@ -29,7 +31,9 @@ public sealed class GitScanOptions(
     Action<string>? warningSink = null,
     int maxArchiveCompressionRatio = ArchiveScanDefaults.DefaultMaxCompressionRatio,
     Func<bool>? isCancellationRequested = null,
-    bool identifyArchivesByContent = false)
+    bool identifyArchivesByContent = false,
+    bool reportBinaryFiles = false,
+    Action<string>? skippedArchiveSink = null)
 {
     /// <summary>
     /// Gets the full git repository path.
@@ -81,11 +85,42 @@ public sealed class GitScanOptions(
     /// </summary>
     public bool IdentifyArchivesByContent { get; } = identifyArchivesByContent;
 
+    /// <summary>
+    /// Gets a value indicating whether added non-archive binary files are yielded as binary fragments.
+    /// </summary>
+    /// <remarks>
+    /// Gitleaks skips non-archive binary patches, so strict compatibility leaves this disabled. Picket-native scans
+    /// enable it so path-only rules such as <c>pkcs12-file</c> report committed binary files without text-scanning
+    /// their bytes.
+    /// </remarks>
+    public bool ReportBinaryFiles { get; } = reportBinaryFiles;
+
     internal Func<string, bool>? IsPathAllowed { get; } = isPathAllowed;
 
     internal Action<string>? WarningSink { get; } = warningSink;
 
+    internal Action<string>? SkippedArchiveSink { get; } = skippedArchiveSink;
+
     internal Func<bool>? IsCancellationRequested { get; } = isCancellationRequested;
+
+    /// <summary>
+    /// Gets the callback that receives each line Git writes to standard error that is not a known warning, as Git
+    /// writes it. When set, a Git error or nonzero exit does not throw; <see cref="ExitSink" /> reports it instead, as
+    /// Gitleaks logs and continues (sources/git.go <c>listenForStdErr</c>).
+    /// </summary>
+    internal Action<string>? ErrorLineSink { get; init; }
+
+    /// <summary>
+    /// Gets the callback that receives Git's exit code and whether Git wrote an error line, after Git exits, when
+    /// <see cref="ErrorLineSink" /> is set.
+    /// </summary>
+    internal Action<int, bool>? ExitSink { get; init; }
+
+    /// <summary>
+    /// Gets the callback that receives the commit of each changed file Gitleaks reads from <c>git log</c>: every file
+    /// that is not deleted and is not a binary file other than an archive (sources/git.go <c>Fragments</c>).
+    /// </summary>
+    internal Action<string>? DiffFileCommitSink { get; init; }
 
     private static string RequireRoot(string value)
     {

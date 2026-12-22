@@ -5,6 +5,7 @@ using Picket.Store;
 using Picket.Verify;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Text;
 
 namespace Picket;
 
@@ -22,6 +23,11 @@ internal static partial class Program
     {
         for (int i = 0; i < args.Length; i++)
         {
+            if (args[i].Equals("--", StringComparison.Ordinal))
+            {
+                break;
+            }
+
             if (IsHelp(args[i]))
             {
                 return true;
@@ -70,13 +76,32 @@ internal static partial class Program
         return false;
     }
 
-    static bool ShouldSkipFileContent(ReadOnlySpan<byte> input, bool nativeMode)
+    static bool ShouldSkipFileContent(ReadOnlySpan<byte> input, bool nativeMode, string? logPath = null)
     {
-        return nativeMode
-            ? LooksBinary(input, allowUtf16Bom: true)
-            : input.IsEmpty
-                || GitleaksFileTypeClassifier.IsApplication(
-                    input[..Math.Min(input.Length, Sources.SourceFragmentReader.DefaultBufferSize)]);
+        if (nativeMode)
+        {
+            return LooksBinary(input, allowUtf16Bom: true);
+        }
+
+        if (input.IsEmpty)
+        {
+            return true;
+        }
+
+        if (!GitleaksFileTypeClassifier.TryGetApplicationMimeType(
+            input[..Math.Min(input.Length, Sources.SourceFragmentReader.DefaultBufferSize)],
+            out string mimeType))
+        {
+            return false;
+        }
+
+        // sources/file.go logs the MIME value of each file it skips as binary.
+        if (logPath is not null)
+        {
+            s_gitleaksDebugLog?.Debug("skipping binary file", ("mime_type", mimeType), ("path", logPath));
+        }
+
+        return true;
     }
 
     static bool TryParseMegabytes(string value, out long? bytes)
@@ -144,7 +169,7 @@ internal static partial class Program
             return true;
         }
 
-        Console.Error.WriteLine($"unsupported profile: {value}");
+        Console.Error.WriteLine($"unsupported profile: {value} (supported profiles: picket; omit --profile for strict Gitleaks compatibility on git, dir, and stdin)");
         return false;
     }
 
@@ -259,6 +284,63 @@ internal static partial class Program
         return false;
     }
 
+    /// <summary>
+    /// Reads a scan limit: native commands require a non-negative integer, while Gitleaks-compatible commands accept
+    /// any Go integer, as pflag does.
+    /// </summary>
+    /// <remarks>
+    /// Gitleaks treats a negative decode depth or timeout like zero, and skips every archive, with a warning, for a
+    /// negative archive depth (detect/detect.go, cmd/root.go, sources/file.go).
+    /// </remarks>
+    static bool TryReadScanLimitFlag(
+        string[] args,
+        ref int index,
+        string longName,
+        bool nativeMode,
+        out int value,
+        bool keepNegative = false)
+    {
+        if (nativeMode)
+        {
+            return TryReadNonNegativeIntFlag(args, ref index, longName, out value);
+        }
+
+        if (TryReadStringFlag(args, ref index, longName, out string? text) && GoIntegerParser.TryParseInt64(text, out long parsed))
+        {
+            value = (int)Math.Clamp(parsed, keepNegative ? int.MinValue : 0, int.MaxValue);
+            return true;
+        }
+
+        Console.Error.WriteLine($"{longName} requires an integer value");
+        value = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// Reads <c>--max-target-megabytes</c>; Gitleaks-compatible commands accept any Go integer and apply no limit
+    /// unless it is positive (detect/detect.go, sources/files.go).
+    /// </summary>
+    static bool TryReadMaxTargetMegabytesFlag(string[] args, ref int index, bool nativeMode, out long? maxTargetBytes)
+    {
+        if (nativeMode)
+        {
+            return TryReadMegabytesFlag(args, ref index, out maxTargetBytes);
+        }
+
+        if (TryReadStringFlag(args, ref index, "--max-target-megabytes", out string? text)
+            && GoIntegerParser.TryParseInt64(text, out long megabytes))
+        {
+            maxTargetBytes = megabytes <= 0
+                ? null
+                : megabytes > long.MaxValue / 1_000_000 ? long.MaxValue : megabytes * 1_000_000;
+            return true;
+        }
+
+        Console.Error.WriteLine("--max-target-megabytes requires an integer value");
+        maxTargetBytes = null;
+        return false;
+    }
+
     static bool TryReadPositiveIntFlag(string[] args, ref int index, string longName, out int value)
     {
         if (!TryReadIntFlag(args, ref index, longName, out value))
@@ -288,11 +370,21 @@ internal static partial class Program
         return false;
     }
 
-    static bool TryReadRuleIdFlag(string[] args, ref int index, List<string> enabledRuleIds)
+    /// <summary>
+    /// Reads <c>--enable-rule</c>. Native commands split a value on commas and trim each ID; strict commands read the one
+    /// ID per token that <see cref="GitleaksCommandLine" /> wrote after reading the value as CSV, as pflag does.
+    /// </summary>
+    static bool TryReadRuleIdFlag(string[] args, ref int index, List<string> enabledRuleIds, bool splitValues = true)
     {
         if (!TryReadStringFlag(args, ref index, "--enable-rule", out string? value))
         {
             return false;
+        }
+
+        if (!splitValues)
+        {
+            enabledRuleIds.Add(value);
+            return true;
         }
 
         foreach (string ruleId in value.Split(','))
@@ -1226,23 +1318,69 @@ internal static partial class Program
             || arg.StartsWith("--redact=", StringComparison.Ordinal);
     }
 
-    static bool TryReadRedactionPercent(string[] args, ref int index, out int redactionPercent)
+    static bool TryReadRedactionPercent(string[] args, ref int index, bool allowSeparateValue, out int redactionPercent)
     {
         string arg = args[index];
+        string value;
         if (arg.Equals("--redact", StringComparison.Ordinal))
         {
-            redactionPercent = 100;
+            // Gitleaks declares --redact with NoOptDefVal = "100", so strict compatibility
+            // commands treat a following token as a positional argument. Picket-native
+            // commands follow the advertised "--redact <n>" form when the next token is an integer
+            // that does not name an existing file or directory, so "--redact 2024" still scans a
+            // directory named 2024, with the default full redaction.
+            if (!allowSeparateValue
+                || index + 1 >= args.Length
+                || !IsIntegerToken(args[index + 1])
+                || File.Exists(args[index + 1])
+                || Directory.Exists(args[index + 1]))
+            {
+                redactionPercent = 100;
+                return true;
+            }
+
+            value = args[++index];
+        }
+        else
+        {
+            value = arg["--redact=".Length..];
+        }
+
+        // Gitleaks reads --redact as an unsigned Go integer and redacts everything above 100 percent
+        // (report/finding.go Redact).
+        if (!allowSeparateValue && GoIntegerParser.TryParseUInt64(value, out ulong gitleaksPercent))
+        {
+            redactionPercent = (int)Math.Min(gitleaksPercent, 100);
             return true;
         }
 
-        string value = arg["--redact=".Length..];
-        if (TryParseRedactionPercent(value, out redactionPercent))
+        if (allowSeparateValue && TryParseRedactionPercent(value, out redactionPercent))
         {
             return true;
         }
 
+        redactionPercent = 0;
         Console.Error.WriteLine("--redact requires an integer value from 0 through 100");
         return false;
+    }
+
+    static bool IsIntegerToken(string value)
+    {
+        ReadOnlySpan<char> digits = value.StartsWith('-') || value.StartsWith('+') ? value.AsSpan(1) : value;
+        if (digits.IsEmpty)
+        {
+            return false;
+        }
+
+        foreach (char character in digits)
+        {
+            if (!char.IsAsciiDigit(character))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     static bool TryParseRedactionPercent(string value, out int redactionPercent)
@@ -1336,6 +1474,27 @@ internal static partial class Program
         return false;
     }
 
+    static bool TryValidateGitleaksPlatform(CompatibilityConsoleOptions consoleOptions, ref string? platform)
+    {
+        // cmd/scm/scm.go PlatformFromString lowercases with strings.ToLower and does not trim.
+        string value = platform ?? string.Empty;
+        var lower = new StringBuilder(value.Length);
+        foreach (Rune rune in value.EnumerateRunes())
+        {
+            lower.Append(char.ConvertFromUtf32(GoUnicode.ToLower(rune.Value)));
+        }
+
+        string normalized = lower.ToString();
+        if (normalized is "" or "unknown" or "none" or "github" or "gitlab" or "azuredevops" or "gitea" or "bitbucket")
+        {
+            platform = normalized;
+            return true;
+        }
+
+        CompatibilityConsoleWriter.WriteFatal(consoleOptions, string.Empty, ("error", "invalid scm platform value: " + value));
+        return false;
+    }
+
     static string NormalizeScmPlatform(string? platform)
     {
         return TryNormalizeScmPlatform(platform, out string? normalizedPlatform) ? normalizedPlatform : "unknown";
@@ -1386,8 +1545,15 @@ internal static partial class Program
         IReadOnlyList<string> enabledRuleIds,
         List<string> additionalRulePacks,
         bool nativeConfig,
-        [NotNullWhen(true)] out CompiledRuleSet? rules)
+        [NotNullWhen(true)] out CompiledRuleSet? rules,
+        CompatibilityConsoleOptions? consoleOptions = null,
+        Action? beforeEnabledRules = null)
     {
+        if (!nativeConfig && consoleOptions is not null)
+        {
+            return TryLoadGitleaksRules(configPath, source, enabledRuleIds, consoleOptions, beforeEnabledRules, out rules);
+        }
+
         try
         {
             RuleSet ruleSet = nativeConfig
@@ -1406,6 +1572,120 @@ internal static partial class Program
         {
             Console.Error.WriteLine(ex.Message);
             rules = null;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Loads rules for a strict scan as Gitleaks does, writing its log lines for config warnings and failures and for
+    /// <c>--enable-rule</c> (cmd/root.go initConfig, Config, and Detector).
+    /// </summary>
+    /// <exception cref="GoRuntimeExitException">The config panics in Gitleaks, as a regex that regexp.MustCompile
+    /// rejects does.</exception>
+    static bool TryLoadGitleaksRules(
+        string? configPath,
+        string source,
+        IReadOnlyList<string> enabledRuleIds,
+        CompatibilityConsoleOptions consoleOptions,
+        Action? beforeEnabledRules,
+        [NotNullWhen(true)] out CompiledRuleSet? rules)
+    {
+        rules = null;
+
+        // initConfig names the regex engine before it reads the config; Picket reproduces Go's stdlib regexp.
+        CompatibilityConsoleWriter.WriteDebug(consoleOptions, "using stdlib regex engine");
+        GitleaksStrictConfigResult result;
+        try
+        {
+            result = GitleaksStrictConfigLoader.Load(configPath, source);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            // Every config Gitleaks reads should map to its own result; report anything else on one line, not as a crash.
+            CompatibilityConsoleWriter.WriteFatal(consoleOptions, "Failed to load config", ("error", ex.Message));
+            return false;
+        }
+
+        foreach (GitleaksConfigLogEntry warning in result.Warnings)
+        {
+            if (warning.Level == GitleaksConfigLogLevel.Debug)
+            {
+                CompatibilityConsoleWriter.WriteDebug(consoleOptions, warning.Message, [.. warning.Fields]);
+            }
+            else
+            {
+                CompatibilityConsoleWriter.WriteWarning(consoleOptions, warning.Message, [.. warning.Fields]);
+            }
+        }
+
+        if (result.Panic is not null)
+        {
+            throw GoRuntimeExitException.Panic(result.Panic);
+        }
+
+        if (result.StackOverflow)
+        {
+            // A config nested deeper than the goroutine stack allows ends Gitleaks with Go's fatal stack overflow.
+            throw GoRuntimeExitException.Fatal("stack overflow");
+        }
+
+        if (result.Fatal is { } fatal)
+        {
+            CompatibilityConsoleWriter.WriteFatal(consoleOptions, fatal.Message, [.. fatal.Fields]);
+            return false;
+        }
+
+        RuleSet ruleSet = result.RuleSet!;
+        s_gitleaksSarifRules = result.ReportRules;
+
+        // Detector rebuilds the logger without color for --no-color before it logs anything; every line before it,
+        // including the config's warnings and failures above, keeps color (cmd/root.go).
+        consoleOptions.ApplyNoColorToLog();
+        s_gitleaksDebugLog = consoleOptions.DebugLog;
+
+        // Detector loads the .gitleaksignore files and the baseline before it applies --enable-rule.
+        beforeEnabledRules?.Invoke();
+        if (enabledRuleIds.Count > 0)
+        {
+            CompatibilityConsoleWriter.WriteInfo(consoleOptions, string.Concat("Overriding enabled rules: ", string.Join(", ", enabledRuleIds)));
+            var byId = new HashSet<string>(StringComparer.Ordinal);
+            foreach (SecretRule rule in ruleSet.Rules)
+            {
+                byId.Add(rule.Id);
+            }
+
+            var requested = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string ruleId in enabledRuleIds)
+            {
+                if (!byId.Contains(ruleId))
+                {
+                    CompatibilityConsoleWriter.WriteFatal(consoleOptions, $"Requested rule {ruleId} not found in rules");
+                    return false;
+                }
+
+                requested.Add(ruleId);
+            }
+
+            var selected = new List<SecretRule>(requested.Count);
+            foreach (SecretRule rule in ruleSet.Rules)
+            {
+                if (requested.Contains(rule.Id))
+                {
+                    selected.Add(rule);
+                }
+            }
+
+            ruleSet = new RuleSet(selected, ruleSet.Allowlists, ruleSet.RegexesPrevalidated, ruleSet.Prefilter, ruleSet.Filter);
+        }
+
+        try
+        {
+            rules = CompiledRuleSet.Compile(ruleSet);
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or NotSupportedException or ArgumentException)
+        {
+            Console.Error.WriteLine(ex.Message);
             return false;
         }
     }

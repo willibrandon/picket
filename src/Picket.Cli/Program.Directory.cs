@@ -4,6 +4,7 @@ using Picket.Engine;
 using Picket.Report;
 using Picket.Sources;
 using Picket.Store;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 
 namespace Picket;
@@ -67,9 +68,22 @@ internal static partial class Program
         int redactionPercent = 0;
         int timeoutSeconds = 0;
         string? root = null;
+        int positionalCount = 0;
         for (int i = 0; i < args.Length; i++)
         {
             string arg = args[i];
+            if (!nativeMode && arg.Equals("--", StringComparison.Ordinal))
+            {
+                // GitleaksCommandLine puts positional arguments after "--".
+                for (i++; i < args.Length; i++)
+                {
+                    positionalCount++;
+                    root ??= args[i];
+                }
+
+                break;
+            }
+
             if (IsBaselinePathFlag(arg))
             {
                 if (!TryReadStringFlag(args, ref i, "--baseline-path", out baselinePath))
@@ -168,7 +182,7 @@ internal static partial class Program
 
             if (IsEnableRuleFlag(arg))
             {
-                if (!TryReadRuleIdFlag(args, ref i, enabledRuleIds))
+                if (!TryReadRuleIdFlag(args, ref i, enabledRuleIds, splitValues: nativeMode))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -310,7 +324,7 @@ internal static partial class Program
 
             if (IsMaxTargetMegabytesFlag(arg))
             {
-                if (!TryReadMegabytesFlag(args, ref i, out maxTargetBytes))
+                if (!TryReadMaxTargetMegabytesFlag(args, ref i, nativeMode, out maxTargetBytes))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -320,7 +334,7 @@ internal static partial class Program
 
             if (IsRedactFlag(arg))
             {
-                if (!TryReadRedactionPercent(args, ref i, out redactionPercent))
+                if (!TryReadRedactionPercent(args, ref i, allowSeparateValue: nativeMode, out redactionPercent))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -330,7 +344,7 @@ internal static partial class Program
 
             if (IsMaxDecodeDepthFlag(arg))
             {
-                if (!TryReadNonNegativeIntFlag(args, ref i, "--max-decode-depth", out maxDecodeDepth))
+                if (!TryReadScanLimitFlag(args, ref i, "--max-decode-depth", nativeMode, out maxDecodeDepth))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -340,7 +354,7 @@ internal static partial class Program
 
             if (IsMaxArchiveDepthFlag(arg))
             {
-                if (!TryReadNonNegativeIntFlag(args, ref i, "--max-archive-depth", out maxArchiveDepth))
+                if (!TryReadScanLimitFlag(args, ref i, "--max-archive-depth", nativeMode, out maxArchiveDepth, keepNegative: true))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -380,7 +394,7 @@ internal static partial class Program
 
             if (IsTimeoutFlag(arg))
             {
-                if (!TryReadNonNegativeIntFlag(args, ref i, "--timeout", out timeoutSeconds))
+                if (!TryReadScanLimitFlag(args, ref i, "--timeout", nativeMode, out timeoutSeconds))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -428,16 +442,20 @@ internal static partial class Program
                 return UnknownFlagExitCode;
             }
 
-            if (root is not null)
+            positionalCount++;
+            if (nativeMode && root is not null)
             {
                 Console.Error.WriteLine($"unexpected argument: {arg}");
                 return GetOperationalExitCode(nativeMode);
             }
 
-            root = arg;
+            root ??= arg;
         }
 
-        if (string.IsNullOrEmpty(root))
+        // Gitleaks dir declares no argument validator and scans its path argument only when exactly one is
+        // present; otherwise it scans the current directory (gitleaks cmd/directory.go runDirectory). This is
+        // also how "dir --redact 0 ." behaves, because --redact takes "0" only in its --redact=0 form.
+        if (string.IsNullOrEmpty(root) || (!nativeMode && positionalCount != 1))
         {
             root = defaultRoot ?? ".";
         }
@@ -497,7 +515,36 @@ internal static partial class Program
         }
 
         long timeoutTimestamp = CreateTimeoutTimestamp(timeoutSeconds);
-        if (!TryLoadRules(configPath, root, enabledRuleIds, additionalRulePacks, nativeConfig: nativeMode, out CompiledRuleSet? rules))
+        // Strict scans load the baseline where Gitleaks does: after the config and before --enable-rule. Gitleaks'
+        // dir timer starts before Detector loads the baseline, so the load time is added back when the timer restarts.
+        GitleaksBaseline? strictBaseline = null;
+        GitleaksIgnore? strictGitleaksIgnore = null;
+        long strictBaselineTicks = 0;
+        Action? loadStrictBaseline = nativeMode
+            ? null
+            : () =>
+            {
+                long baselineStart = Stopwatch.GetTimestamp();
+                strictGitleaksIgnore = LoadStrictGitleaksIgnore(gitleaksIgnorePath, root, consoleOptions);
+                TryLoadBaseline(baselinePath, baselineComparisonMode, out GitleaksBaseline? loaded, consoleOptions);
+                strictBaseline = loaded;
+                strictBaselineTicks = Stopwatch.GetTimestamp() - baselineStart;
+            };
+        consoleOptions.LogRedactionPercent = redactionPercent;
+        if (!TryLoadRules(
+            configPath,
+            root,
+            enabledRuleIds,
+            additionalRulePacks,
+            nativeConfig: nativeMode,
+            out CompiledRuleSet? rules,
+            nativeMode ? null : consoleOptions,
+            loadStrictBaseline))
+        {
+            return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
+        }
+
+        if (!nativeMode && !TryValidateGitleaksReportOptions(consoleOptions, reportPath, reportFormat, reportTemplatePath))
         {
             return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
         }
@@ -505,7 +552,7 @@ internal static partial class Program
         if (!nativeMode)
         {
             rules.CompileDeferredRegexes();
-            consoleOptions.RestartTiming();
+            consoleOptions.RestartTiming(strictBaselineTicks);
             rules.PrepareKeywordPrefilter();
         }
 
@@ -582,7 +629,7 @@ internal static partial class Program
                 root,
                 maxTargetBytes: enumerationMaxTargetBytes,
                 followSymbolicLinks: followSymlinks,
-                maxArchiveDepth: maxArchiveDepth,
+                maxArchiveDepth: Math.Max(0, maxArchiveDepth),
                 maxArchiveEntries: maxArchiveEntries,
                 maxArchiveBytes: maxArchiveBytes,
                 maxArchiveCompressionRatio: maxArchiveCompressionRatio,
@@ -597,7 +644,17 @@ internal static partial class Program
                 warningSink: Console.Error.WriteLine,
                 isCancellationRequested: () => IsScanStopped(timeoutTimestamp, cancellationToken),
                 identifyArchivesByContent: nativeMode,
-                preserveSourcePaths: !nativeMode);
+                preserveSourcePaths: !nativeMode,
+                skippedArchiveSink: nativeMode
+                    ? null
+                    : path => CompatibilityConsoleWriter.WriteSkippedArchive(consoleOptions, maxArchiveDepth, path),
+                skippedLargeFileSink: nativeMode || enumerationMaxTargetBytes is not long maxFileBytes
+                    ? null
+                    : (path, length) => CompatibilityConsoleWriter.WriteSkippedLargeFile(consoleOptions, maxFileBytes, path, length))
+            {
+                UseGitleaksTraversal = !nativeMode,
+                Log = nativeMode ? null : consoleOptions.Log,
+            };
             if (!TryEnumerateDirectorySource(directoryScanOptions, out files))
             {
                 return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
@@ -629,7 +686,7 @@ internal static partial class Program
                     root,
                     rules,
                     maxTargetBytes,
-                    maxArchiveDepth,
+                    Math.Max(0, maxArchiveDepth),
                     maxArchiveEntries,
                     maxArchiveBytes,
                     maxArchiveCompressionRatio,
@@ -643,8 +700,9 @@ internal static partial class Program
             }
         }
 
-        GitleaksIgnore gitleaksIgnore = LoadGitleaksIgnore(gitleaksIgnorePath, root);
-        if (!TryLoadBaseline(baselinePath, baselineComparisonMode, out GitleaksBaseline? baseline))
+        GitleaksIgnore gitleaksIgnore = strictGitleaksIgnore ?? LoadGitleaksIgnore(gitleaksIgnorePath, root);
+        GitleaksBaseline? baseline = strictBaseline;
+        if (baseline is null && !TryLoadBaseline(baselinePath, baselineComparisonMode, out baseline))
         {
             return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
         }
@@ -697,11 +755,15 @@ internal static partial class Program
 
         using RemoteScanCheckpoint? scanCheckpoint = openedCheckpoint;
 
-        string? baselineDisplayPath = CreateControlFileDisplayPath(root, baselinePath, preserveSourcePath: !nativeMode);
-        string? configDisplayPath = CreateControlFileDisplayPath(
-            root,
-            ResolveConfigControlPath(configPath, root),
-            preserveSourcePath: !nativeMode);
+        string? baselineDisplayPath = CreateControlFileDisplayPath(root, baselinePath);
+        string? configDisplayPath = CreateControlFileDisplayPath(root, ResolveConfigControlPath(configPath, root));
+        if (!nativeMode)
+        {
+            string?[] gitleaksControlPaths = GetGitleaksControlPaths(configPath, root, baselinePath, strictBaseline);
+            configDisplayPath = gitleaksControlPaths[0];
+            baselineDisplayPath = gitleaksControlPaths[1];
+        }
+
         List<string?> reportDisplayPaths = CreateControlFileDisplayPaths(
             root,
             reportPath,
@@ -887,9 +949,20 @@ internal static partial class Program
                         continue;
                     }
 
-                    if (ShouldSkipFileContent(input, nativeMode))
+                    if (ShouldSkipFileContent(input, nativeMode, file.DisplayPath))
                     {
-                        scanCheckpoint?.AppendCompletedFile(file.DisplayPath, file.SymlinkDisplayPath, input, []);
+                        IReadOnlyList<Finding> skippedSourceFindings = ApplySourceProvenance(
+                            ScanSkippedSourceContent(
+                                file,
+                                input,
+                                rules,
+                                ignoreGitleaksAllow,
+                                nativeMode,
+                                timeoutTimestamp,
+                                cancellationToken),
+                            file);
+                        findings.AddRange(skippedSourceFindings);
+                        scanCheckpoint?.AppendCompletedFile(file.DisplayPath, file.SymlinkDisplayPath, input, skippedSourceFindings);
                         continue;
                     }
 
@@ -927,7 +1000,9 @@ internal static partial class Program
                         isCancellationRequested: () => IsScanStopped(timeoutTimestamp, cancellationToken),
                         cancellationToken: cancellationToken)
                     {
+                        Log = nativeMode ? null : s_gitleaksDebugLog,
                         EnableNativeDetectors = nativeMode,
+                        EnableNativeDecoding = nativeMode,
                         EnableNativePredicates = nativeMode,
                         EnableRandomnessScoring = nativeMode,
                         PositionKind = nativeMode
@@ -1012,27 +1087,22 @@ internal static partial class Program
             SourceFile file = files[i];
             if (IsControlFile(file, controlDisplayPaths))
             {
+                // DetectContext counts the config's or baseline's bytes before it skips the file, with a trace line
+                // that has no fields.
                 metrics.AddBytes(file.Length);
+                s_gitleaksDebugLog?.Trace("skipping file: matches config or baseline path");
             }
         }
     }
 
+    /// <summary>
+    /// Returns the file size limit of the directory walk. Gitleaks' walk skips a file larger than
+    /// <c>--max-target-megabytes</c> times 1,000,000 bytes (sources/files.go <c>scanTargets</c>); only its per-fragment
+    /// check compares whole megabytes.
+    /// </summary>
     private static long? GetEnumerationMaxTargetBytes(long? maxTargetBytes, bool nativeMode)
     {
-        if (nativeMode || !maxTargetBytes.HasValue)
-        {
-            return maxTargetBytes;
-        }
-
-        if (maxTargetBytes.Value == 0)
-        {
-            return null;
-        }
-
-        const long GitleaksMegabyteRemainder = 999_999;
-        return maxTargetBytes.Value > long.MaxValue - GitleaksMegabyteRemainder
-            ? long.MaxValue
-            : maxTargetBytes.Value + GitleaksMegabyteRemainder;
+        return !nativeMode && maxTargetBytes == 0 ? null : maxTargetBytes;
     }
 
     private static bool IsScanStopped(long timeoutTimestamp, CancellationToken cancellationToken)

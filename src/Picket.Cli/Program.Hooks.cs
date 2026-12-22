@@ -118,7 +118,7 @@ internal static partial class Program
 
             if (IsRedactFlag(arg))
             {
-                if (!TryReadRedactionPercent(args, ref i, out redactionPercent))
+                if (!TryReadRedactionPercent(args, ref i, allowSeparateValue: true, out redactionPercent))
                 {
                     return UnknownFlagExitCode;
                 }

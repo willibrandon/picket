@@ -1,0 +1,2 @@
+<time> INF scanned ~823 bytes (823 bytes) in <duration>
+<time> WRN leaks found: 9

@@ -601,6 +601,70 @@ public sealed partial class RepositoryConventionTests
     }
 
     /// <summary>
+    /// Verifies that Linux and macOS x64 Native AOT executables are compiled without fast tail calls, so no method ends
+    /// in an epilog that jumps to its own entry; .NET 10 Native AOT GC suspension on those targets misreads such an
+    /// epilog and hijacks the wrong stack slot. Windows and Arm64 targets keep fast tail calls.
+    /// </summary>
+    [TestMethod]
+    public async Task NativeAotX64UnixPublishesDisableFastTailCalls()
+    {
+        const string Option = "--codegenopt:FastTailCalls=0";
+        string[] projects = ["src/Picket.Cli/Picket.Cli.csproj", "src/Picket.Tui.Cli/Picket.Tui.Cli.csproj"];
+        (string RuntimeIdentifier, bool Expected)[] targets =
+        [
+            ("linux-x64", true),
+            ("linux-musl-x64", true),
+            ("osx-x64", true),
+            ("linux-arm64", false),
+            ("win-x64", false),
+        ];
+
+        foreach (string project in projects)
+        {
+            foreach ((string runtimeIdentifier, bool expected) in targets)
+            {
+                using Process process = CreateDotNetProcess();
+                process.StartInfo.ArgumentList.Add("msbuild");
+                process.StartInfo.ArgumentList.Add(ResolveRepositoryPath(project));
+                process.StartInfo.ArgumentList.Add("-nologo");
+                process.StartInfo.ArgumentList.Add("-getProperty:PublishAot");
+                process.StartInfo.ArgumentList.Add("-getItem:IlcArg");
+                process.StartInfo.ArgumentList.Add(string.Concat("-p:RuntimeIdentifier=", runtimeIdentifier));
+                Assert.IsTrue(process.Start(), "Could not start MSBuild evaluation.");
+                (string stdout, string stderr) = await WaitForExitAndReadOutputAsync(process, TestContext.CancellationToken).ConfigureAwait(false);
+                Assert.AreEqual(0, process.ExitCode, string.Concat(stdout, stderr));
+
+                using JsonDocument evaluation = JsonDocument.Parse(stdout);
+                string location = string.Concat(project, " (", runtimeIdentifier, ")");
+                Assert.AreEqual("true", evaluation.RootElement.GetProperty("Properties").GetProperty("PublishAot").GetString(), location);
+                string?[] ilcArguments = [.. evaluation.RootElement.GetProperty("Items").GetProperty("IlcArg").EnumerateArray()
+                    .Select(static item => item.GetProperty("Identity").GetString())];
+                Assert.AreEqual(expected, ilcArguments.Contains(Option), location);
+            }
+        }
+
+        foreach (string workflowPath in new[] { ".github/workflows/ci.yml", ".github/workflows/release.yml" })
+        {
+            string workflow = ReadRepositoryFile(workflowPath);
+            Assert.Contains("native/picket.ilc.rsp", workflow, workflowPath);
+            Assert.Contains("native/picket-tui.ilc.rsp", workflow, workflowPath);
+            Assert.Contains("'^(linux|osx)-x64$'", workflow, workflowPath);
+            Assert.Contains(string.Concat("Contains('", Option, "')"), workflow, workflowPath);
+        }
+
+        string muslPublish = ReadRepositoryFile("scripts/Publish-LinuxMusl.cs");
+        Assert.Contains(string.Concat("const string Option = \"", Option, "\";"), muslPublish);
+        Assert.Contains("ValidateFastTailCalls(dockerPath, repositoryRoot, containerName, runtimeIdentifier, \"Picket.Cli\", \"picket\");", muslPublish);
+        Assert.Contains("ValidateFastTailCalls(dockerPath, repositoryRoot, containerName, runtimeIdentifier, \"Picket.Tui.Cli\", \"picket-tui\");", muslPublish);
+
+        string documentation = ReadRepositoryFile("docs/RELEASE.md");
+        Assert.Contains("## Native AOT Tail Calls", documentation);
+        Assert.Contains(Option, documentation);
+        Assert.Contains("TrailingEpilogueInstructionsCount", documentation);
+        Assert.Contains("https://github.com/dotnet/runtime/issues/139710", documentation);
+    }
+
+    /// <summary>
     /// Verifies that release documentation covers the named Native AOT publish profiles.
     /// </summary>
     [TestMethod]
@@ -737,7 +801,7 @@ public sealed partial class RepositoryConventionTests
         Assert.Contains("Build-ZstandardMusl.cs", releaseWorkflow);
         Assert.Contains("Publish-LinuxMusl.cs", ciWorkflow);
         Assert.Contains("Publish-LinuxMusl.cs", releaseWorkflow);
-        Assert.Contains("mcr.microsoft.com/dotnet/sdk@sha256:8a339f2175a99aad64cd618450303b8361d565eebbdf8aad95cdf8e6b54ab9d3", ReadRepositoryFile("scripts/Publish-LinuxMusl.cs"));
+        Assert.Contains("mcr.microsoft.com/dotnet/sdk@sha256:e4be83b20d621e67254c8f1f196565b9e1a00d4a5c40f5134261c9026d7f2901", ReadRepositoryFile("scripts/Publish-LinuxMusl.cs"));
         Assert.Contains("Smoke test Linux musl zstandard scan", ciWorkflow);
         Assert.Contains("Smoke test Linux musl zstandard scan", releaseWorkflow);
         Assert.Contains("musl-tools zstd", ciWorkflow);
@@ -827,8 +891,9 @@ public sealed partial class RepositoryConventionTests
         Assert.Contains("npm exec -- tfx extension create", workflow);
         Assert.DoesNotContain("npx --yes", workflow);
         Assert.Contains("\"brace-expansion\": \"5.0.12\"", azureDevOpsPackage);
-        Assert.Contains("\"glob\": \"14.0.3\"", azureDevOpsPackage);
-        Assert.Contains("\"minimatch\": \"11.0.4\"", azureDevOpsPackage);
+        Assert.Contains("\"cross-spawn\": \"7.1.2\"", azureDevOpsPackage);
+        Assert.Contains("\"glob\": \"14.0.9\"", azureDevOpsPackage);
+        Assert.Contains("\"minimatch\": \"11.0.12\"", azureDevOpsPackage);
         Assert.Contains("\"tfx-cli\": \"0.23.4\"", azureDevOpsPackage);
         Assert.Contains("\"node_modules/tfx-cli\"", azureDevOpsLock);
         Assert.Contains("--manifest-globs vss-extension.json", workflow);
@@ -2207,11 +2272,13 @@ public sealed partial class RepositoryConventionTests
         Assert.Contains("Gitleaks-compatible default", ruleCatalog);
         Assert.Contains("Picket-native additions", ruleCatalog);
         Assert.Contains("`picket-default` | 45", ruleCatalog);
-        Assert.Contains("`picket-strict` | 3", ruleCatalog);
+        Assert.Contains("`picket-strict` | 5", ruleCatalog);
         Assert.Contains("`picket-experimental` | 2", ruleCatalog);
         Assert.Contains("picket-aws-access-key-pair", ruleCatalog);
         Assert.Contains("picket-cast-ai-api-key", ruleCatalog);
         Assert.Contains("picket-strict-basic-authorization", ruleCatalog);
+        Assert.Contains("picket-strict-generic-password", ruleCatalog);
+        Assert.Contains("picket-strict-obfuscated-credential", ruleCatalog);
         Assert.Contains("picket-experimental-bearer-token", ruleCatalog);
         Assert.Contains("picket-github-fine-grained-personal-access-token", ruleCatalog);
         Assert.Contains("offline:aws-access-key-pair", ruleCatalog);
@@ -2285,7 +2352,8 @@ public sealed partial class RepositoryConventionTests
 
         Assert.Contains("Func<string[], CancellationToken, Task<int>> handler", commandTree);
         Assert.Contains("static (forwardedArgs, cancellationToken) => Task.FromResult(RunScan(forwardedArgs, cancellationToken))", commandTree);
-        Assert.Contains("command.SetAction((_, cancellationToken) => handler(GetForwardedArgs(originalArgs, commandTokenCount), cancellationToken));", commandTree);
+        Assert.Contains("command.SetAction((_, cancellationToken) => RunForwardedCommandAsync(handler, GetForwardedArgs(originalArgs, commandTokenCount), cancellationToken));", commandTree);
+        Assert.Contains("return await handler(forwardedArgs, cancellationToken).ConfigureAwait(false);", commandTree);
         Assert.Contains("static int RunScan(string[] args, CancellationToken cancellationToken)", scan);
         Assert.Contains("cancellationToken: cancellationToken", scan);
         Assert.Contains("CancellationToken cancellationToken = default", directory);
@@ -2421,7 +2489,7 @@ public sealed partial class RepositoryConventionTests
     {
         string root = FindRepositoryRoot();
         string[] scripts = [.. EnumerateFileBasedAppFiles(root).Order(StringComparer.Ordinal)];
-        Assert.HasCount(16, scripts);
+        Assert.HasCount(18, scripts);
 
         foreach (string scriptPath in scripts)
         {
@@ -2706,7 +2774,7 @@ public sealed partial class RepositoryConventionTests
 
             Assert.AreEqual(0, process.ExitCode, string.Concat(stdout, stderr));
             Assert.Contains("accuracy: 0.998047", stdout);
-            Assert.Contains("brier score: 0.014483", stdout);
+            Assert.Contains("brier score: 0.022121", stdout);
             Assert.Contains("likely-random precision: 1.000000", stdout);
             Assert.Contains("maximum checked-in score delta: 0.000000", stdout);
         }
@@ -2739,9 +2807,11 @@ public sealed partial class RepositoryConventionTests
 
             Assert.AreEqual(0, process.ExitCode, string.Concat(stdout, stderr));
             Assert.Contains("baseline", stdout);
-            Assert.Contains("  likely-structured recall: 0.906250", stdout);
+            Assert.Contains("  likely-structured recall: 0.746094", stdout);
             Assert.Contains("candidate", stdout);
-            Assert.Contains("  likely-structured recall: 0.875000", stdout);
+            Assert.Contains("  likely-structured recall: 0.810547", stdout);
+            Assert.Contains("quality gate: fail", stdout);
+            Assert.Contains("shipped-threshold gate: fail", stdout);
             Assert.Contains("decision: reject", stdout);
 
             using Process invalidProcess = CreateFileBasedAppProcess(ScriptPath, noBuild: true);
@@ -2753,6 +2823,59 @@ public sealed partial class RepositoryConventionTests
 
             Assert.AreEqual(2, invalidProcess.ExitCode, invalidStdout);
             Assert.Contains("usage:", invalidStderr);
+        }
+        finally
+        {
+            s_fileBasedAppBuildLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Verifies that the <c>picket-random-v2</c> columns of the token-shape and structured-value tables in
+    /// RANDOMNESS.md match what <c>scripts/Evaluate-RandomnessShapes.cs</c> measures.
+    /// </summary>
+    [TestMethod]
+    [DoNotParallelize]
+    [Timeout(300000, CooperativeCancellation = true)]
+    public async Task RandomnessShapeTablesMatchDocumentation()
+    {
+        const string ScriptPath = "scripts/Evaluate-RandomnessShapes.cs";
+        await BuildFileBasedAppAsync(ScriptPath).ConfigureAwait(false);
+        await s_fileBasedAppBuildLock.WaitAsync(TestContext.CancellationToken).ConfigureAwait(false);
+        try
+        {
+            using Process process = CreateFileBasedAppProcess(ScriptPath, noBuild: true);
+
+            Assert.IsTrue(process.Start(), "Could not start randomness shape evaluation.");
+            (string stdout, string stderr) = await WaitForExitAndReadOutputAsync(
+                process,
+                TestContext.CancellationToken).ConfigureAwait(false);
+
+            Assert.AreEqual(0, process.ExitCode, string.Concat(stdout, stderr));
+            string[] documentedRows = ReadRepositoryFile("docs/RANDOMNESS.md").ReplaceLineEndings("\n").Split('\n');
+            int measuredRows = 0;
+            foreach (string line in stdout.ReplaceLineEndings("\n").Split('\n'))
+            {
+                // A measured row is "| label | count below 0.5 | count below 0.6 |" or "| label | count |". The
+                // documentation lists the first count as the last column of a "| label | v1 | v2 |" row.
+                string[] cells = line.Split('|', StringSplitOptions.TrimEntries);
+                if (cells.Length < 4 || cells[0].Length != 0 || cells[^1].Length != 0 || cells[2].Length == 0 || !char.IsAsciiDigit(cells[2][0]))
+                {
+                    continue;
+                }
+
+                string rowStart = string.Concat("| ", cells[1], " | ");
+                string rowEnd = string.Concat(" | ", cells[2], " |");
+                Assert.Contains(
+                    row => row.StartsWith(rowStart, StringComparison.Ordinal)
+                        && row.EndsWith(rowEnd, StringComparison.Ordinal)
+                        && row.Count(static character => character == '|') == 4,
+                    documentedRows,
+                    $"RANDOMNESS.md has no row for measured line: {line}");
+                measuredRows++;
+            }
+
+            Assert.AreEqual(12, measuredRows, stdout);
         }
         finally
         {

@@ -2,7 +2,7 @@ namespace Picket.Compat;
 
 internal static class EmbeddedPicketExperimentalConfig
 {
-    internal const string SourceVersion = "picket-experimental-2026-07-13";
+    internal const string SourceVersion = "picket-experimental-2026-12-19";
 
     internal static string Toml { get; } = CreateToml();
 
@@ -17,6 +17,7 @@ title = "picket experimental rule pack"
 [[rules]]
 id = "picket-experimental-bearer-token"
 description = "Detected an opaque bearer token in an HTTP authorization header."
+generic = true
 regex = '''(?i)\bauthorization\s*[:=]\s*["']?bearer\s+([A-Za-z0-9._~+/-]{24,}={0,2})'''
 secretGroup = 1
 entropy = 3.5
@@ -34,6 +35,7 @@ negativeExamples = ["Authorization: Bearer ${ACCESS_TOKEN}"]
 [[rules]]
 id = "picket-experimental-session-cookie"
 description = "Detected an opaque session or authentication token in an HTTP cookie header."
+generic = true
 regex = '''(?i)\b(?:set-cookie|cookie)\s*:\s*[^\r\n;]{0,128}(?:session|auth|token)[_-]?(?:id|key)?=([A-Za-z0-9._~+/-]{24,}={0,2})'''
 secretGroup = 1
 entropy = 3.5

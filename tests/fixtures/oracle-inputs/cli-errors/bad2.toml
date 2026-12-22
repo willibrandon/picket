@@ -1,0 +1,5 @@
+[[rules]]
+id = "x"
+regex = '''abc'''
+[[rules.allowlists]]
+description = "empty"

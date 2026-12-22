@@ -1,0 +1,8 @@
+title = "template sprig fixture"
+
+[[rules]]
+id = "fixture-token"
+description = "Fixture token for report template functions"
+regex = '''fixture_token_[a-z0-9]{16}'''
+keywords = ["fixture_token_"]
+tags = ["fixture", "Template", "alpha"]

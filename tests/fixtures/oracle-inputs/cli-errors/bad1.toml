@@ -1,0 +1,3 @@
+[[rules]]
+id = "x"
+regex = '''(abc'''

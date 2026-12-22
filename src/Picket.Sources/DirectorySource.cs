@@ -39,6 +39,11 @@ public sealed class DirectorySource
             return [];
         }
 
+        if (options.UseGitleaksTraversal)
+        {
+            return EnumerateGitleaksTargets(options);
+        }
+
         if (File.Exists(options.Root))
         {
             return EnumerateSingleFile(options);
@@ -78,7 +83,13 @@ public sealed class DirectorySource
 
             string displayPath = CreateDisplayPath(options, entry.FullPath);
             string symlinkDisplayPath = string.Empty;
-            if (IsPathOrAncestorAllowed(options.IsPathAllowed, pathAllowlistCache, displayPath))
+
+            // Gitleaks skips an allowlisted directory before it walks the files in it, then checks a file's own
+            // size, without following a symbolic link, and only then the file's own path against the allowlist
+            // (sources/files.go scanTargets).
+            if (IsAncestorAllowed(options.IsPathAllowed, pathAllowlistCache, displayPath)
+                || IsWalkedFileTooLarge(options, entry.FullPath, resolvedFileSymlink || entry.IsSymbolicLink, displayPath)
+                || IsPathAllowed(options.IsPathAllowed, displayPath))
             {
                 continue;
             }
@@ -125,6 +136,23 @@ public sealed class DirectorySource
         return sourceFiles;
     }
 
+    private static List<SourceFile> EnumerateGitleaksTargets(DirectoryScanOptions options)
+    {
+        if (!File.Exists(options.Root) && !Directory.Exists(options.Root))
+        {
+            throw new DirectoryNotFoundException(options.Root);
+        }
+
+        var sourceFiles = new List<SourceFile>();
+        GitleaksDirectoryWalker.Walk(options, (scanPath, symlinkPath) => AddSourceFile(
+            sourceFiles,
+            options,
+            scanPath,
+            GitleaksDirectoryWalker.ToSlash(scanPath),
+            GitleaksDirectoryWalker.ToSlash(symlinkPath)));
+        return sourceFiles;
+    }
+
     private static List<SourceFile> EnumerateSingleFile(DirectoryScanOptions options)
     {
         if (IsCancellationRequested(options))
@@ -133,18 +161,28 @@ public sealed class DirectorySource
         }
 
         FileInfo fileInfo = new(options.Root);
-        if (options.MaxTargetBytes.HasValue && fileInfo.Length > options.MaxTargetBytes.Value)
+        string displayPath = CreateDisplayPath(options, options.Root);
+        bool isSymbolicLink = IsSymbolicLink(fileInfo);
+        if (options.SkippedLargeFileSink is not null)
+        {
+            // Gitleaks walks a file target as the root of the walk, so it checks the size of a symbolic link itself,
+            // not of its target (sources/files.go scanTargets).
+            if (IsWalkedFileTooLarge(options, options.Root, isSymbolicLink, displayPath))
+            {
+                return [];
+            }
+        }
+        else if (options.MaxTargetBytes.HasValue && fileInfo.Length > options.MaxTargetBytes.Value)
         {
             return [];
         }
 
         var sourceFiles = new List<SourceFile>();
-        string displayPath = CreateDisplayPath(options, options.Root);
         if (!IsPathAllowed(options.IsPathAllowed, displayPath))
         {
             string scanFullPath = options.Root;
             string symlinkDisplayPath = string.Empty;
-            if (IsSymbolicLink(fileInfo))
+            if (isSymbolicLink)
             {
                 if (!options.FollowSymbolicLinks || !TryResolveSymlinkFile(options.Root, out scanFullPath))
                 {
@@ -175,8 +213,31 @@ public sealed class DirectorySource
 
         if (ArchiveReader.IsArchiveFile(fullPath, options.IdentifyArchivesByContent))
         {
-            if (options.MaxArchiveDepth > 0)
+            if (options.MaxArchiveDepth <= 0)
             {
+                options.SkippedArchiveSink?.Invoke(options.UseGitleaksTraversal ? fullPath : displayPath);
+            }
+            else
+            {
+                // Gitleaks checks --max-target-megabytes against walked files only, so it reads archive members and
+                // decompressed content of any size, and logs an allowlisted member with the archive's path
+                // (sources/file.go extractorFragments).
+                Func<string, bool>? isPathAllowed = options.IsPathAllowed;
+                if (options.UseGitleaksTraversal && isPathAllowed is not null && options.Log is { IsDebugEnabled: true } log)
+                {
+                    Func<string, bool> isAllowed = isPathAllowed;
+                    isPathAllowed = path =>
+                    {
+                        bool allowed = isAllowed(path);
+                        if (allowed)
+                        {
+                            log.Debug("skipping file: global allowlist", ("path", fullPath));
+                        }
+
+                        return allowed;
+                    };
+                }
+
                 var entries = new List<ArchiveEntry>();
                 if (ArchiveReader.TryReadFileEntries(
                     fullPath,
@@ -185,11 +246,12 @@ public sealed class DirectorySource
                     options.MaxArchiveEntries,
                     options.MaxArchiveBytes,
                     options.MaxArchiveCompressionRatio,
-                    options.MaxTargetBytes,
-                    options.IsPathAllowed,
+                    options.UseGitleaksTraversal ? null : options.MaxTargetBytes,
+                    isPathAllowed,
                     options.WarningSink,
                     options.IsCancellationRequested,
-                    entries))
+                    entries,
+                    options.SkippedArchiveSink))
                 {
                     foreach (ArchiveEntry entry in entries)
                     {
@@ -217,7 +279,7 @@ public sealed class DirectorySource
             ReadGlobalGitIgnore = options.ReadGlobalGitIgnore,
             RequireGitRepository = options.ReadGitIgnoreFiles,
             Sort = FileWalkSort.FullPath,
-            MaxFileSize = options.MaxTargetBytes,
+            MaxFileSize = options.SkippedLargeFileSink is null ? options.MaxTargetBytes : null,
         };
 
         if (options.ReadPicketIgnoreFiles)
@@ -325,8 +387,11 @@ public sealed class DirectorySource
             }
 
             string symlinkDisplayPath = CreateDisplayPath(options, symlinkPath);
-            if (IsPathOrAncestorAllowed(options.IsPathAllowed, pathAllowlistCache, symlinkDisplayPath)
-                || (options.MaxTargetBytes.HasValue && new FileInfo(targetPath).Length > options.MaxTargetBytes.Value))
+            if (IsAncestorAllowed(options.IsPathAllowed, pathAllowlistCache, symlinkDisplayPath)
+                || (options.SkippedLargeFileSink is null
+                    ? options.MaxTargetBytes.HasValue && new FileInfo(targetPath).Length > options.MaxTargetBytes.Value
+                    : IsWalkedFileTooLarge(options, symlinkPath, isSymbolicLink: true, symlinkDisplayPath))
+                || IsPathAllowed(options.IsPathAllowed, symlinkDisplayPath))
             {
                 continue;
             }
@@ -519,7 +584,33 @@ public sealed class DirectorySource
         return Path.GetFullPath(first).Equals(Path.GetFullPath(second), PathComparison);
     }
 
-    private static bool IsPathOrAncestorAllowed(
+    /// <summary>
+    /// Returns whether a strict scan skips a walked file for its size, and reports it to the caller.
+    /// </summary>
+    /// <remarks>
+    /// Gitleaks compares the size of the walked entry itself, from <c>fs.DirEntry.Info</c>, so a symbolic link is
+    /// measured by the path it stores rather than by its target (sources/files.go scanTargets).
+    /// </remarks>
+    private static bool IsWalkedFileTooLarge(DirectoryScanOptions options, string fullPath, bool isSymbolicLink, string displayPath)
+    {
+        if (options.SkippedLargeFileSink is null || options.MaxTargetBytes is not long maxTargetBytes)
+        {
+            return false;
+        }
+
+        long length = isSymbolicLink && UnixSymbolicLink.TryGetLinkLength(fullPath, out long linkLength)
+            ? linkLength
+            : new FileInfo(fullPath).Length;
+        if (length <= maxTargetBytes)
+        {
+            return false;
+        }
+
+        options.SkippedLargeFileSink(displayPath, length);
+        return true;
+    }
+
+    private static bool IsAncestorAllowed(
         Func<string, bool>? isPathAllowed,
         Dictionary<string, bool>? pathAllowlistCache,
         string displayPath)
@@ -527,11 +618,6 @@ public sealed class DirectorySource
         if (isPathAllowed is null || pathAllowlistCache is null)
         {
             return false;
-        }
-
-        if (isPathAllowed(displayPath))
-        {
-            return true;
         }
 
         int separatorIndex = displayPath.LastIndexOf('/');

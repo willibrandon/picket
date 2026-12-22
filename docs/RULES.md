@@ -24,7 +24,7 @@ Native commands currently use the same rule model with Picket-native environment
 
 Strict compatibility commands ignore `PICKET_CONFIG` and `PICKET_CONFIG_TOML`. Native commands also understand optional Picket metadata fields on each rule.
 
-File-backed config loads, including `[extend] path`, are capped at 10 MiB per file. Resolved configs are capped at 10,000 rules. Inline `GITLEAKS_CONFIG_TOML` and `PICKET_CONFIG_TOML` values are parsed from the environment value already supplied to the process.
+File-backed config loads, including `[extend] path`, are capped at 10 MiB per file. Resolved configs are capped at 10,000 rules. Inline `GITLEAKS_CONFIG_TOML` and `PICKET_CONFIG_TOML` values are parsed from the environment value already supplied to the process. Strict compatibility on Linux and macOS parses `GITLEAKS_CONFIG_TOML` as the bytes the process received, as Gitleaks does, so a byte that is not valid UTF-8 fails the config as it fails a config file.
 
 In strict compatibility mode, `[extend] path` follows the pinned Gitleaks/Viper local-file behavior: absolute paths are accepted, and relative paths resolve from the process current working directory. Picket keeps that behavior for compatibility, with the byte cap, extend-depth cap, and cycle detection described above. Treat configs with local `extend.path` values as trusted scanner configuration rather than as scan-root-confined input.
 
@@ -32,7 +32,7 @@ The embedded native default combines `gitleaks` with the high-confidence `picket
 
 The database URL rule requires a known database scheme, a username, and an embedded password; passwordless URLs are skipped. Native GitHub token rules replace inherited Gitleaks GitHub token rules so native scans emit Picket-owned IDs and metadata without duplicate findings. The native Sourcegraph rule replaces the inherited broad Sourcegraph rule so native scans do not report arbitrary 40-hex commit IDs as access tokens.
 
-`--rule-pack picket-strict` adds broader medium-confidence rules for semicolon-delimited connection-string passwords, HTTP Basic authorization values, and Azure SAS signatures. `--rule-pack picket-experimental` adds low-confidence opaque bearer-token and session-cookie detectors under active tuning. Repeat `--rule-pack` to add both. These packs are opt-in and do not change the native default or strict Gitleaks compatibility behavior. Compatibility commands require `--profile picket` before accepting either pack.
+`--rule-pack picket-strict` adds broader medium-confidence rules for semicolon-delimited connection-string passwords, literal password assignments, string literals passed to decode or decrypt helpers in credential assignments, HTTP Basic authorization values, and Azure SAS signatures. `--rule-pack picket-experimental` adds low-confidence opaque bearer-token and session-cookie detectors under active tuning. Repeat `--rule-pack` to add both. These packs are opt-in and do not change the native default or strict Gitleaks compatibility behavior. Compatibility commands require `--profile picket` before accepting either pack.
 
 Native `.cs` scans evaluate deterministic C# string-literal concatenations before matching, so literal-only `string.Concat(...)` calls and binary `+` literal chains can produce findings with `csharp-string-concat` decode provenance. Picket-native `picket-*` rule packs do not inherit Gitleaks compatibility global allowlists; broad compatibility stopwords must not suppress native hosted-scanner parity findings.
 
@@ -52,6 +52,7 @@ Supported rule fields:
 - `detector`: stable built-in structured detector name. The regex and keywords remain the candidate prefilter; the detector parses the selected input and returns exact evidence spans.
 - `prefilter`: optional native source predicate. A result of `true` skips the source for a top-level predicate or skips the owning rule for a rule predicate.
 - `filter`: optional native finding predicate. A result of `true` suppresses the candidate.
+- `generic`: marks a catch-all rule that defers to more specific rules in native scans. Defaults to `true` when the rule ID contains `generic` and `false` otherwise. An extending rule keeps its base rule's setting unless it sets its own. Strict compatibility scans parse the key but decide generic precedence from the rule ID, as Gitleaks does. See [Duplicate Findings](#duplicate-findings).
 - `keywords`: case-insensitive prefilter terms.
 - `tags`: classification labels.
 - `skipReport`: run supporting detection without reporting normal findings.
@@ -95,7 +96,9 @@ Built-in structured detector identifiers are:
 - `kubernetes-secret`
 - `mcp-server-credentials`
 - `npm-credentials`
+- `obfuscated-credential`
 - `password-assignment`
+- `password-literal`
 
 Structured detectors are native-only. JSON, YAML, and npmrc parse products are bounded and shared for one input so multiple rules do not repeatedly parse the same content. Unknown detector names fail config validation.
 
@@ -104,7 +107,186 @@ assignments without restricting the value alphabet. The
 `picket-generated-password` rule combines that explicit context with a reviewed
 randomness threshold. This keeps generated values containing punctuation or
 ordinary stopwords detectable without broadening the compatibility-derived
-generic API-key rule.
+generic API-key rule. A key written inside a string literal is not read as an
+assignment of the code after that literal. In program source, which includes
+files with unrecognized extensions, an unquoted value outside a string literal
+is an expression. When it starts with an identifier followed by a member
+access (`.`, `?.`, `!.`, `->`, or `::` and another identifier), as in
+`destPassword = chkSameUID_PWD.Checked ? ...`, it is code and is not reported.
+The same dotted text is reported inside a literal, as in
+`"Server=db;Password=Xk9.mQ2pLm4zR7;"`, and as an unquoted value in the
+configuration files listed for `password-literal` below.
+
+The detector reads an assigned value the way `password-literal` does. A string
+prefix such as `@`, `r`, `b`, `rb`, `$`, or `f` before the opening quote is not
+part of the value, and an interpolated literal whose text contains `{` is a
+template and is not reported. In code, the value of a plain call such as
+`SecretStr("...")` is its first literal argument, and the lookup and decode
+calls that `password-literal` skips are not reported. In configuration files,
+an unquoted value ends where a `password-literal` value ends, so
+`DB_PASSWORD=Xk9mQ2pLm4zR7aBq,Wv3` reports `Xk9mQ2pLm4zR7aBq,Wv3` and
+`db=0,password=Kq7xW2pLm9vB3nR8,host=redis` reports `Kq7xW2pLm9vB3nR8`.
+
+The native `generic-api-key` rule keeps Gitleaks' value terminators: a value
+ends at a quote, a backtick, whitespace, a semicolon, an escaped `\n` or `\r`,
+or the end of the input. A value followed by `)` or `]`, as in
+`keyData == Keys.NumPad0)` or a base64-decoded .NET type name such as
+`ublicKeyToken=b77a5c561934e089]]`, is not reported. This matches Gitleaks.
+A decoded C# concatenation is folded the way the compiler folds a constant
+expression: `Key = ("..." + "...")` becomes `Key = ("...")`, one quoted literal
+with the expression's own quotes and parentheses kept, and `string.Concat(...)`
+becomes one quoted literal. A joined value therefore ends at its closing quote,
+and the joined value is reported once, with or without parentheses, instead of
+its first literal. Code after an unquoted value, such as `Keys.NumPad0)`, still
+ends at `)` and is not reported.
+
+The `password-literal` detector backs `picket-strict-generic-password`. It
+finds literal values of five to 256 printable ASCII characters assigned to a
+password key: keys ending in `password`, `passwd`, or `passphrase`, or in a
+`pwd`, `pass`, or `pw` segment such as `SERVICE_PWD` or `smtpPass`. It reads:
+
+- code assignments, typed declarations (`string`, `var`, `const`, Go, Python,
+  TypeScript, Kotlin, and Visual Basic `As` forms), property initializers,
+  named arguments, and object or dictionary members. A type annotation ends at
+  a comma or `)` outside its `<...>` or `[...]` brackets, so
+  `password: Dict[str, str] = "..."` is read while the next parameter's
+  default in `def connect(password: str, charset = "utf8mb4")` is not;
+- in code, a literal passed as the first argument to the assigned call, as in
+  `client.Password = Crypto.ShiftStringOut("...")`, unless the call is a decode
+  or decrypt helper (reported by `picket-strict-obfuscated-credential`) or a
+  lookup whose name starts with `get`, `read`, `load`, `fetch`, `find`,
+  `lookup`, `resolve`, `retrieve`, `query`, `prompt`, `input`, `ask`,
+  `request`, or `require`, or is `env`, `environ`, `nameof`, or a localization
+  call such as `T`, `_`, `tr`, or `gettext`;
+- `key`/`value` attribute pairs such as `<add key="SmtpPassword" value="..."/>`,
+  argument pairs such as `define('DB_PASSWORD', '...')`, and XML elements such
+  as `<password>...</password>`;
+- `#define` lines and SQL `PASSWORD '...'` clauses;
+- unquoted values only in configuration files (`.env*`, `.ini`, `.conf`,
+  `.properties`, `.yaml`, `.toml`, shell scripts, Dockerfiles, Makefiles, and
+  similar), where an unquoted value is a literal rather than an identifier. The
+  value ends at whitespace, `;`, a quote, `<`, an escaped `\n` or `\r`, or a
+  comma followed by another `key=` pair, as in `db=0,password=...,host=...`.
+  Inside a YAML or JSON flow collection, as in `{user: app, password: ...}`,
+  a `,`, `]`, or `}` also ends it. Any other comma or bracket is part of the
+  value.
+
+The value must be a complete literal: comparisons (`==`), concatenation,
+interpolation holes, other calls, member access, and variable or environment
+references are not reported. A key written inside a string literal, as in
+`"Password=" & txtPwd.Text` or `print("Password:", value)`, is not followed by
+a value when the next quote closes that literal, and a value that starts or
+ends with an operator next to whitespace, such as `" + pwd + "`, is code. In
+configuration files, an unquoted value that starts with `,`, as in
+`password=,pwd=`, means no value was assigned. Key names that describe a
+password rather than hold one (for example `InvalidPassword`,
+`ForgotPassword`, `ShowPassword`, or `PasswordLength`) are excluded, as are
+values that echo the key name, placeholders and masks (`changeme`,
+`<your-password>`, `&lt;your-password&gt;`, `{DbPassword}`, `********`),
+sample passwords such as `P@ssw0rd123`, prose, paths, URLs, and AWS ARNs,
+qualified names, environment-variable names, and protected or hashed values
+such as Jasypt `ENC(...)`, Ansible Vault, bcrypt, and PBKDF2.
+
+Words such as `password`, `secret`, `example`, `sample`, `test`, and `your`
+make a value a placeholder only when every letter in it spells placeholder or
+filler words, as in `your_password_here`, `MySecretPassword!`,
+`plaintextpassword`, or `ExamplePass1`. `TopSecret#2025` is still reported
+because `top` is not one of those words. Only plain spellings count: a
+leetspeak value such as `s3cr3tP@ssw0rd` or `super$ecret` is a chosen
+password and is reported, except for a single sample word followed by digits
+or punctuation, such as `P@ssw0rd123`. ODBC quotes values with special characters in braces, so a braced
+value such as `{Xk9#mQ2p}` is reported, while `{DbPassword}` and
+`{config["pw"]}` are placeholders. Short passwords are often weak human-chosen
+values, so this rule does not use a randomness threshold.
+
+The `obfuscated-credential` detector backs
+`picket-strict-obfuscated-credential`. It reports a string literal of four to
+512 characters passed as the first argument to a decode, decrypt, deobfuscate,
+unprotect, unscramble, base64-decode, `atob`, or unhex helper when the result
+is assigned to a password, secret, token, credential, connection-string, or key
+name, for example `client.Password = Obfuscator.Decode("...")`. The literal
+can reach the helper through string and byte conversions such as
+`Encoding.UTF8.GetBytes("...")`. Obfuscation or reversible encoding does not
+protect a credential whose decoding key ships with the code. Calls whose
+argument is a variable, a configuration lookup, or an identifier-like name are
+not reported, including a lookup nested in a helper, such as
+`Decrypt(LoadSetting("..."))`.
+
+`picket-strict-connection-string-password` requires a connection-string
+context on the same line: a `password` or `pwd` key preceded by a
+semicolon-terminated key such as `Server`, `Data Source`, `User ID`,
+`Database`, `Driver`, or `Provider`. Code statements that happen to assign two
+variables, such as `user = string.Empty; password = options.Password;`, are
+not connection strings and are not reported. A value in ODBC braces, as in
+`Pwd={Xk9#mQ2p}`, is read to its closing brace, braces included. Values that
+are templates, placeholders such as `{0}`, `{DbPassword}`, or
+`your_password_here`, sample words, member access, or calls are allowlisted,
+with the same placeholder-word test as `picket-strict-generic-password`, and a
+literal `\n` or `\r` escape ends the value.
+
+## Duplicate Findings
+
+Strict compatibility scans drop duplicates the way Gitleaks does: a finding
+from a rule whose ID contains `generic` is dropped when a rule whose ID does not
+reports, on the same start line and commit, a secret that contains it.
+
+Native scans report each secret once, from the most specific rule. They compare
+where each secret starts and ends in the source, not the line its match starts
+on, so a key pair whose match starts on the key ID line and a rule that reports
+the secret key on the next line are compared by the secret key's own position.
+Escaped `\n` and `\r\n` sequences and CRLF line endings count as newlines, so a JSON private key and a
+detector that reports it decoded are the same secret. A finding decoded from
+exactly the source text of another finding is the same secret, as when a
+Kubernetes Secret detector decodes a base64 value that another rule reports as
+written.
+
+Rules rank from most to least specific:
+
+1. rules that are not `generic` and use a structured `detector`, such as
+   `picket-gcp-service-account-key` and `picket-aws-access-key-pair`;
+2. other rules that are not `generic`, such as `atlassian-api-token`;
+3. `generic` rules whose detector parses a document, such as
+   `picket-kubernetes-secret`;
+4. `generic` rules whose detector parses an assignment, such as
+   `picket-strict-generic-password` and `picket-generated-password`;
+5. other `generic` rules, such as `generic-api-key`.
+
+A `generic` finding is dropped when a higher-ranked finding's secret contains
+it at the same place. A finding from a rule that is not `generic` is dropped only
+for the same secret, so a credential that contains a different token keeps both
+findings. Of two equally ranked findings for the same secret, the copy as
+written wins over a decoded copy; then the one whose match is inside the
+other's wins, so `slack-user-token` beats `curl-auth-header` for the token in a
+curl command; then the rule listed first. A rule that reports one secret more
+than once, as written and through decoders, keeps the copy with the fewest
+decode steps.
+
+A connection-string password is therefore reported once, by
+`picket-strict-connection-string-password`, and a password that
+`generic-api-key` also matches is reported once, by the password rule.
+
+`picket-generated-password` and `picket-strict-generic-password` have the same
+rank, so neither drops a different secret from the other. They read an
+assigned value the same way, as described for `password-assignment` and
+`password-literal` above, so when both report a password they report the same
+secret and the tie rules keep one finding. A comma that does not start another
+`key=` pair is therefore part of one reported value rather than the end of a
+second, shorter one.
+
+Findings that share one location, such as many values decoded from one encoded
+blob, are compared through an index of their secrets instead of pair by pair.
+The index returns every finding that the pairwise comparison could drop or be
+dropped by, so the result is the same.
+
+The built-in packs mark these rules `generic`: `generic-api-key`,
+`picket-generated-password`, `picket-kubernetes-secret`,
+`picket-mcp-server-credential`, `picket-npm-auth-token`,
+`picket-npm-basic-auth`, `picket-strict-generic-password`,
+`picket-strict-obfuscated-credential`, `picket-experimental-bearer-token`, and
+`picket-experimental-session-cookie`. Rules that recognize a credential's own
+format, such as `picket-strict-connection-string-password`,
+`picket-database-connection-url`, `picket-docker-registry-auth`, and
+`picket-strict-basic-authorization`, are not `generic`.
 
 ## Contextual Predicates
 
@@ -304,7 +486,11 @@ withinLines = 3
 withinColumns = 80
 ```
 
-Picket resolves required evidence after the original input and all enabled decoding passes have been scanned. A primary finding can therefore be satisfied by supporting evidence discovered through base64, hex, percent, Unicode, or other recursive decoding. Line and column proximity always use positions remapped to the original source. Supporting rules with `skipReport = true` participate in the composite match without producing their own top-level findings.
+Native scans resolve required evidence after the original input and all enabled decoding passes have been scanned. A primary finding can therefore be satisfied by supporting evidence discovered through base64, hex, percent, Unicode, or other recursive decoding. Line and column proximity use positions remapped to the original source, and `withinColumns` applies only when both findings start on the same line.
+
+Strict Gitleaks-compatible scans follow Gitleaks: a primary finding is satisfied only by evidence from the same decoding pass, required rules run on that pass even when their keywords are absent, and `withinColumns` compares start columns whatever the lines. See `docs/PARITY.md`, "Native Decoding And Composite Rules".
+
+Supporting rules with `skipReport = true` participate in the composite match without producing their own top-level findings.
 
 Every required rule ID must exist, and a rule must not require itself.
 
@@ -332,3 +518,5 @@ Every required rule ID must exist, and a rule must not require itself.
 ## Scout Regex
 
 Picket compiles rule and allowlist patterns to Scout `ByteRegex`. Unsupported patterns fail at config load with the rule ID and pattern context. Structured detector rules still use `ByteRegex` and keywords as their candidate prefilter; only the selected native rule then runs its bounded structured detector. Picket must not silently fall back to a different regex engine in Native AOT builds.
+
+Every pattern in the built-in rule packs (`gitleaks`, `picket-default`, `picket-strict`, and `picket-experimental`) is one Go's `regexp` package accepts, so each pack also loads in Gitleaks; a test checks every rule regex, rule path, and allowlist regex and path. Go rejects a counted repeat above 1000, and a counted repeat whose maximum times the maximums of the counted repeats inside it exceeds 1000. Built-in patterns therefore write such repeats out in forms that match exactly the same text: `x{8,1024}` becomes `x{8,1000}x{0,24}`, and a group such as `(?:pair){0,16}` whose pair holds a `{0,256}` value becomes sixteen nested optional pairs, `(?:pair(?:pair...)?)?`, the expansion Go's own simplifier gives a counted repeat.

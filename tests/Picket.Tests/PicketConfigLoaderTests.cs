@@ -33,7 +33,7 @@ public sealed class PicketConfigLoaderTests
         string[] strictRulePacks = [.. strict.Rules.Select(static rule => rule.RulePack)];
         string[] experimentalRulePacks = [.. experimental.Rules.Select(static rule => rule.RulePack)];
 
-        Assert.HasCount(3, strict.Rules);
+        Assert.HasCount(5, strict.Rules);
         Assert.IsTrue(strictRulePacks.All(static rulePack => rulePack == PicketRulePackNames.Strict));
         Assert.AreEqual(1, strict.Rules.Single(static rule => rule.Id == "picket-strict-connection-string-password").SecretGroup);
         Assert.HasCount(2, experimental.Rules);
@@ -63,9 +63,9 @@ public sealed class PicketConfigLoaderTests
             PicketRulePackNames.Experimental);
         string[] ruleIds = [.. ruleSet.Rules.Select(static rule => rule.Id)];
 
-        Assert.HasCount(6, ruleSet.Rules);
+        Assert.HasCount(8, ruleSet.Rules);
         Assert.Contains("local-rule", ruleIds);
-        Assert.HasCount(3, ruleSet.Rules.Where(static rule => rule.RulePack == PicketRulePackNames.Strict).ToArray());
+        Assert.HasCount(5, ruleSet.Rules.Where(static rule => rule.RulePack == PicketRulePackNames.Strict).ToArray());
         Assert.HasCount(2, ruleSet.Rules.Where(static rule => rule.RulePack == PicketRulePackNames.Experimental).ToArray());
     }
 

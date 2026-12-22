@@ -32,7 +32,9 @@ internal sealed class GitleaksRuleDefinition(
     string prefilter = "",
     bool prefilterSet = false,
     string filter = "",
-    bool filterSet = false)
+    bool filterSet = false,
+    bool generic = false,
+    bool genericSet = false)
 {
     internal string Id { get; } = id ?? string.Empty;
 
@@ -92,6 +94,10 @@ internal sealed class GitleaksRuleDefinition(
 
     internal bool FilterSet { get; } = filterSet;
 
+    internal bool Generic { get; } = generic;
+
+    internal bool GenericSet { get; } = genericSet;
+
     internal static GitleaksRuleDefinition FromRule(SecretRule rule)
     {
         return new GitleaksRuleDefinition(
@@ -123,7 +129,9 @@ internal sealed class GitleaksRuleDefinition(
             prefilter: rule.Prefilter,
             prefilterSet: true,
             filter: rule.Filter,
-            filterSet: true);
+            filterSet: true,
+            generic: rule.Generic,
+            genericSet: true);
     }
 
     internal GitleaksRuleDefinition MergeWithBase(SecretRule baseRule)
@@ -157,7 +165,9 @@ internal sealed class GitleaksRuleDefinition(
             prefilter: PrefilterSet ? Prefilter : baseRule.Prefilter,
             prefilterSet: true,
             filter: FilterSet ? Filter : baseRule.Filter,
-            filterSet: true);
+            filterSet: true,
+            generic: GenericSet ? Generic : baseRule.Generic,
+            genericSet: true);
     }
 
     internal SecretRule ToRule(string sourceName)
@@ -211,7 +221,8 @@ internal sealed class GitleaksRuleDefinition(
             randomnessThreshold: RandomnessThreshold,
             detector: Detector,
             prefilter: Prefilter,
-            filter: Filter);
+            filter: Filter,
+            generic: GenericSet ? Generic : null);
     }
 
     internal static string CreateMissingIdMessage(string description, string pattern, string pathPattern)
@@ -339,6 +350,8 @@ internal sealed class GitleaksRuleDefinition(
             Prefilter,
             PrefilterSet,
             Filter,
-            FilterSet);
+            FilterSet,
+            Generic,
+            GenericSet);
     }
 }

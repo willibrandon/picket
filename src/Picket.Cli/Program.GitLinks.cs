@@ -34,7 +34,11 @@ internal static partial class Program
             return [];
         }
 
-        metrics?.AddBytes(fragment.Input.Length);
+        if (!fragment.IsBinary)
+        {
+            metrics?.AddBytes(fragment.Input.Length);
+        }
+
         IReadOnlyList<Finding> fragmentFindings = SecretScanner.Scan(new ScanRequest(
             fragment.Input,
             fragment.FilePath,
@@ -46,9 +50,12 @@ internal static partial class Program
             useGitleaksMaxTargetSemantics: !nativeMode,
             isCancellationRequested: () => IsTimedOut(timeoutTimestamp))
         {
+            Log = nativeMode ? null : s_gitleaksDebugLog,
             EnableNativeDetectors = nativeMode,
+            EnableNativeDecoding = nativeMode,
             EnableNativePredicates = nativeMode,
             EnableRandomnessScoring = nativeMode,
+            EvaluateContentRules = !fragment.IsBinary,
             PositionKind = nativeMode
                 ? FindingPositionKind.UnicodeCodePointsExclusive
                 : FindingPositionKind.GitleaksUtf8BytesInclusive,

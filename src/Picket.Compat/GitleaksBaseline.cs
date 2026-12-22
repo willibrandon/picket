@@ -1,7 +1,6 @@
 using Picket.Engine;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 
 namespace Picket.Compat;
 
@@ -48,20 +47,50 @@ public sealed class GitleaksBaseline(
     /// <param name="path">The report path.</param>
     /// <param name="comparisonMode">The comparison behavior.</param>
     /// <returns>The loaded baseline.</returns>
+    /// <remarks>
+    /// The report is read as Gitleaks 8.30.1 reads a baseline, with Go's <c>json.Unmarshal</c> into
+    /// <c>[]report.Finding</c>: field names match exactly or else with Unicode case folding, a later duplicate key
+    /// replaces an earlier one, bytes that are not valid UTF-8 become U+FFFD, <c>null</c> entries are empty findings,
+    /// and a value that does not fit its Go field, such as an entropy outside <c>float32</c> or a
+    /// <c>Fragment.Bytes</c> value that is not base64, rejects the report.
+    /// </remarks>
     public static GitleaksBaseline Load(string path, GitleaksBaselineComparisonMode comparisonMode)
+    {
+        return Load(path, comparisonMode, allowByteOrderMark: false);
+    }
+
+    /// <summary>
+    /// Loads a Gitleaks JSON report from disk as a baseline.
+    /// </summary>
+    /// <param name="path">The report path.</param>
+    /// <param name="comparisonMode">The comparison behavior.</param>
+    /// <param name="allowByteOrderMark">
+    /// A value indicating whether a leading UTF-8 byte order mark is skipped. Gitleaks rejects one; native commands
+    /// skip it.
+    /// </param>
+    /// <returns>The loaded baseline.</returns>
+    internal static GitleaksBaseline Load(string path, GitleaksBaselineComparisonMode comparisonMode, bool allowByteOrderMark)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ValidateComparisonMode(comparisonMode);
 
+        byte[] data;
         try
         {
-            using FileStream stream = File.OpenRead(path);
-            return new GitleaksBaseline(ReadFindings(stream, path), comparisonMode);
+            data = File.ReadAllBytes(path);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             throw new IOException($"could not open {path}", exception);
         }
+
+        ReadOnlySpan<byte> document = data;
+        if (allowByteOrderMark && document.StartsWith("\uFEFF"u8))
+        {
+            document = document[3..];
+        }
+
+        return new GitleaksBaseline(ReadFindings(document, path), comparisonMode);
     }
 
     /// <summary>
@@ -114,133 +143,52 @@ public sealed class GitleaksBaseline(
         return true;
     }
 
-    private static List<Finding> ReadFindings(Stream stream, string path)
+    private static List<Finding> ReadFindings(ReadOnlySpan<byte> document, string path)
     {
-        try
+        // detect/baseline.go LoadBaseline: json.Unmarshal(bytes, &previousFindings) into []report.Finding.
+        if (!GoJsonFindingDecoder.TryUnmarshalFindings(document, out List<GoJsonFinding>? decoded, out _))
         {
-            using JsonDocument document = JsonDocument.Parse(stream);
-            if (document.RootElement.ValueKind == JsonValueKind.Null)
-            {
-                return [];
-            }
-
-            if (document.RootElement.ValueKind != JsonValueKind.Array)
-            {
-                throw new InvalidDataException();
-            }
-
-            var findings = new List<Finding>();
-            foreach (JsonElement element in document.RootElement.EnumerateArray())
-            {
-                findings.Add(ReadFinding(element));
-            }
-
-            return findings;
-        }
-        catch (Exception exception) when (exception is JsonException or InvalidDataException or InvalidOperationException or FormatException)
-        {
-            throw new InvalidDataException($"the format of the file {path} is not supported", exception);
-        }
-    }
-
-    private static Finding ReadFinding(JsonElement element)
-    {
-        if (element.ValueKind != JsonValueKind.Object)
-        {
-            throw new InvalidDataException();
+            throw new InvalidDataException($"the format of the file {path} is not supported");
         }
 
-        return new Finding(
-            GetString(element, "RuleID"),
-            GetString(element, "Description"),
-            GetInt32(element, "StartLine"),
-            GetInt32(element, "EndLine"),
-            GetInt32(element, "StartColumn"),
-            GetInt32(element, "EndColumn"),
-            GetString(element, "Match"),
-            GetString(element, "Secret"),
-            GetString(element, "File"),
-            GetString(element, "SymlinkFile"),
-            GetString(element, "Commit"),
-            GetGitleaksEntropy(element, "Entropy"),
-            GetString(element, "Author"),
-            GetString(element, "Email"),
-            GetString(element, "Date"),
-            GetString(element, "Message"),
-            GetStringArray(element, "Tags"),
-            GetString(element, "Fingerprint"),
-            link: GetString(element, "Link"));
-    }
-
-    private static string GetString(JsonElement element, string name)
-    {
-        if (!TryGetProperty(element, name, out JsonElement property) || property.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
-        {
-            return string.Empty;
-        }
-
-        return property.GetString() ?? string.Empty;
-    }
-
-    private static int GetInt32(JsonElement element, string name)
-    {
-        if (!TryGetProperty(element, name, out JsonElement property) || property.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
-        {
-            return 0;
-        }
-
-        return property.GetInt32();
-    }
-
-    private static double GetGitleaksEntropy(JsonElement element, string name)
-    {
-        if (!TryGetProperty(element, name, out JsonElement property) || property.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
-        {
-            return 0;
-        }
-
-        return (float)property.GetDouble();
-    }
-
-    private static List<string> GetStringArray(JsonElement element, string name)
-    {
-        if (!TryGetProperty(element, name, out JsonElement property) || property.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+        if (decoded is null)
         {
             return [];
         }
 
-        if (property.ValueKind != JsonValueKind.Array)
+        var findings = new List<Finding>(decoded.Count);
+        foreach (GoJsonFinding finding in decoded)
         {
-            throw new InvalidDataException();
+            findings.Add(new Finding(
+                finding.RuleId,
+                finding.Description,
+                ToPosition(finding.StartLine),
+                ToPosition(finding.EndLine),
+                ToPosition(finding.StartColumn),
+                ToPosition(finding.EndColumn),
+                finding.Match,
+                finding.Secret,
+                finding.File,
+                finding.SymlinkFile,
+                finding.Commit,
+                finding.Entropy,
+                finding.Author,
+                finding.Email,
+                finding.Date,
+                finding.Message,
+                finding.Tags is null ? [] : [.. finding.Tags],
+                finding.Fingerprint,
+                link: finding.Link));
         }
 
-        var values = new List<string>();
-        foreach (JsonElement item in property.EnumerateArray())
-        {
-            values.Add(item.GetString() ?? string.Empty);
-        }
-
-        return values;
+        return findings;
     }
 
-    private static bool TryGetProperty(JsonElement element, string name, out JsonElement value)
+    private static int ToPosition(long value)
     {
-        if (element.TryGetProperty(name, out value))
-        {
-            return true;
-        }
-
-        foreach (JsonProperty property in element.EnumerateObject())
-        {
-            if (property.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-            {
-                value = property.Value;
-                return true;
-            }
-        }
-
-        value = default;
-        return false;
+        // Go's int is 64-bit. A position outside the 32-bit range cannot equal a scanned finding's position, so it
+        // becomes int.MinValue, which no scanned finding has.
+        return value is >= int.MinValue and <= int.MaxValue ? (int)value : int.MinValue;
     }
 
     private static bool Matches(

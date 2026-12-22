@@ -12,4 +12,9 @@
     <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Picket.Compat" />
+    <InternalsVisibleTo Include="Picket.Engine" />
+    <InternalsVisibleTo Include="Picket.Tests" />
+  </ItemGroup>
 </Project>

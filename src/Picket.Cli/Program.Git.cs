@@ -53,6 +53,18 @@ internal static partial class Program
         for (int i = 0; i < args.Length; i++)
         {
             string arg = args[i];
+            if (!nativeMode && arg.Equals("--", StringComparison.Ordinal))
+            {
+                // GitleaksCommandLine puts the one positional argument after "--".
+                if (i + 1 < args.Length)
+                {
+                    root = args[i + 1].Length == 0 ? "." : args[i + 1];
+                    rootProvided = true;
+                }
+
+                break;
+            }
+
             if (IsBaselinePathFlag(arg))
             {
                 if (!TryReadStringFlag(args, ref i, "--baseline-path", out baselinePath))
@@ -111,7 +123,7 @@ internal static partial class Program
 
             if (IsEnableRuleFlag(arg))
             {
-                if (!TryReadRuleIdFlag(args, ref i, enabledRuleIds))
+                if (!TryReadRuleIdFlag(args, ref i, enabledRuleIds, splitValues: nativeMode))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -238,7 +250,7 @@ internal static partial class Program
 
             if (IsMaxTargetMegabytesFlag(arg))
             {
-                if (!TryReadMegabytesFlag(args, ref i, out maxTargetBytes))
+                if (!TryReadMaxTargetMegabytesFlag(args, ref i, nativeMode, out maxTargetBytes))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -248,7 +260,7 @@ internal static partial class Program
 
             if (IsRedactFlag(arg))
             {
-                if (!TryReadRedactionPercent(args, ref i, out redactionPercent))
+                if (!TryReadRedactionPercent(args, ref i, allowSeparateValue: nativeMode, out redactionPercent))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -258,7 +270,7 @@ internal static partial class Program
 
             if (IsMaxDecodeDepthFlag(arg))
             {
-                if (!TryReadNonNegativeIntFlag(args, ref i, "--max-decode-depth", out maxDecodeDepth))
+                if (!TryReadScanLimitFlag(args, ref i, "--max-decode-depth", nativeMode, out maxDecodeDepth))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -268,7 +280,7 @@ internal static partial class Program
 
             if (IsMaxArchiveDepthFlag(arg))
             {
-                if (!TryReadNonNegativeIntFlag(args, ref i, "--max-archive-depth", out maxArchiveDepth))
+                if (!TryReadScanLimitFlag(args, ref i, "--max-archive-depth", nativeMode, out maxArchiveDepth, keepNegative: true))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -308,7 +320,7 @@ internal static partial class Program
 
             if (IsTimeoutFlag(arg))
             {
-                if (!TryReadNonNegativeIntFlag(args, ref i, "--timeout", out timeoutSeconds))
+                if (!TryReadScanLimitFlag(args, ref i, "--timeout", nativeMode, out timeoutSeconds))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -372,7 +384,7 @@ internal static partial class Program
             return NativeOperationalExitCode;
         }
 
-        if (!staged && !preCommit && !TryValidatePlatform(platform))
+        if (nativeMode && !staged && !preCommit && !TryValidatePlatform(platform))
         {
             return GetOperationalExitCode(nativeMode);
         }
@@ -387,19 +399,76 @@ internal static partial class Program
             return GetOperationalExitCode(nativeMode);
         }
 
-        if (!TryLoadRules(configPath, root, enabledRuleIds, additionalRulePacks, nativeConfig: nativeMode, out CompiledRuleSet? rules))
+        // Strict scans load the baseline where Gitleaks does: after the config and before --enable-rule.
+        GitleaksBaseline? strictBaseline = null;
+        GitleaksIgnore? strictGitleaksIgnore = null;
+        Action? loadStrictBaseline = nativeMode
+            ? null
+            : () =>
+            {
+                strictGitleaksIgnore = LoadStrictGitleaksIgnore(gitleaksIgnorePath, root, consoleOptions);
+                TryLoadBaseline(baselinePath, baselineComparisonMode, out GitleaksBaseline? loaded, consoleOptions);
+                strictBaseline = loaded;
+            };
+        consoleOptions.LogRedactionPercent = redactionPercent;
+        if (!TryLoadRules(
+            configPath,
+            root,
+            enabledRuleIds,
+            additionalRulePacks,
+            nativeConfig: nativeMode,
+            out CompiledRuleSet? rules,
+            nativeMode ? null : consoleOptions,
+            loadStrictBaseline))
         {
             return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
         }
 
-        if (!TryLoadBaseline(baselinePath, baselineComparisonMode, out GitleaksBaseline? baseline))
+        if (!nativeMode && !TryValidateGitleaksReportOptions(consoleOptions, reportPath, reportFormat, reportTemplatePath))
+        {
+            return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
+        }
+
+        GitleaksBaseline? baseline = strictBaseline;
+        if (baseline is null && !TryLoadBaseline(baselinePath, baselineComparisonMode, out baseline))
         {
             return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
         }
 
         long timeoutTimestamp = CreateTimeoutTimestamp(timeoutSeconds);
-        GitleaksIgnore gitleaksIgnore = LoadGitleaksIgnore(gitleaksIgnorePath, root);
-        CreateGitLinkContext(root, staged || preCommit, platform, out string scmPlatform, out string remoteUrl);
+        GitleaksIgnore gitleaksIgnore = strictGitleaksIgnore ?? LoadGitleaksIgnore(gitleaksIgnorePath, root);
+
+        // Gitleaks creates the git command, then reads --platform, after it loads the config, baseline, and ignore file
+        // (cmd/git.go runGit).
+        string gitleaksGitCommand = string.Empty;
+        if (!nativeMode)
+        {
+            if (!staged && !preCommit)
+            {
+                WriteQuotedGitLogOptionsWarning(consoleOptions, logOptions);
+            }
+
+            gitleaksGitCommand = FormatGitleaksGitCommand(root, staged, preCommit, logOptions);
+            CompatibilityConsoleWriter.WriteDebug(consoleOptions, "executing: " + gitleaksGitCommand);
+        }
+
+        if (!nativeMode && !staged && !preCommit && !TryValidateGitleaksPlatform(consoleOptions, ref platform))
+        {
+            return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
+        }
+
+        string?[]? gitleaksControlPaths = nativeMode ? null : GetGitleaksControlPaths(configPath, root, baselinePath, strictBaseline);
+        string scmPlatform;
+        string remoteUrl;
+        if (nativeMode)
+        {
+            CreateGitLinkContext(root, staged || preCommit, platform, out scmPlatform, out remoteUrl);
+        }
+        else
+        {
+            CreateGitleaksLinkContext(root, staged || preCommit, platform, consoleOptions, out scmPlatform, out remoteUrl);
+        }
+
         var findings = new List<Finding>();
         List<Finding>? streamedHookFindings = hookContext is null || nativeMode ? null : [];
         SortedDictionary<int, (IReadOnlyList<Finding> Report, IReadOnlyList<Finding> Hook)>?
@@ -414,7 +483,7 @@ internal static partial class Program
                     logOptions: logOptions,
                     staged: staged,
                     preCommit: preCommit,
-                    maxArchiveDepth: maxArchiveDepth,
+                    maxArchiveDepth: Math.Max(0, maxArchiveDepth),
                     maxArchiveEntries: maxArchiveEntries,
                     maxArchiveBytes: maxArchiveBytes,
                     maxArchiveCompressionRatio: maxArchiveCompressionRatio,
@@ -424,12 +493,32 @@ internal static partial class Program
                         ? Console.Error.WriteLine
                         : warning => CompatibilityConsoleWriter.WriteWarning(consoleOptions, warning),
                     isCancellationRequested: () => IsTimedOut(timeoutTimestamp),
-                    identifyArchivesByContent: nativeMode);
+                    identifyArchivesByContent: nativeMode,
+                    reportBinaryFiles: nativeMode,
+                    skippedArchiveSink: nativeMode
+                        ? null
+                        : path => CompatibilityConsoleWriter.WriteSkippedArchive(consoleOptions, maxArchiveDepth, path))
+            {
+                // Gitleaks logs each Git error line and keeps the findings it has (sources/git.go listenForStdErr).
+                ErrorLineSink = nativeMode ? null : line => CompatibilityConsoleWriter.WriteError(consoleOptions, "[git] " + line),
+                ExitSink = nativeMode
+                    ? null
+                    : (gitExitCode, hadGitErrors) => WriteGitleaksGitExit(consoleOptions, gitleaksGitCommand, gitExitCode, hadGitErrors),
+                DiffFileCommitSink = nativeMode || s_gitleaksDebugLog is not { IsTraceEnabled: true }
+                    ? null
+                    : commit => WriteGitleaksAllowedCommit(rules, commit),
+            };
             (commitCount, fragmentCount, timedOut) = ScanGitFragments(
                 sourceOptions,
                 nativeMode ? 1 : GetScanDegree(int.MaxValue, diagnosticsSession),
                 fragment =>
                 {
+                    if (gitleaksControlPaths is not null
+                        && SkipGitleaksControlFragment(fragment, gitleaksControlPaths, consoleOptions.Metrics))
+                    {
+                        return ([], false);
+                    }
+
                     IReadOnlyList<Finding> fragmentFindings = ScanGitFragment(
                         fragment,
                         rules,
@@ -452,8 +541,12 @@ internal static partial class Program
                     }
                     else
                     {
-                        IReadOnlyList<Finding> filteredFragmentFindings =
-                            baseline.Filter(gitleaksIgnore.Filter(fragmentFindings), redactionPercent);
+                        IReadOnlyList<Finding> filteredFragmentFindings = FilterGitleaksFindings(
+                            fragmentFindings,
+                            gitleaksIgnore,
+                            baseline,
+                            redactionPercent,
+                            s_gitleaksDebugLog);
                         IReadOnlyList<Finding> hookFragmentFindings = filteredFragmentFindings;
                         if (redactionPercent > 0)
                         {

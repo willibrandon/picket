@@ -86,6 +86,11 @@ public static class GitleaksConfigWriter
                 AppendString(builder, "filter", rule.Filter);
             }
 
+            if (rule.Generic != SecretRule.IsGitleaksGenericRuleId(rule.Id))
+            {
+                builder.AppendLine(rule.Generic ? "generic = true" : "generic = false");
+            }
+
             AppendStringArray(builder, "keywords", rule.Keywords);
             AppendStringArray(builder, "tags", rule.Tags);
             if (!rule.Severity.Equals("critical", StringComparison.Ordinal))

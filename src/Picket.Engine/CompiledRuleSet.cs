@@ -1,6 +1,7 @@
 using Picket.Rules;
 using Scout.Text.Regex;
 using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -20,6 +21,9 @@ public sealed class CompiledRuleSet(RuleSet rules)
         LazyThreadSafetyMode.ExecutionAndPublication);
     private readonly Lock _nativePredicateCompilationLock = new();
     private readonly Dictionary<string, double>? _randomnessThresholds = CreateRandomnessThresholds(rules);
+    private readonly Lazy<Dictionary<string, SecretRule>> _rulesById = new(
+        () => CreateRulesById(rules.Rules),
+        LazyThreadSafetyMode.ExecutionAndPublication);
     private bool _nativePredicatesCompiled;
     private NativePredicateProgram? _nativeFilter;
     private NativePredicateProgram? _nativePrefilter;
@@ -121,6 +125,22 @@ public sealed class CompiledRuleSet(RuleSet rules)
     public static CompiledRuleSet Compile(RuleSet rules)
     {
         return new CompiledRuleSet(rules);
+    }
+
+    internal bool TryGetRule(string id, [NotNullWhen(true)] out SecretRule? rule)
+    {
+        return _rulesById.Value.TryGetValue(id, out rule);
+    }
+
+    private static Dictionary<string, SecretRule> CreateRulesById(IReadOnlyList<SecretRule> rules)
+    {
+        var rulesById = new Dictionary<string, SecretRule>(rules.Count, StringComparer.Ordinal);
+        for (int i = 0; i < rules.Count; i++)
+        {
+            rulesById.TryAdd(rules[i].Id, rules[i]);
+        }
+
+        return rulesById;
     }
 
     internal void CompileDeferredRegexes()
@@ -305,7 +325,7 @@ public sealed class CompiledRuleSet(RuleSet rules)
         ArgumentNullException.ThrowIfNull(rules);
 
         var builder = new StringBuilder();
-        AppendValue(builder, "picket.ruleset.v4");
+        AppendValue(builder, "picket.ruleset.v5");
         AppendValue(builder, GitleaksRegexCompiler.DialectVersion);
         AppendValue(builder, rules.RegexesPrevalidated ? "prevalidated" : "compile");
         AppendValue(builder, rules.Prefilter);
@@ -323,8 +343,14 @@ public sealed class CompiledRuleSet(RuleSet rules)
             AppendValue(builder, rule.Detector);
             AppendValue(builder, rule.Prefilter);
             AppendValue(builder, rule.Filter);
+            AppendValue(builder, rule.Generic ? "generic" : "specific");
             AppendValue(builder, rule.PathPattern);
             AppendValues(builder, rule.Keywords);
+            if (rule.RequiresKeywordMatch)
+            {
+                AppendValue(builder, "keyword-required");
+            }
+
             AppendValues(builder, rule.Tags);
             AppendValue(builder, rule.SkipReport ? "true" : "false");
             AppendValue(builder, rule.Severity);

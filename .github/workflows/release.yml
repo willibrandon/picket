@@ -34,7 +34,7 @@ jobs:
         with:
           dotnet-version: |
             9.0.x
-            10.0.403
+            10.0.405
 
       - name: Set up pnpm
         uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
@@ -146,7 +146,7 @@ jobs:
         with:
           dotnet-version: |
             9.0.x
-            10.0.403
+            10.0.405
 
       - name: Restore
         run: dotnet restore Picket.slnx --locked-mode
@@ -185,6 +185,23 @@ jobs:
           else {
             dotnet publish src/Picket.Cli/Picket.Cli.csproj --configuration Release -p:PublishProfile=release-speed -p:Version=$version -p:PackageVersion=$version -r ${{ matrix.rid }} --no-restore -o $publishOutput
             dotnet publish src/Picket.Tui.Cli/Picket.Tui.Cli.csproj --configuration Release -p:PublishProfile=release-speed -p:Version=$version -p:PackageVersion=$version -r ${{ matrix.rid }} --no-restore -o $publishOutput
+
+            # Linux and macOS x64 builds must compile without fast tail calls; see docs/RELEASE.md, Native AOT Tail Calls.
+            # scripts/Publish-LinuxMusl.cs checks the musl builds.
+            $expectFastTailCallsOff = '${{ matrix.rid }}' -match '^(linux|osx)-x64$'
+            foreach ($ilcResponse in @(
+              "src/Picket.Cli/obj/Release/net10.0/${{ matrix.rid }}/native/picket.ilc.rsp",
+              "src/Picket.Tui.Cli/obj/Release/net10.0/${{ matrix.rid }}/native/picket-tui.ilc.rsp")) {
+              $ilcResponsePath = Join-Path $PWD $ilcResponse
+              if (!(Test-Path -LiteralPath $ilcResponsePath -PathType Leaf)) {
+                throw "Native AOT publish did not produce the ILC response file: $ilcResponsePath"
+              }
+
+              $fastTailCallsOff = (Get-Content -LiteralPath $ilcResponsePath).Contains('--codegenopt:FastTailCalls=0')
+              if ($fastTailCallsOff -ne $expectFastTailCallsOff) {
+                throw "ILC response file has FastTailCalls=0 set to $fastTailCallsOff, expected $expectFastTailCallsOff for ${{ matrix.rid }}: $ilcResponsePath"
+              }
+            }
           }
 
           $symbolArtifacts = @(
@@ -395,7 +412,7 @@ jobs:
         with:
           dotnet-version: |
             9.0.x
-            10.0.403
+            10.0.405
 
       - name: Restore
         run: dotnet restore Picket.slnx --locked-mode
@@ -497,7 +514,7 @@ jobs:
       - name: Set up .NET
         uses: actions/setup-dotnet@v6.0.0
         with:
-          dotnet-version: 10.0.403
+          dotnet-version: 10.0.405
 
       - name: Collect NuGet packages
         shell: pwsh
@@ -682,7 +699,7 @@ jobs:
       - name: Set up .NET
         uses: actions/setup-dotnet@v6.0.0
         with:
-          dotnet-version: 10.0.403
+          dotnet-version: 10.0.405
 
       - name: Install WiX
         shell: pwsh
@@ -1113,7 +1130,7 @@ jobs:
       - name: Set up .NET
         uses: actions/setup-dotnet@v6.0.0
         with:
-          dotnet-version: 10.0.403
+          dotnet-version: 10.0.405
 
       - name: Download release assets
         shell: pwsh
@@ -1683,7 +1700,7 @@ jobs:
       - name: Set up .NET
         uses: actions/setup-dotnet@v6.0.0
         with:
-          dotnet-version: 10.0.403
+          dotnet-version: 10.0.405
 
       - name: Set up Node
         uses: actions/setup-node@v7.0.0

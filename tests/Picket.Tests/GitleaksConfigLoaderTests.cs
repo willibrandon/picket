@@ -435,11 +435,13 @@ public sealed class GitleaksConfigLoaderTests
             List<string> picketRuleIds = [.. picketDefault.Rules.Select(rule => rule.Id)];
 
             Assert.HasCount(222, gitleaksDefault.Rules);
-            Assert.HasCount(259, picketDefault.Rules);
+            Assert.HasCount(258, picketDefault.Rules);
             Assert.Contains("aws-access-token", gitleaksRuleIds);
             Assert.Contains("aws-access-token", picketRuleIds);
             Assert.Contains("picket-cast-ai-api-key", picketRuleIds);
             Assert.Contains("picket-google-api-key", picketRuleIds);
+            Assert.Contains("gcp-api-key", gitleaksRuleIds);
+            Assert.DoesNotContain("gcp-api-key", picketRuleIds);
             Assert.DoesNotContain("environment-gitleaks-rule", gitleaksRuleIds);
             Assert.DoesNotContain("environment-gitleaks-inline-rule", gitleaksRuleIds);
             Assert.DoesNotContain("environment-picket-rule", picketRuleIds);
@@ -562,7 +564,8 @@ public sealed class GitleaksConfigLoaderTests
     }
 
     /// <summary>
-    /// Verifies that the embedded native default replaces inherited Gitleaks GitHub token rules with Picket-owned rules.
+    /// Verifies that the embedded native default replaces inherited Gitleaks GitHub token and Google API key rules with
+    /// Picket-owned rules.
     /// </summary>
     [TestMethod]
     public void PicketConfigLoaderEmbeddedDefaultUsesNativeGitHubRules()
@@ -587,6 +590,7 @@ public sealed class GitleaksConfigLoaderTests
             Assert.Contains("picket-github-personal-access-token", ruleIds);
             Assert.Contains("picket-github-fine-grained-personal-access-token", ruleIds);
             Assert.Contains("picket-google-api-key", ruleIds);
+            Assert.DoesNotContain("gcp-api-key", ruleIds);
             Assert.DoesNotContain("github-pat", ruleIds);
             Assert.DoesNotContain("github-fine-grained-pat", ruleIds);
         }
@@ -835,6 +839,105 @@ public sealed class GitleaksConfigLoaderTests
         Assert.Contains("github-pat", ruleIds);
         Assert.Contains("local-token", ruleIds);
         Assert.DoesNotContain("generic-api-key", ruleIds);
+    }
+
+    /// <summary>
+    /// Verifies that a rule definition marks a catch-all rule with the <c>generic</c> key and that a rule without the
+    /// key follows the Gitleaks rule ID convention.
+    /// </summary>
+    [TestMethod]
+    public void FromTomlReadsGenericRuleKey()
+    {
+        RuleSet ruleSet = GitleaksConfigLoader.FromToml(
+            """
+            [[rules]]
+            id = "catch-all-token"
+            generic = true
+            regex = '''catch-[0-9]+'''
+
+            [[rules]]
+            id = "generic-shaped-token"
+            generic = false
+            regex = '''shaped-[0-9]+'''
+
+            [[rules]]
+            id = "generic-token"
+            regex = '''generic-[0-9]+'''
+
+            [[rules]]
+            id = "vendor-token"
+            regex = '''vendor-[0-9]+'''
+            """,
+            "memory");
+
+        bool[] expected = [true, false, true, false];
+        CollectionAssert.AreEqual(expected, ruleSet.Rules.Select(static rule => rule.Generic).ToArray());
+        Assert.ThrowsExactly<InvalidDataException>(() => GitleaksConfigLoader.FromToml(
+            """
+            [[rules]]
+            id = "catch-all-token"
+            generic = "yes"
+            regex = '''catch-[0-9]+'''
+            """,
+            "memory"));
+    }
+
+    /// <summary>
+    /// Verifies that an extending rule keeps the base rule's <c>generic</c> setting unless it sets its own, and that the
+    /// writer round-trips a setting that differs from the rule ID convention.
+    /// </summary>
+    [TestMethod]
+    public void LoadFileMergesAndWritesGenericRuleKey()
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            string baseConfigPath = Path.Combine(root, "base.toml");
+            string childConfigPath = Path.Combine(root, "child.toml");
+            File.WriteAllText(
+                baseConfigPath,
+                """
+                [[rules]]
+                id = "catch-all-token"
+                generic = true
+                regex = '''catch-[0-9]+'''
+
+                [[rules]]
+                id = "generic-token"
+                regex = '''generic-[0-9]+'''
+                """);
+            File.WriteAllText(
+                childConfigPath,
+                $$"""
+                [extend]
+                path = {{CreateTomlLiteral(baseConfigPath)}}
+
+                [[rules]]
+                id = "catch-all-token"
+                description = "child description"
+
+                [[rules]]
+                id = "generic-token"
+                generic = false
+                """);
+
+            RuleSet ruleSet = GitleaksConfigLoader.LoadFile(childConfigPath);
+            string toml = GitleaksConfigWriter.Write(ruleSet);
+            RuleSet written = GitleaksConfigLoader.FromToml(toml, "memory");
+
+            Dictionary<string, bool> loaded = ruleSet.Rules.ToDictionary(static rule => rule.Id, static rule => rule.Generic);
+            Assert.IsTrue(loaded["catch-all-token"]);
+            Assert.IsFalse(loaded["generic-token"]);
+            Assert.Contains("generic = true", toml);
+            Assert.Contains("generic = false", toml);
+            CollectionAssert.AreEqual(
+                ruleSet.Rules.Select(static rule => (rule.Id, rule.Generic)).ToArray(),
+                written.Rules.Select(static rule => (rule.Id, rule.Generic)).ToArray());
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     /// <summary>

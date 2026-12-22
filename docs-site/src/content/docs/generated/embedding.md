@@ -94,6 +94,23 @@ string jsonl = PicketJsonlReportWriter.Write(findings);
 
 Callers own the input buffer. `ScanRequest` accepts `ReadOnlyMemory<byte>` so hosts can scan bytes from files, archives, git objects, IDE buffers, or generated content without forcing a string conversion before matching.
 
+A `ScanRequest` follows the pinned Gitleaks engine by default: UTF-8 byte columns, Gitleaks' decoder and decoded-match positions, and composite evidence correlated within one decoding pass. Set the init-only properties to opt into native behavior:
+
+```csharp
+ScanRequest nativeRequest = new(input, path, compiledRules)
+{
+    EnableNativeDecoding = true,
+    EnableNativeDetectors = true,
+    EnableNativePredicates = true,
+    EnableRandomnessScoring = true,
+    PositionKind = FindingPositionKind.UnicodeCodePointsExclusive,
+};
+```
+
+`EnableNativeDecoding` selects Picket's decoder, which accepts printable UTF-8, reports each decoded finding at the source span of its encoded value, evaluates C# string-literal concatenations when `enableCSharpStringConcatenation` is set, and lets composite rules use evidence from any decoding pass.
+
+Gitleaks-compatible findings keep bytes that are not valid UTF-8, as Gitleaks' Go strings do. Each such byte appears in `Match`, `Secret`, and `Line` as one character from U+DC80 through U+DCFF, the byte plus U+DC00. The Gitleaks report writers write the original byte in CSV and template output and `\ufffd` in JSON, SARIF, and JUnit. `Encoding.UTF8` and `System.Text.Json` encode the escape characters as U+FFFD. Native findings replace invalid bytes with U+FFFD.
+
 Pass `cancellationToken` when scan work is tied to an editor request, web request, background job, or CI timeout. The scanner polls cancellation while evaluating rules and deterministic native matchers so long-running inputs can stop without waiting for the next file boundary.
 
 ## Rule Compilation

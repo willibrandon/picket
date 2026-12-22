@@ -21,19 +21,28 @@ return BpeRandomnessEvaluationApp.Run(args);
 internal static class BpeRandomnessEvaluationApp
 {
     /// <summary>The number of independent holdout samples generated for each class.</summary>
-    private const int HoldoutSamplesPerClass = 256;
+    private const int HoldoutSamplesPerClass = 512;
 
     /// <summary>The number of training samples generated for each class.</summary>
-    private const int TrainingSamplesPerClass = 1024;
+    private const int TrainingSamplesPerClass = 2048;
 
     /// <summary>The minimum absolute recall improvement considered meaningful.</summary>
     private const double MinimumRecallImprovement = 0.01;
+
+    /// <summary>The minimum absolute accuracy improvement at a shipped rule threshold that offsets tokenizer cost.</summary>
+    private const double MinimumThresholdAccuracyImprovement = 0.01;
 
     /// <summary>The Cl100k mergeable-token vocabulary size used to normalize token identifiers.</summary>
     private const double TokenVocabularySize = 100_256;
 
     /// <summary>The accepted deterministic metric drift in verification mode.</summary>
     private const double VerificationTolerance = 0.0000005;
+
+    /// <summary>
+    /// The distinct randomness thresholds used by embedded Picket rule packs. Keep this list in sync
+    /// with the <c>randomnessThreshold</c> values in the embedded picket-default and picket-experimental configs.
+    /// </summary>
+    private static readonly double[] s_shippedRandomnessThresholds = [0.5, 0.55, 0.6];
 
     /// <summary>
     /// Runs the deterministic baseline and BPE candidate evaluation.
@@ -70,12 +79,36 @@ internal static class BpeRandomnessEvaluationApp
             CultureInfo.InvariantCulture,
             $"candidate mean-token-rank weight: {candidateWeights[^1]:F9}"));
 
-        bool accepted = IsAccepted(baseline, candidate);
+        double[] baselineThresholdAccuracy = EvaluateShippedThresholdAccuracy(
+            baselineWeights,
+            holdoutValues,
+            tokenizer: null);
+        double[] candidateThresholdAccuracy = EvaluateShippedThresholdAccuracy(
+            candidateWeights,
+            holdoutValues,
+            tokenizer);
+        for (int i = 0; i < s_shippedRandomnessThresholds.Length; i++)
+        {
+            Console.Out.WriteLine(string.Create(
+                CultureInfo.InvariantCulture,
+                $"accuracy at shipped threshold {s_shippedRandomnessThresholds[i]:F2}: baseline {baselineThresholdAccuracy[i]:F6}, candidate {candidateThresholdAccuracy[i]:F6}"));
+        }
+
+        bool qualityGate = MeetsQualityGate(baseline, candidate);
+        bool thresholdGate = MeetsShippedThresholdGate(baselineThresholdAccuracy, candidateThresholdAccuracy);
+        bool accepted = qualityGate && thresholdGate;
+        Console.Out.WriteLine(qualityGate ? "quality gate: pass" : "quality gate: fail");
+        Console.Out.WriteLine(thresholdGate ? "shipped-threshold gate: pass" : "shipped-threshold gate: fail");
         Console.Out.WriteLine(accepted ? "decision: accept" : "decision: reject");
-        if (!accepted)
+        if (!qualityGate)
         {
             Console.Out.WriteLine(
                 "reason: no meaningful holdout recall lift without an accuracy, precision, or recall regression");
+        }
+        else if (!thresholdGate)
+        {
+            Console.Out.WriteLine(
+                "reason: recall lift does not improve keep-or-drop accuracy at shipped rule thresholds enough to offset tokenizer cost");
         }
 
         if (!verify)
@@ -83,8 +116,10 @@ internal static class BpeRandomnessEvaluationApp
             return 0;
         }
 
-        bool metricsMatch = MatchesExpectedMetrics(baseline, candidate);
-        if (!metricsMatch || accepted)
+        bool metricsMatch = MatchesExpectedMetrics(baseline, candidate)
+            && MatchesExpectedThresholdAccuracy(baselineThresholdAccuracy, [0.998047, 0.998047, 0.997070])
+            && MatchesExpectedThresholdAccuracy(candidateThresholdAccuracy, [0.996094, 0.998047, 0.995117]);
+        if (!metricsMatch || qualityGate || thresholdGate || accepted)
         {
             Console.Error.WriteLine("BPE randomness evaluation no longer matches the reviewed decision");
             return 1;
@@ -211,12 +246,94 @@ internal static class BpeRandomnessEvaluationApp
     }
 
     /// <summary>
+    /// Evaluates keep-or-drop accuracy at each randomness threshold used by embedded rule packs.
+    /// </summary>
+    /// <param name="weights">The fitted model weights.</param>
+    /// <param name="values">The independent holdout values.</param>
+    /// <param name="tokenizer">The tokenizer, or <see langword="null"/> for the baseline.</param>
+    /// <returns>The accuracy at each shipped threshold, in threshold order.</returns>
+    private static double[] EvaluateShippedThresholdAccuracy(
+        double[] weights,
+        List<(string Value, double Label)> values,
+        Tokenizer? tokenizer)
+    {
+        int[] correct = new int[s_shippedRandomnessThresholds.Length];
+        foreach ((string value, double label) in values)
+        {
+            double score = RandomnessLogisticModel.Predict(weights, CreateFeatureVector(value, tokenizer));
+            for (int i = 0; i < s_shippedRandomnessThresholds.Length; i++)
+            {
+                if ((score >= s_shippedRandomnessThresholds[i]) == (label == 1))
+                {
+                    correct[i]++;
+                }
+            }
+        }
+
+        double[] accuracy = new double[correct.Length];
+        for (int i = 0; i < correct.Length; i++)
+        {
+            accuracy[i] = correct[i] / (double)values.Count;
+        }
+
+        return accuracy;
+    }
+
+    /// <summary>
+    /// Determines whether the candidate improves shipped keep-or-drop decisions enough to offset tokenizer cost.
+    /// </summary>
+    /// <param name="baseline">The baseline accuracy at each shipped threshold.</param>
+    /// <param name="candidate">The candidate accuracy at each shipped threshold.</param>
+    /// <returns>
+    /// <see langword="true"/> when no shipped threshold regresses and at least one improves materially.
+    /// </returns>
+    private static bool MeetsShippedThresholdGate(double[] baseline, double[] candidate)
+    {
+        bool improved = false;
+        for (int i = 0; i < baseline.Length; i++)
+        {
+            if (candidate[i] < baseline[i])
+            {
+                return false;
+            }
+
+            improved |= candidate[i] >= baseline[i] + MinimumThresholdAccuracyImprovement;
+        }
+
+        return improved;
+    }
+
+    /// <summary>
+    /// Compares shipped-threshold accuracy with its reviewed deterministic values.
+    /// </summary>
+    /// <param name="actual">The actual accuracy at each shipped threshold.</param>
+    /// <param name="expected">The reviewed accuracy at each shipped threshold.</param>
+    /// <returns><see langword="true"/> when every value matches.</returns>
+    private static bool MatchesExpectedThresholdAccuracy(double[] actual, double[] expected)
+    {
+        if (actual.Length != expected.Length)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < actual.Length; i++)
+        {
+            if (!IsClose(actual[i], expected[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Determines whether the candidate provides meaningful lift without a discrimination regression.
     /// </summary>
     /// <param name="baseline">The baseline metrics.</param>
     /// <param name="candidate">The candidate metrics.</param>
     /// <returns><see langword="true"/> when the candidate meets the quality gate.</returns>
-    private static bool IsAccepted(
+    private static bool MeetsQualityGate(
         (double Accuracy, double Brier, double RandomPrecision, double RandomRecall, double StructuredRecall) baseline,
         (double Accuracy, double Brier, double RandomPrecision, double RandomRecall, double StructuredRecall) candidate)
     {
@@ -263,15 +380,15 @@ internal static class BpeRandomnessEvaluationApp
         (double Accuracy, double Brier, double RandomPrecision, double RandomRecall, double StructuredRecall) candidate)
     {
         return IsClose(baseline.Accuracy, 0.998047)
-            && IsClose(baseline.Brier, 0.014483)
+            && IsClose(baseline.Brier, 0.022121)
             && IsClose(baseline.RandomPrecision, 1)
-            && IsClose(baseline.RandomRecall, 0.9375)
-            && IsClose(baseline.StructuredRecall, 0.90625)
-            && IsClose(candidate.Accuracy, 0.998047)
-            && IsClose(candidate.Brier, 0.014087)
+            && IsClose(baseline.RandomRecall, 0.921875)
+            && IsClose(baseline.StructuredRecall, 0.746094)
+            && IsClose(candidate.Accuracy, 0.996094)
+            && IsClose(candidate.Brier, 0.019529)
             && IsClose(candidate.RandomPrecision, 1)
-            && IsClose(candidate.RandomRecall, 0.9375)
-            && IsClose(candidate.StructuredRecall, 0.875);
+            && IsClose(candidate.RandomRecall, 0.945312)
+            && IsClose(candidate.StructuredRecall, 0.810547);
     }
 
     /// <summary>

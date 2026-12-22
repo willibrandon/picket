@@ -19,6 +19,91 @@ internal static partial class Program
         ]);
     }
 
+    /// <summary>
+    /// Loads the <c>.gitleaksignore</c> files of a strict scan as Gitleaks' <c>Detector</c> does: the
+    /// <c>--gitleaks-ignore-path</c> file, then <c>.gitleaksignore</c> in that directory and in the source, each when it
+    /// is a file, with Gitleaks' debug line for each file and warning for each invalid entry (cmd/root.go).
+    /// </summary>
+    static GitleaksIgnore LoadStrictGitleaksIgnore(string gitleaksIgnorePath, string source, CompatibilityConsoleOptions consoleOptions)
+    {
+        var fingerprints = new HashSet<string>(StringComparer.Ordinal);
+        string[] paths =
+        [
+            gitleaksIgnorePath,
+            GoStringsFilepath.Join(gitleaksIgnorePath, ".gitleaksignore"),
+            GoStringsFilepath.Join(source, ".gitleaksignore"),
+        ];
+        foreach (string path in paths)
+        {
+            if (path.Length == 0 || !File.Exists(path))
+            {
+                continue;
+            }
+
+            CompatibilityConsoleWriter.WriteDebug(consoleOptions, "found .gitleaksignore file", ("path", path));
+            byte[] content;
+            try
+            {
+                content = File.ReadAllBytes(path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+
+            GitleaksIgnore.AddGitleaksEntries(
+                fingerprints,
+                content,
+                entry => CompatibilityConsoleWriter.WriteWarning(consoleOptions, "Invalid .gitleaksignore entry", ("fingerprint", entry)));
+        }
+
+        return fingerprints.Count == 0 ? GitleaksIgnore.Empty : new GitleaksIgnore(fingerprints);
+    }
+
+    /// <summary>
+    /// Drops findings that a <c>.gitleaksignore</c> entry or the baseline covers, writing Gitleaks' debug line for each
+    /// as <c>AddFinding</c> does (detect/detect.go). The line names the secret as reported, so it is redacted with
+    /// <c>--redact</c>.
+    /// </summary>
+    static IReadOnlyList<Finding> FilterGitleaksFindings(
+        IReadOnlyList<Finding> findings,
+        GitleaksIgnore gitleaksIgnore,
+        GitleaksBaseline baseline,
+        int redactionPercent,
+        GitleaksLog? log)
+    {
+        if (log is not { IsDebugEnabled: true })
+        {
+            return baseline.Filter(gitleaksIgnore.Filter(findings), redactionPercent);
+        }
+
+        var kept = new List<Finding>(findings.Count);
+        foreach (Finding finding in findings)
+        {
+            string secret = redactionPercent > 0
+                ? GitleaksFindingRedactor.Redact(finding, redactionPercent).Secret
+                : finding.Secret;
+            if (gitleaksIgnore.TryGetIgnoringFingerprint(finding, out string fingerprint, out bool isGlobal))
+            {
+                log.Debug(
+                    isGlobal ? "skipping finding: global fingerprint" : "skipping finding: fingerprint",
+                    ("finding", secret),
+                    ("fingerprint", fingerprint));
+                continue;
+            }
+
+            if (!baseline.IsNew(finding, redactionPercent))
+            {
+                log.Debug("skipping finding: baseline", ("finding", secret), ("fingerprint", finding.Fingerprint));
+                continue;
+            }
+
+            kept.Add(finding);
+        }
+
+        return kept;
+    }
+
     static bool TryLoadPicketIgnore(
         string root,
         IReadOnlyList<string> nativeIgnorePaths,
@@ -195,6 +280,47 @@ internal static partial class Program
             || fileName.Equals(".rgignore", StringComparison.Ordinal)
             || fileName.Equals(".scoutignore", StringComparison.Ordinal)
             || file.DisplayPath.Equals(".git/info/exclude", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Returns the paths a strict scan skips as its config and baseline: the <c>--config</c> value as given, or
+    /// <c>{source}/.gitleaks.toml</c> even when the config came from the environment, and the baseline path relative to
+    /// the source (cmd/root.go <c>Detector</c>, detect/baseline.go <c>AddBaseline</c>).
+    /// </summary>
+    /// <remarks>
+    /// <c>DetectContext</c> compares each fragment's path with these strings as they are, so a spelling such as
+    /// <c>./config.toml</c> skips nothing. A baseline that failed to load is not skipped, because <c>AddBaseline</c>
+    /// returns before it records the path.
+    /// </remarks>
+    static string?[] GetGitleaksControlPaths(string? configPath, string source, string? baselinePath, GitleaksBaseline? baseline)
+    {
+        string config = string.IsNullOrEmpty(configPath) ? GoStringsFilepath.Join(source, ".gitleaks.toml") : configPath;
+        string? baselineControlPath = string.IsNullOrEmpty(baselinePath) || baseline is null || ReferenceEquals(baseline, GitleaksBaseline.Empty)
+            ? null
+            : Path.GetRelativePath(Path.GetFullPath(source), Path.GetFullPath(baselinePath));
+        return [config, baselineControlPath];
+    }
+
+    /// <summary>
+    /// Skips a strict git fragment whose path is the config or baseline, as <c>DetectContext</c> does after it counts
+    /// the fragment's bytes.
+    /// </summary>
+    static bool SkipGitleaksControlFragment(GitPatchFragment fragment, string?[] controlPaths, CompatibilityScanMetrics metrics)
+    {
+        if (fragment.FilePath.Length == 0
+            || (!fragment.FilePath.Equals(controlPaths[0], StringComparison.Ordinal)
+                && !fragment.FilePath.Equals(controlPaths[1], StringComparison.Ordinal)))
+        {
+            return false;
+        }
+
+        if (!fragment.IsBinary)
+        {
+            metrics.AddBytes(fragment.Input.Length);
+        }
+
+        s_gitleaksDebugLog?.Trace("skipping file: matches config or baseline path");
+        return true;
     }
 
     static string? ResolveConfigControlPath(string? configPath, string source)

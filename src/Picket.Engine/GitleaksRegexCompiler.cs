@@ -1,26 +1,35 @@
 using Scout.Text.Regex;
+using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Text;
 
 namespace Picket.Engine;
 
 internal static class GitleaksRegexCompiler
 {
-    internal const string DialectVersion = "gitleaks-go-regexp-v2";
+    internal const string DialectVersion = "gitleaks-go-regexp-v3";
+
+    /// <summary>Go's ASCII <c>\b</c>, which only matches where Scout's Unicode mode allows an assertion.</summary>
+    internal const string AsciiWordBoundary = "(?u:\\b|\\B)(?-u:\\b)";
+
+    /// <summary>Go's ASCII <c>\B</c>, which only matches where Scout's Unicode mode allows an assertion.</summary>
+    internal const string AsciiNotWordBoundary = "(?u:\\b|\\B)(?-u:\\B)";
 
     private const string AsciiDigitClass = "[0-9]";
     private const string AsciiDigitClassContent = "0-9";
-    private const string AsciiNotDigitClass = "[\\x{0}-\\x{2f}\\x{3a}-\\x{10ffff}]";
-    private const string AsciiNotDigitClassContent = "\\x{0}-\\x{2f}\\x{3a}-\\x{10ffff}";
-    private const string AsciiNotWhitespaceClass = "[\\x{0}-\\x{8}\\x{b}\\x{e}-\\x{1f}\\x{21}-\\x{10ffff}]";
-    private const string AsciiNotWhitespaceClassContent = "\\x{0}-\\x{8}\\x{b}\\x{e}-\\x{1f}\\x{21}-\\x{10ffff}";
-    private const string AsciiNotWordClass = "[\\x{0}-\\x{2f}\\x{3a}-\\x{40}\\x{5b}-\\x{5e}\\x{60}\\x{7b}-\\x{10ffff}]";
-    private const string AsciiNotWordClassContent = "\\x{0}-\\x{2f}\\x{3a}-\\x{40}\\x{5b}-\\x{5e}\\x{60}\\x{7b}-\\x{10ffff}";
+    private const string AsciiNotDigitClass = "[\\x{0}-\\x{2f}\\x{3a}-\uDBFF\uDFFF]";
+    private const string AsciiNotDigitClassContent = "\\x{0}-\\x{2f}\\x{3a}-\uDBFF\uDFFF";
+    private const string AsciiNotWhitespaceClass = "[\\x{0}-\\x{8}\\x{b}\\x{e}-\\x{1f}\\x{21}-\uDBFF\uDFFF]";
+    private const string AsciiNotWhitespaceClassContent = "\\x{0}-\\x{8}\\x{b}\\x{e}-\\x{1f}\\x{21}-\uDBFF\uDFFF";
+    private const string AsciiNotWordClass = "[\\x{0}-\\x{2f}\\x{3a}-\\x{40}\\x{5b}-\\x{5e}\\x{60}\\x{7b}-\uDBFF\uDFFF]";
+    private const string AsciiNotWordClassContent = "\\x{0}-\\x{2f}\\x{3a}-\\x{40}\\x{5b}-\\x{5e}\\x{60}\\x{7b}-\uDBFF\uDFFF";
     private const string AsciiWhitespaceClass = "[\\t\\n\\f\\r ]";
     private const string AsciiWhitespaceClassContent = "\\t\\n\\f\\r ";
-    private const string AsciiWordBoundary = "(?u:\\b|\\B)(?-u:\\b)";
-    private const string AsciiNotWordBoundary = "(?u:\\b|\\B)(?-u:\\B)";
     private const string AsciiWordClass = "[0-9A-Z_a-z]";
     private const string AsciiWordClassContent = "0-9A-Z_a-z";
+
+    private const int DeepTreeHeight = 64;
+    private const int LargeStackBytes = 64 << 20;
 
     private static readonly ByteRegexOptions s_options = new()
     {
@@ -28,14 +37,103 @@ internal static class GitleaksRegexCompiler
         MatchInvalidUtf8 = true,
     };
 
+    private static readonly ConditionalWeakTable<ByteRegex, GoRegexpGroupMap> s_groupMaps = [];
+
     internal static ByteRegex Compile(string pattern)
     {
         ArgumentNullException.ThrowIfNull(pattern);
 
-        return ByteRegex.Compile(TranslatePattern(pattern), s_options);
+        // Patterns Go accepts are written from Go's parse tree, so Go's syntax and Unicode tables decide their meaning.
+        // Patterns Go rejects keep the textual rewrite and Scout's own errors.
+        return GoRegexpParser.TryParse(GitleaksText.GetBytes(pattern), out GoRegexpNode? root, out _, out _)
+            ? Compile(root)
+            : ByteRegex.Compile(TranslateText(pattern), s_options);
     }
 
-    private static string TranslatePattern(string pattern)
+    /// <summary>
+    /// Compiles a pattern Go has already parsed.
+    /// </summary>
+    /// <param name="root">The parse tree from <see cref="GoRegexpParser" />.</param>
+    /// <returns>
+    /// A Scout regex that matches what Go's compiled pattern matches. When its groups are not numbered as Go's are,
+    /// <see cref="GetGroupMap" /> returns the map between them.
+    /// </returns>
+    internal static ByteRegex Compile(GoRegexpNode root)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        return Height(root, DeepTreeHeight) < DeepTreeHeight ? CompileTree(root) : CompileTreeWithLargeStack(root);
+    }
+
+    private static ByteRegex CompileTree(GoRegexpNode root)
+    {
+        ByteRegex regex = ByteRegex.Compile(GoRegexpTranslator.Translate(root, out GoRegexpGroupMap? groups), s_options);
+        if (groups is not null)
+        {
+            s_groupMaps.AddOrUpdate(regex, groups);
+        }
+
+        return regex;
+    }
+
+    // Go accepts trees up to 1000 levels deep. The translator and Scout's parser recurse once or more per level, which
+    // can exhaust a 1 MB stack, the main thread's default on Windows, so deep trees are compiled on a thread whose
+    // stack holds every tree Go accepts.
+    private static ByteRegex CompileTreeWithLargeStack(GoRegexpNode root)
+    {
+        ByteRegex? regex = null;
+        ExceptionDispatchInfo? failure = null;
+        var thread = new Thread(
+            () =>
+            {
+                try
+                {
+                    regex = CompileTree(root);
+                }
+                catch (Exception exception)
+                {
+                    failure = ExceptionDispatchInfo.Capture(exception);
+                }
+            },
+            LargeStackBytes);
+        thread.Start();
+        thread.Join();
+        failure?.Throw();
+        return regex!;
+    }
+
+    // The tree's height when it is below limit; otherwise a value of at least limit, found without walking deeper.
+    private static int Height(GoRegexpNode node, int limit)
+    {
+        if (limit <= 1)
+        {
+            return 1;
+        }
+
+        int height = 1;
+        foreach (GoRegexpNode sub in node.Sub)
+        {
+            height = Math.Max(height, 1 + Height(sub, limit - 1));
+            if (height >= limit)
+            {
+                break;
+            }
+        }
+
+        return height;
+    }
+
+    /// <summary>
+    /// Gets the map from Go's capture groups to the groups of a regex this class compiled.
+    /// </summary>
+    /// <param name="regex">The compiled regex.</param>
+    /// <returns>The map, or <see langword="null" /> when the regex numbers its groups as Go does.</returns>
+    internal static GoRegexpGroupMap? GetGroupMap(ByteRegex regex)
+    {
+        ArgumentNullException.ThrowIfNull(regex);
+        return s_groupMaps.TryGetValue(regex, out GoRegexpGroupMap? groups) ? groups : null;
+    }
+
+    private static string TranslateText(string pattern)
     {
         StringBuilder? builder = null;
         int copyStart = 0;

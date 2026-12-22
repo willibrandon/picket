@@ -29,8 +29,10 @@ internal static partial class Program
         CancellationToken cancellationToken)
     {
         stopped = false;
-        long? effectiveMaxTargetBytes = GetEnumerationMaxTargetBytes(maxTargetBytes, nativeMode);
-        if (effectiveMaxTargetBytes.HasValue && file.Length > effectiveMaxTargetBytes.Value)
+
+        // Strict scans check --max-target-megabytes once, against the walked entry, as Gitleaks does
+        // (sources/files.go scanTargets); a followed symbolic link to a larger file is scanned in full.
+        if (nativeMode && maxTargetBytes.HasValue && file.Length > maxTargetBytes.Value)
         {
             return [];
         }
@@ -63,9 +65,38 @@ internal static partial class Program
                     firstFragment.Content.Span[..Math.Min(
                         firstFragment.Content.Length,
                         SourceFragmentReader.DefaultBufferSize)],
-                    nativeMode))
+                    nativeMode,
+                    file.DisplayPath))
             {
-                return [];
+                if (!nativeMode)
+                {
+                    return [];
+                }
+
+                string knownBlobSha256 = blobSha256;
+                List<Finding> binaryFindings = ScanNativeBinarySourcePathRules(
+                    file.DisplayPath,
+                    file.SymlinkDisplayPath,
+                    rules,
+                    ignoreGitleaksAllow,
+                    timeoutTimestamp,
+                    cancellationToken);
+                if (binaryFindings.Count == 0)
+                {
+                    return binaryFindings;
+                }
+
+                if (knownBlobSha256.Length == 0)
+                {
+                    using Stream hashStream = file.OpenRead();
+                    knownBlobSha256 = ComputeSourceStreamSha256(hashStream, timeoutTimestamp, out stopped, cancellationToken);
+                    if (stopped)
+                    {
+                        return [];
+                    }
+                }
+
+                return WithBlobSha256(binaryFindings, knownBlobSha256);
             }
 
             diagnosticsSession?.RecordScanInput();
@@ -140,6 +171,7 @@ internal static partial class Program
                     scannedHash,
                     metrics,
                     timeoutTimestamp,
+                    checkFirstFragmentType: false,
                     out stopped,
                     cancellationToken);
             }
@@ -279,6 +311,7 @@ internal static partial class Program
                     scannedHash,
                     metrics,
                     timeoutTimestamp,
+                    checkFirstFragmentType: true,
                     out stopped,
                     cancellationToken);
             }
@@ -330,14 +363,39 @@ internal static partial class Program
         IncrementalHash scannedHash,
         CompatibilityScanMetrics? metrics,
         long timeoutTimestamp,
+        bool checkFirstFragmentType,
         out bool stopped,
         CancellationToken cancellationToken)
     {
         stopped = false;
         var findings = new List<Finding>();
         SourceFragment? fragment = firstFragment;
+        bool checkFileType = checkFirstFragmentType;
         while (fragment is not null)
         {
+            // sources/file.go checks the file type of every chunk read before the first line feed, and stops reading
+            // the file at an application type.
+            if (checkFileType
+                && fragment.StartLine == 1
+                && ShouldSkipFileContent(
+                    fragment.Content.Span[..Math.Min(fragment.Content.Length, SourceFragmentReader.DefaultBufferSize)],
+                    nativeMode: false,
+                    displayPath))
+            {
+                while (fragment is not null)
+                {
+                    using (fragment)
+                    {
+                        scannedHash.AppendData(fragment.Content.Span);
+                    }
+
+                    fragment = reader.ReadNext(cancellationToken);
+                }
+
+                return findings;
+            }
+
+            checkFileType = true;
             using (fragment)
             {
                 metrics?.AddBytes(fragment.Content.Length);
@@ -471,7 +529,7 @@ internal static partial class Program
             }
 
             AddUniqueFindings(findings, seen, deferredFindings);
-            return SecretScanner.ApplyGitleaksGenericRulePrecedence(findings);
+            return SecretScanner.ApplyNativeFindingPrecedence(findings, rules);
         }
         finally
         {
@@ -520,6 +578,7 @@ internal static partial class Program
             {
                 BlobSha256 = blobSha256,
                 EnableNativeDetectors = true,
+                EnableNativeDecoding = true,
                 EnableNativePredicates = true,
                 EnableRandomnessScoring = true,
                 PositionKind = FindingPositionKind.UnicodeCodePointsExclusive,
@@ -562,7 +621,9 @@ internal static partial class Program
             cancellationToken: cancellationToken)
         {
             BlobSha256 = blobSha256,
+            Log = nativeMode ? null : s_gitleaksDebugLog,
             EnableNativeDetectors = nativeMode,
+            EnableNativeDecoding = nativeMode,
             EnableNativePredicates = nativeMode,
             EnableRandomnessScoring = nativeMode,
             PositionKind = nativeMode
@@ -571,6 +632,83 @@ internal static partial class Program
             SourceStartColumn = sourceStartColumn,
             SourceStartLine = sourceStartLine,
         });
+    }
+
+    /// <summary>
+    /// Evaluates only path-only rules for a native source whose content is classified as binary.
+    /// </summary>
+    /// <remarks>
+    /// Native scans do not text-scan binary content, but path-only rules such as <c>pkcs12-file</c> describe the
+    /// file itself. The returned findings carry an empty-input blob hash until the caller supplies the source hash.
+    /// </remarks>
+    static List<Finding> ScanNativeBinarySourcePathRules(
+        string displayPath,
+        string symlinkDisplayPath,
+        CompiledRuleSet rules,
+        bool ignoreGitleaksAllow,
+        long timeoutTimestamp,
+        CancellationToken cancellationToken)
+    {
+        return [.. SecretScanner.Scan(new ScanRequest(
+            ReadOnlyMemory<byte>.Empty,
+            displayPath,
+            rules,
+            ignoreGitleaksAllow,
+            maxDecodeDepth: 0,
+            symlinkFile: symlinkDisplayPath,
+            isCancellationRequested: () => IsScanStopped(timeoutTimestamp, cancellationToken),
+            cancellationToken: cancellationToken)
+        {
+            EnableNativeDetectors = true,
+            EnableNativeDecoding = true,
+            EnableNativePredicates = true,
+            EnableRandomnessScoring = true,
+            EvaluateContentRules = false,
+            PositionKind = FindingPositionKind.UnicodeCodePointsExclusive,
+        })];
+    }
+
+    /// <summary>
+    /// Returns path-only findings for an in-memory source whose content is skipped as binary.
+    /// </summary>
+    /// <remarks>
+    /// Strict compatibility follows Gitleaks and reports nothing for skipped content. Native scans still evaluate
+    /// path-only rules and attribute the findings to the complete source hash.
+    /// </remarks>
+    static List<Finding> ScanSkippedSourceContent(
+        SourceFile file,
+        byte[] input,
+        CompiledRuleSet rules,
+        bool ignoreGitleaksAllow,
+        bool nativeMode,
+        long timeoutTimestamp,
+        CancellationToken cancellationToken)
+    {
+        if (!nativeMode)
+        {
+            return [];
+        }
+
+        List<Finding> findings = ScanNativeBinarySourcePathRules(
+            file.DisplayPath,
+            file.SymlinkDisplayPath,
+            rules,
+            ignoreGitleaksAllow,
+            timeoutTimestamp,
+            cancellationToken);
+        return findings.Count == 0
+            ? findings
+            : WithBlobSha256(findings, Convert.ToHexStringLower(SHA256.HashData(input)));
+    }
+
+    static List<Finding> WithBlobSha256(List<Finding> findings, string blobSha256)
+    {
+        for (int i = 0; i < findings.Count; i++)
+        {
+            findings[i] = findings[i].WithBlobSha256(blobSha256);
+        }
+
+        return findings;
     }
 
     private static byte[] CreateOverlap(
@@ -655,12 +793,14 @@ internal static partial class Program
         int overlapStartLine,
         int overlapStartColumn)
     {
+        // The next scan starts at the overlap, so it can find again only the findings that start inside it. A finding
+        // that starts earlier is final here even when it runs into the overlap; deferring it would lose it.
         var deferred = new List<Finding>();
         for (int i = 0; i < findings.Count; i++)
         {
             Finding finding = findings[i];
-            if (finding.EndLine < overlapStartLine
-                || (finding.EndLine == overlapStartLine && finding.EndColumn <= overlapStartColumn))
+            if (finding.StartLine < overlapStartLine
+                || (finding.StartLine == overlapStartLine && finding.StartColumn < overlapStartColumn))
             {
                 AddUniqueFinding(destination, seen, finding);
             }

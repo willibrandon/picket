@@ -193,10 +193,70 @@ The promotion step writes normalized files under `tests/fixtures/oracles` and a
 It strips known local paths, normalizes line endings, applies the redaction map,
 normalizes volatile Gitleaks stderr timestamps and scan durations, and fails if
 promoted files still contain drive-root paths or any redaction-map secret.
-`-AllowUnredacted` is only for synthetic no-secret captures.
+`-AllowUnredacted` is only for synthetic no-secret captures. A captured file
+that is not valid UTF-8, such as a CSV or template report that keeps a source
+byte, is normalized byte for byte so the fixture keeps that byte; mark such
+fixtures `-text` in `.gitattributes`.
+
+Gitleaks orders findings from several files or rules nondeterministically. A
+fixture with more than one file or rule, such as `decoded-corpus`, is compared
+per file as a set of findings rather than byte for byte.
 
 Picket compatibility tests should compare normalized reports, fingerprints,
 config diagnostics, exit codes, and stderr text against this pinned version.
+
+Capture flag, config, baseline, and report-option errors with:
+
+```powershell
+dotnet run --file ./scripts/Capture-GitleaksCliErrorOracle.cs -- -GitleaksPath <gitleaks-8.30.1> -Cases tests/fixtures/oracles/cli-errors/cases.json -Inputs tests/fixtures/oracle-inputs/cli-errors -Output tests/fixtures/oracles/cli-errors/expected.json
+```
+
+Each case runs in a fresh copy of the inputs with standard input redirected.
+Cases marked `Git` in `cases.json` run in a copy committed as a Git
+repository with a fixed author and date; the others get no `.git` directory,
+because `dir` scans it and its size depends on the installed Git version. The script
+replaces the copy's path with `<root>`, log times with `<time>`, and scan
+durations, keeps a Go panic only up to `goroutine 1 [running]:`, and writes
+`picket` for `gitleaks` in usage lines and the banner. Capture twice and keep
+only cases whose output is the same both times.
+
+Template function cases in `tests/fixtures/oracles/template-functions` come
+from a Go harness linked against the pinned Gitleaks `report` package and
+Sprig v3.3.0; that directory's `README.md` gives the commands.
+
+### Strict Differential Corpus
+
+Before a release that changes matching, decoding, locations, or the duplicate
+filter, run strict `dir` scans with Picket and the pinned Gitleaks binary over
+public clones and compare every JSON field of every finding, plus exit codes
+and stderr. Build the pinned binary from the pin commit with plain `go build`,
+as Gitleaks' Dockerfile and Makefile do, with the release version stamped:
+`go build -ldflags "-X github.com/zricethezav/gitleaks/v8/version.Version=8.30.1"`.
+Do not use a Gitleaks release archive as the oracle. GoReleaser builds those
+with the `gore2regex` tag, which replaces Go's `regexp` with go-re2;
+[Parity](parity.md#gitleaks-release-archives) lists how that build differs.
+Run both tools from the clone root with `dir . -f json -r <out> --no-banner -l
+error` and no `GITLEAKS_CONFIG` or `GITLEAKS_CONFIG_TOML`.
+
+The last run, for issue #69, found 4,350 findings and no differences in any
+field, exit code, or stderr line:
+
+| Clone | Commit |
+|---|---|
+| `npgsql/npgsql` | `b35800b47764` |
+| `dotnet/roslyn` | `73470d978c73` |
+| `NuGet/NuGet.Client` | `ebc9615813b3` |
+| `microsoft/vscode` | `44065855e430` |
+| `dotnet/sdk` | `6f18fbcb4c87` |
+| `dotnet/msbuild` | `595f954ca815` |
+| `trufflesecurity/trufflehog` | `bcfcf73aaf47` |
+| `mongodb/kingfisher` | `7e6c72677518` |
+| `praetorian-inc/noseyparker` | `2e6e7f36ce36` |
+| `betterleaks/betterleaks` | `6cf4f1a29160` |
+| `dotnet/runtime`, `src/libraries` only | `206bf81aa71b` |
+
+The `decoded-corpus` oracle fixture holds synthetic reductions of the
+differences earlier runs found, so the suite keeps them without the clones.
 
 ## Gitleaks Issue Review
 
@@ -218,7 +278,7 @@ the pinned strict compatibility rules and behavior remain unchanged.
 | [#1772](https://github.com/gitleaks/gitleaks/issues/1772) | The native generic API-key rule accepts long assignment spacing. |
 | [#1773](https://github.com/gitleaks/gitleaks/issues/1773) | The native generic API-key rule recognizes the additional credential-name forms from the issue corpus. |
 | [#1785](https://github.com/gitleaks/gitleaks/issues/1785) | The native generic API-key rule covers Python annotations, `SecretStr`, continuations, and parenthesized assignments. |
-| [#1818](https://github.com/gitleaks/gitleaks/issues/1818) | Structured GCP service-account detection reports the private key once and has an overlapping-rule regression test. |
+| [#1818](https://github.com/gitleaks/gitleaks/issues/1818) | Structured GCP service-account detection reports the private key once: native duplicate handling turns escaped newlines into real ones before comparing, so `picket-gcp-service-account-key` and `private-key` see one key. Regression test: `NativeDefaultReportsServiceAccountPrivateKeyOnce`. |
 | [#2121](https://github.com/gitleaks/gitleaks/issues/2121), [#2160](https://github.com/gitleaks/gitleaks/issues/2160) | One Scout `FindCaptures` result supplies each regex match and its capture spans; Picket does not run a second regex search to extract the secret. |
 
 Primary format and provider references reviewed for this work:

@@ -1,0 +1,4 @@
+[[rules]]
+id = "x"
+[[rules.required]]
+id = "y"

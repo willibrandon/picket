@@ -14,6 +14,8 @@ Compatibility commands support:
 
 Compatibility writers preserve the Gitleaks-shaped fields, names, ordering, and behavior that downstream tools depend on. They do not add Picket-native validation, severity, confidence, provenance, or secret-hash fields.
 
+Bytes in a match that are not valid UTF-8 are written as Gitleaks writes them: CSV, template, and verbose output keep the original bytes, and JSON, SARIF, and JUnit write `\ufffd` for each byte. Partial redaction cuts the secret by bytes, as Gitleaks does, and leaves an empty secret empty.
+
 ## Picket-Native Reports
 
 Native commands support:
@@ -27,7 +29,7 @@ Native commands support:
 - TOON
 - GitLab code-quality JSON
 
-Gitleaks-compatible git, filesystem, and stdin commands can opt into this native report surface with `--profile picket`. Without that explicit profile, `picket git`, `picket dir`, `picket file`, `picket directory`, and `picket stdin` keep Gitleaks-compatible report selection and reject native-only formats such as JSON Lines, HTML, TOON, and GitLab code-quality.
+Gitleaks-compatible git, filesystem, and stdin commands can opt into this native report surface with `--profile picket`. Without that explicit profile, `picket git`, `picket dir`, `picket file`, `picket directory`, and `picket stdin` keep Gitleaks-compatible report selection: with `--report-path`, they stop before scanning on native-only formats such as JSON Lines, HTML, TOON, and GitLab code-quality with Gitleaks' `unknown report format` message, and without `--report-path` they ignore `--report-format` and `--report-template`, as Gitleaks does.
 
 Native finding records use schema `picket.finding.v1`. Rich JSON reports use schema `picket.report.v1`. Its `scan.complete` field is `false` when an operational error or interruption prevented Picket from scanning every requested input. Native SARIF reports carry the same state in `runs[].invocations[].executionSuccessful` and include a tool-execution notification when incomplete.
 
@@ -93,7 +95,11 @@ Without `--report-format`, Picket infers the writer from `--report-path`:
 - `.junit.xml` selects JUnit for native commands.
 - `gl-code-quality-report.json` or `*.gitlab-code-quality.json` selects GitLab code-quality for native commands.
 
-Native commands write JSON to standard output when no path or format is supplied. Gitleaks-compatible commands do not write a report unless `--report-path` is supplied; use `--report-path -` to write the report to standard output.
+Native commands write JSON to standard output when no path or format is supplied. Gitleaks-compatible commands do not write a report unless `--report-path` is supplied; use `--report-path -` with `--report-format` to write the report to standard output. As in Gitleaks, `--report-path -` without `--report-format` stops with `FTL Unknown report format: `, because `-` has no extension to infer a format from.
+
+Gitleaks-compatible commands check report options before scanning, in Gitleaks' order: the report path must be creatable, the format must be known or inferable from the path, a `template` format must name a readable `--report-template`, and `--report-template` requires `--report-format template`. A failed check writes Gitleaks' fatal log line, such as `FTL unknown report format bogus`, and exits with code 1 without scanning.
+
+Compatibility templates run on a port of Go 1.24's `text/template` with Sprig v3.3.0's function map minus `env`, `expandenv`, and `getHostByName`, as `report/template.go` registers it. Every builtin, `printf` verb, and Sprig function behaves as in Gitleaks, including its errors: a template that does not parse stops before scanning with `FTL Invalid report template error="error parsing file: template: custom:..."`, and a template that fails while running keeps the output written so far and stops with `FTL failed to write report error="template: custom:..."`. Functions whose results Go draws at random or from the clock, such as `uuidv4`, `randAlpha`, `genCA`, and `now`, keep Gitleaks' formats; see `docs/PARITY.md`, "Nondeterministic Template Output".
 
 For Gitleaks-compatible commands, `--verbose` writes human-readable finding records to standard output. Git-history findings are written as fragment scans complete, and directory findings are written as files complete, rather than after the complete scan has been buffered. Ignore, baseline, and redaction filters run before a finding is written. Colored output includes up to 20 characters of source-line context on each side of the match, following Gitleaks. The banner and scan summary are written to standard error. These console records are independent of `--report-path`; selecting a report does not suppress them. `--no-banner`, `--no-color`, and `--log-level` control the compatibility console without changing report bytes or their deterministic complete-scan ordering.
 

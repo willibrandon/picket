@@ -4,9 +4,9 @@
     "net10.0": {
       "Microsoft.NET.ILLink.Tasks": {
         "type": "Direct",
-        "requested": "[10.0.14, )",
-        "resolved": "10.0.14",
-        "contentHash": "YlTamXppEQls6DYWt7RdUuwWDb0lyw/vXCaGeQpLCpsLmfwGuCkOz/vIGgMTV7ECsJcavkCOkxZXv9s8rdAHkQ=="
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "Q9Ipt6b/cL2Kf6bxu432xjUUccvzBcsUq/4Ki8a+ZcDvs2Vz4U4jmVzt/iOKfFooEXmiLS4NQPgp/GmOny8y/Q=="
       },
       "Scout.IO.Globbing": {
         "type": "Direct",
@@ -20,19 +20,48 @@
         "resolved": "0.4.8",
         "contentHash": "9qOJekYn/iD47dHWq3gkt7Wg5L/60+DkIm7hupHx9Y0htyFoSPW0PeIobuTcpA4AJadcUYz13celWCWFugfC8g=="
       },
+      "System.IO.Hashing": {
+        "type": "Direct",
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "bu1jJucgnXHL1SYdQhNoIc996eWpeq8VibqDpXvd2k31/jpSpBCJHk+ABh78tI0OuUcPtMv0ZX9apZS0h70P8w=="
+      },
       "ZstdNet": {
         "type": "Direct",
         "requested": "[1.5.7, )",
         "resolved": "1.5.7",
         "contentHash": "BpQLIV4HtklLEkCkCjepKTxxy/dcBNSrEfh5LPcIjpPaN2Cmuwg1TUVCWhn5zGn4z3Aur6V9taWdvn+BJzmEhw=="
+      },
+      "picket.engine": {
+        "type": "Project",
+        "dependencies": {
+          "Picket.Rules": "[0.2.12, )",
+          "Scout.Text.Regex": "[0.6.1, )",
+          "SharpYaml": "[3.13.0, )"
+        }
+      },
+      "picket.rules": {
+        "type": "Project"
+      },
+      "Scout.Text.Regex": {
+        "type": "CentralTransitive",
+        "requested": "[0.6.1, )",
+        "resolved": "0.6.1",
+        "contentHash": "cBuJ6DpZD4v76CZ2y3oZAt9BMEze1mu/yBwOgGPYGqFbROIUCwM0JP+uue0i0A7KSBLb1FXPuwSW3QfUmQiC4A=="
+      },
+      "SharpYaml": {
+        "type": "CentralTransitive",
+        "requested": "[3.13.0, )",
+        "resolved": "3.13.0",
+        "contentHash": "x8AbS4ZNzM7Wh+IXboKcLPXiVJVPlqiSNK7/VxaAXOXjavcuhxlk0rAOCbIERIZtoh5w16Qb+OnINrGezpnpwg=="
       }
     },
     "net9.0": {
       "Microsoft.NET.ILLink.Tasks": {
         "type": "Direct",
-        "requested": "[9.0.22, )",
-        "resolved": "9.0.22",
-        "contentHash": "S61AsICGqZii54jXMY56s6xvu3PcIe9VPeBxcTAWwNt5P21l2Arcy36XfATNvZAEqoAH7OfGNzng+aoXkqhsxQ=="
+        "requested": "[9.0.23, )",
+        "resolved": "9.0.23",
+        "contentHash": "6RDVUwowSAnluUb0FGYASoZMcs5cI5Ts1qx1I1NCET4eD6nUAhhw5rbN7jzRY7BYEh8mLiIWR1sZ60mBB9/61w=="
       },
       "Scout.IO.Globbing": {
         "type": "Direct",
@@ -46,11 +75,40 @@
         "resolved": "0.4.8",
         "contentHash": "9qOJekYn/iD47dHWq3gkt7Wg5L/60+DkIm7hupHx9Y0htyFoSPW0PeIobuTcpA4AJadcUYz13celWCWFugfC8g=="
       },
+      "System.IO.Hashing": {
+        "type": "Direct",
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "bu1jJucgnXHL1SYdQhNoIc996eWpeq8VibqDpXvd2k31/jpSpBCJHk+ABh78tI0OuUcPtMv0ZX9apZS0h70P8w=="
+      },
       "ZstdNet": {
         "type": "Direct",
         "requested": "[1.5.7, )",
         "resolved": "1.5.7",
         "contentHash": "BpQLIV4HtklLEkCkCjepKTxxy/dcBNSrEfh5LPcIjpPaN2Cmuwg1TUVCWhn5zGn4z3Aur6V9taWdvn+BJzmEhw=="
+      },
+      "picket.engine": {
+        "type": "Project",
+        "dependencies": {
+          "Picket.Rules": "[0.2.12, )",
+          "Scout.Text.Regex": "[0.6.1, )",
+          "SharpYaml": "[3.13.0, )"
+        }
+      },
+      "picket.rules": {
+        "type": "Project"
+      },
+      "Scout.Text.Regex": {
+        "type": "CentralTransitive",
+        "requested": "[0.6.1, )",
+        "resolved": "0.6.1",
+        "contentHash": "cBuJ6DpZD4v76CZ2y3oZAt9BMEze1mu/yBwOgGPYGqFbROIUCwM0JP+uue0i0A7KSBLb1FXPuwSW3QfUmQiC4A=="
+      },
+      "SharpYaml": {
+        "type": "CentralTransitive",
+        "requested": "[3.13.0, )",
+        "resolved": "3.13.0",
+        "contentHash": "x8AbS4ZNzM7Wh+IXboKcLPXiVJVPlqiSNK7/VxaAXOXjavcuhxlk0rAOCbIERIZtoh5w16Qb+OnINrGezpnpwg=="
       }
     }
   }

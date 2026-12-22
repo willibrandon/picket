@@ -2,6 +2,7 @@ using Picket.Compat;
 using Picket.Engine;
 using Picket.Report;
 using Picket.Rules;
+using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -272,7 +273,7 @@ public sealed class SecretScannerTests
     }
 
     /// <summary>
-    /// Verifies invalid UTF-8 bytes are decoded with replacement characters before reporting.
+    /// Verifies native findings decode invalid UTF-8 bytes with replacement characters before reporting.
     /// </summary>
     [TestMethod]
     public void ScanDecodesInvalidUtf8AsReplacementCharacter()
@@ -299,7 +300,10 @@ public sealed class SecretScannerTests
         SecretRule rule = SecretRule.Create("token", "Token", "token-[0-9]+");
         CompiledRuleSet rules = CompiledRuleSet.Compile(new RuleSet([rule]));
 
-        IReadOnlyList<Finding> findings = SecretScanner.Scan(new ScanRequest(input, "secret.bin", rules));
+        IReadOnlyList<Finding> findings = SecretScanner.Scan(new ScanRequest(input, "secret.bin", rules)
+        {
+            PositionKind = FindingPositionKind.UnicodeCodePointsExclusive,
+        });
         string json = PicketJsonReportWriter.Write(findings, [rule]);
 
         Assert.HasCount(1, findings);
@@ -308,6 +312,32 @@ public sealed class SecretScannerTests
         Assert.Contains("\\u0001", json);
         using JsonDocument document = JsonDocument.Parse(json);
         Assert.AreEqual("picket.report.v1", document.RootElement.GetProperty("schema").GetString());
+    }
+
+    /// <summary>
+    /// Verifies Gitleaks-compatible findings keep invalid UTF-8 bytes so reports can write them as Gitleaks does.
+    /// </summary>
+    /// <remarks>
+    /// Gitleaks 8.30.1 reports this line as <c>pre\xC3\x01 token-1234</c> and writes the byte as <c>\ufffd</c> in JSON.
+    /// </remarks>
+    [TestMethod]
+    public void ScanKeepsInvalidUtf8BytesInGitleaksFindings()
+    {
+        byte[] input = [.. "pre"u8, 0xC3, 0x01, .. " token-1234"u8];
+        SecretRule rule = SecretRule.Create("token", "Token", "pre.. token-[0-9]+");
+        CompiledRuleSet rules = CompiledRuleSet.Compile(new RuleSet([rule]));
+
+        Finding finding = Assert.ContainsSingle(SecretScanner.Scan(new ScanRequest(input, "secret.bin", rules)));
+        string json = GitleaksJsonReportWriter.Write([finding]);
+        string csv = GitleaksCsvReportWriter.Write([finding]);
+
+        Assert.AreEqual("pre\uDCC3\u0001 token-1234", finding.Match);
+        Assert.AreEqual(finding.Match, finding.Secret);
+        Assert.AreEqual(finding.Match, finding.Line);
+        Assert.AreEqual(1, finding.StartColumn);
+        Assert.AreEqual(16, finding.EndColumn);
+        Assert.Contains("\"Match\": \"pre\\ufffd\\u0001 token-1234\"", json);
+        Assert.Contains("pre\uDCC3\u0001 token-1234", csv);
     }
 
     /// <summary>
@@ -544,7 +574,8 @@ public sealed class SecretScannerTests
     }
 
     /// <summary>
-    /// Verifies that native scans detect rule matches split across deterministic C# string concatenations.
+    /// Verifies that native scans detect rule matches split across deterministic C# string concatenations, reading the
+    /// joined value as one quoted literal the way the compiler folds a constant concatenation.
     /// </summary>
     [TestMethod]
     [Timeout(5000, CooperativeCancellation = true)]
@@ -560,7 +591,7 @@ public sealed class SecretScannerTests
         var rule = new SecretRule(
             id: "picket-test-token",
             description: "Detected a split test token.",
-            pattern: @"\b(token-[0-9]{5})(?:;|$)",
+            pattern: @"return ""(token-[0-9]{5})"";",
             keywords: ["token"],
             secretGroup: 1,
             rulePack: "picket-default");
@@ -571,7 +602,10 @@ public sealed class SecretScannerTests
             input,
             "CredentialAnalyzerTests.cs",
             rules,
-            enableCSharpStringConcatenation: true));
+            enableCSharpStringConcatenation: true)
+        {
+            EnableNativeDecoding = true,
+        });
 
         Assert.IsEmpty(disabledFindings);
         Assert.HasCount(1, enabledFindings);
@@ -974,7 +1008,7 @@ public sealed class SecretScannerTests
     }
 
     /// <summary>
-    /// Verifies that an original-pass finding can use required evidence exposed by decoding.
+    /// Verifies that a native original-pass finding can use required evidence exposed by decoding.
     /// </summary>
     [TestMethod]
     public void ScanReportsCompositeFindingWithRequiredEvidenceFromDecodedPass()
@@ -997,7 +1031,10 @@ public sealed class SecretScannerTests
             input,
             "secret.txt",
             sourceRules,
-            maxDecodeDepth: 1));
+            maxDecodeDepth: 1)
+        {
+            EnableNativeDecoding = true,
+        });
 
         Assert.HasCount(1, findings);
         Assert.AreEqual("primary-rule", findings[0].RuleID);
@@ -1012,7 +1049,7 @@ public sealed class SecretScannerTests
     }
 
     /// <summary>
-    /// Verifies that required evidence can satisfy a composite finding after recursive decoding.
+    /// Verifies that native required evidence can satisfy a composite finding after recursive decoding.
     /// </summary>
     [TestMethod]
     public void ScanReportsCompositeFindingWithRequiredEvidenceFromRecursiveDecodedPass()
@@ -1035,7 +1072,10 @@ public sealed class SecretScannerTests
             input,
             "secret.txt",
             sourceRules,
-            maxDecodeDepth: 2));
+            maxDecodeDepth: 2)
+        {
+            EnableNativeDecoding = true,
+        });
 
         Assert.HasCount(1, findings);
         Assert.AreEqual("primary-rule", findings[0].RuleID);
@@ -1043,6 +1083,102 @@ public sealed class SecretScannerTests
         Assert.AreEqual("username-rule", findings[0].RequiredFindings[0].RuleID);
         Assert.AreEqual(1, findings[0].RequiredFindings[0].StartLine);
         Assert.AreEqual("alice", findings[0].RequiredFindings[0].Secret);
+    }
+
+    /// <summary>
+    /// Verifies Gitleaks-compatible composite rules use only required evidence found in the same decoding pass.
+    /// </summary>
+    /// <remarks>
+    /// Gitleaks 8.30.1 reports neither input: the original pass has no username, and the decoded pass skips the primary
+    /// match because it is not decoded text (detect/detect.go processRequiredRules).
+    /// </remarks>
+    [TestMethod]
+    [DataRow("c2VjcmV0 dXNlcm5hbWU9ImFsaWNlIg==", 1)]
+    [DataRow("c2VjcmV0 ZFhObGNtNWhiV1U5SW1Gc2FXTmxJZz09", 2)]
+    public void ScanCorrelatesGitleaksCompositeEvidenceWithinOneDecodingPass(string text, int maxDecodeDepth)
+    {
+        RuleSet sourceRules = new([
+            SecretRule.Create(
+                "primary-rule",
+                "Primary Rule",
+                "c2VjcmV0",
+                requiredRules: [new SecretRequiredRule("username-rule", withinColumns: 20)]),
+            SecretRule.Create(
+                "username-rule",
+                "Username Rule",
+                "username=\"([^\"]+)\"",
+                skipReport: true),
+        ]);
+
+        IReadOnlyList<Finding> findings = SecretScanner.Scan(new ScanRequest(
+            Encoding.UTF8.GetBytes(text),
+            "secret.txt",
+            sourceRules,
+            maxDecodeDepth: maxDecodeDepth));
+
+        Assert.IsEmpty(findings);
+    }
+
+    /// <summary>
+    /// Verifies a Gitleaks-compatible composite finding decoded in one pass is not satisfied by evidence from an earlier pass.
+    /// </summary>
+    /// <remarks>
+    /// Gitleaks 8.30.1 reports only the partner, from the original pass, for this input.
+    /// </remarks>
+    [TestMethod]
+    public void ScanIgnoresGitleaksCompositeEvidenceFromEarlierPass()
+    {
+        string encodedPrimary = Convert.ToBase64String(Encoding.ASCII.GetBytes("PRIMTWO_111111"));
+        RuleSet sourceRules = new([
+            SecretRule.Create(
+                "primary",
+                "Primary",
+                "PRIMTWO_[0-9]{6}",
+                requiredRules: [new SecretRequiredRule("partner")]),
+            SecretRule.Create("partner", "Partner", "PARTNER_[0-9]{6}"),
+        ]);
+
+        IReadOnlyList<Finding> findings = SecretScanner.Scan(new ScanRequest(
+            Encoding.UTF8.GetBytes(string.Concat("p = ", encodedPrimary, "\nq = PARTNER_222222\n")),
+            "b.txt",
+            sourceRules));
+
+        Finding finding = Assert.ContainsSingle(findings);
+        Assert.AreEqual("partner", finding.RuleID);
+    }
+
+    /// <summary>
+    /// Verifies Gitleaks-compatible composite rules find required evidence whose keywords the input lacks.
+    /// </summary>
+    /// <remarks>
+    /// Gitleaks 8.30.1 reports the primary finding: required rules are evaluated without their keyword gate.
+    /// </remarks>
+    [TestMethod]
+    public void ScanFindsGitleaksRequiredEvidenceWithoutItsKeywords()
+    {
+        RuleSet sourceRules = new([
+            SecretRule.Create(
+                "primary",
+                "Primary",
+                "PRIMTHREE_[0-9]{6}",
+                requiredRules: [new SecretRequiredRule("partner")]),
+            SecretRule.Create(
+                "partner",
+                "Partner",
+                "[A-Z]{4}_PART_[0-9]{4}",
+                keywords: ["zzzkeyword"],
+                skipReport: true),
+        ]);
+
+        IReadOnlyList<Finding> findings = SecretScanner.Scan(new ScanRequest(
+            Encoding.UTF8.GetBytes("p = PRIMTHREE_333333\nq = ABCD_PART_1234\n"),
+            "c.txt",
+            sourceRules));
+
+        Finding finding = Assert.ContainsSingle(findings);
+        Assert.AreEqual("primary", finding.RuleID);
+        Assert.AreEqual("PRIMTHREE_333333", finding.Secret);
+        Assert.AreEqual("ABCD_PART_1234", Assert.ContainsSingle(finding.RequiredFindings).Secret);
     }
 
     /// <summary>
@@ -1069,7 +1205,10 @@ public sealed class SecretScannerTests
             input,
             "secret.txt",
             sourceRules,
-            maxDecodeDepth: 1));
+            maxDecodeDepth: 1)
+        {
+            EnableNativeDecoding = true,
+        });
 
         Assert.IsEmpty(findings);
     }
@@ -1101,7 +1240,7 @@ public sealed class SecretScannerTests
     }
 
     /// <summary>
-    /// Verifies required-rule column proximity is only evaluated on the same source line.
+    /// Verifies native required-rule column proximity is only evaluated on the same source line.
     /// </summary>
     [TestMethod]
     public void ScanSuppressesRequiredRuleColumnMatchOnAnotherLine()
@@ -1120,9 +1259,45 @@ public sealed class SecretScannerTests
                 skipReport: true),
         ]);
 
-        IReadOnlyList<Finding> findings = SecretScanner.Scan(new ScanRequest(input, "config.txt", sourceRules));
+        IReadOnlyList<Finding> findings = SecretScanner.Scan(new ScanRequest(input, "config.txt", sourceRules)
+        {
+            PositionKind = FindingPositionKind.UnicodeCodePointsExclusive,
+        });
 
         Assert.IsEmpty(findings);
+    }
+
+    /// <summary>
+    /// Verifies Gitleaks-compatible column proximity compares start columns on any line.
+    /// </summary>
+    /// <remarks>
+    /// Gitleaks 8.30.1 reports this finding at 2:2, with the unterminated final line's column quirk
+    /// (detect/detect.go withinProximity).
+    /// </remarks>
+    [TestMethod]
+    public void ScanAcceptsGitleaksRequiredRuleColumnMatchOnAnotherLine()
+    {
+        byte[] input = Encoding.UTF8.GetBytes("username=alice\npassword=secret");
+        RuleSet sourceRules = new([
+            SecretRule.Create(
+                "primary-rule",
+                "Primary Rule",
+                "password=([^\\s]+)",
+                requiredRules: [new SecretRequiredRule("username-rule", withinColumns: 1)]),
+            SecretRule.Create(
+                "username-rule",
+                "Username Rule",
+                "username=([^\\s]+)",
+                skipReport: true),
+        ]);
+
+        Finding finding = Assert.ContainsSingle(SecretScanner.Scan(new ScanRequest(input, "config.txt", sourceRules)));
+
+        Assert.AreEqual("secret", finding.Secret);
+        Assert.AreEqual(2, finding.StartLine);
+        Assert.AreEqual(2, finding.StartColumn);
+        Assert.AreEqual(2, finding.EndLine);
+        Assert.AreEqual(16, finding.EndColumn);
     }
 
     /// <summary>
@@ -1262,19 +1437,17 @@ public sealed class SecretScannerTests
     /// Verifies that inline suppression on the final line of a multiline match is honored.
     /// </summary>
     [TestMethod]
-    public void ScanSuppressesMultilineMatchFromFinalLine()
+    [DataRow("BEGIN\ntoken-1234\nEND # gitleaks:allow\n", FindingPositionKind.GitleaksUtf8BytesInclusive)]
+    [DataRow("BEGIN\ntoken-1234\nEND # gitleaks:allow", FindingPositionKind.UnicodeCodePointsExclusive)]
+    public void ScanSuppressesMultilineMatchFromFinalLine(string text, FindingPositionKind positionKind)
     {
-        byte[] input = Encoding.UTF8.GetBytes("BEGIN\ntoken-1234\nEND # gitleaks:allow");
-        CompiledRuleSet rules = CompiledRuleSet.Compile(new RuleSet([
-            SecretRule.Create(
-                "multiline-token",
-                "Multiline token",
-                "(?s)BEGIN\\n(token-[0-9]+)\\nEND",
-                secretGroup: 1,
-                keywords: ["BEGIN"]),
-        ]));
-
-        IReadOnlyList<Finding> findings = SecretScanner.Scan(new ScanRequest(input, "secret.txt", rules));
+        IReadOnlyList<Finding> findings = SecretScanner.Scan(new ScanRequest(
+            Encoding.UTF8.GetBytes(text),
+            "secret.txt",
+            CompileMultilineTokenRule())
+        {
+            PositionKind = positionKind,
+        });
 
         Assert.IsEmpty(findings);
     }
@@ -1283,26 +1456,139 @@ public sealed class SecretScannerTests
     /// Verifies that line-target allowlists inspect every line touched by a match.
     /// </summary>
     [TestMethod]
-    public void ScanAppliesLineAllowlistAcrossMultilineMatch()
+    [DataRow("BEGIN\ntoken-1234\nEND # fixture\n", FindingPositionKind.GitleaksUtf8BytesInclusive)]
+    [DataRow("BEGIN\ntoken-1234\nEND # fixture", FindingPositionKind.UnicodeCodePointsExclusive)]
+    public void ScanAppliesLineAllowlistAcrossMultilineMatch(string text, FindingPositionKind positionKind)
     {
-        byte[] input = Encoding.UTF8.GetBytes("BEGIN\ntoken-1234\nEND # fixture");
-        CompiledRuleSet rules = CompiledRuleSet.Compile(new RuleSet([
-            SecretRule.Create(
-                "multiline-token",
-                "Multiline token",
-                "(?s)BEGIN\\n(token-[0-9]+)\\nEND",
-                secretGroup: 1,
-                keywords: ["BEGIN"],
-                allowlists: [
-                    SecretAllowlist.Create(
-                        regexTarget: AllowlistRegexTarget.Line,
-                        regexPatterns: ["# fixture"]),
-                ]),
-        ]));
-
-        IReadOnlyList<Finding> findings = SecretScanner.Scan(new ScanRequest(input, "secret.txt", rules));
+        IReadOnlyList<Finding> findings = SecretScanner.Scan(new ScanRequest(
+            Encoding.UTF8.GetBytes(text),
+            "secret.txt",
+            CompileMultilineTokenRule(SecretAllowlist.Create(regexTarget: AllowlistRegexTarget.Line, regexPatterns: ["# fixture"])))
+        {
+            PositionKind = positionKind,
+        });
 
         Assert.IsEmpty(findings);
+    }
+
+    /// <summary>
+    /// Verifies a Gitleaks-compatible multiline match that runs onto an unterminated final line keeps Gitleaks' location.
+    /// </summary>
+    /// <remarks>
+    /// Gitleaks 8.30.1 reports 1:1-1:0 and a line that stops at the match end, so neither inline suppression nor a
+    /// line allowlist after the match applies (detect/location.go).
+    /// </remarks>
+    [TestMethod]
+    [DataRow(" # gitleaks:allow", false)]
+    [DataRow(" # fixture", true)]
+    public void ScanReportsGitleaksMultilineMatchEndingOnUnterminatedFinalLine(string suffix, bool useAllowlist)
+    {
+        CompiledRuleSet rules = useAllowlist
+            ? CompileMultilineTokenRule(SecretAllowlist.Create(regexTarget: AllowlistRegexTarget.Line, regexPatterns: ["# fixture"]))
+            : CompileMultilineTokenRule();
+
+        Finding finding = Assert.ContainsSingle(SecretScanner.Scan(new ScanRequest(
+            Encoding.UTF8.GetBytes(string.Concat("BEGIN\ntoken-1234\nEND", suffix)),
+            "a.txt",
+            rules)));
+
+        Assert.AreEqual("token-1234", finding.Secret);
+        Assert.AreEqual("BEGIN\ntoken-1234\nEND", finding.Match);
+        Assert.AreEqual("BEGIN\ntoken-1234\nEND", finding.Line);
+        Assert.AreEqual(1, finding.StartLine);
+        Assert.AreEqual(1, finding.StartColumn);
+        Assert.AreEqual(1, finding.EndLine);
+        Assert.AreEqual(0, finding.EndColumn);
+    }
+
+    /// <summary>
+    /// Verifies Gitleaks-compatible findings on an unterminated final line see inline suppression earlier in the input.
+    /// </summary>
+    /// <remarks>
+    /// Gitleaks 8.30.1 takes the line of a match that starts on an unterminated final line from the start of the input,
+    /// so <c>gitleaks:allow</c> on an earlier line suppresses it (detect/location.go).
+    /// </remarks>
+    [TestMethod]
+    public void ScanAppliesGitleaksInlineSuppressionFromEarlierLineToUnterminatedFinalLine()
+    {
+        CompiledRuleSet rules = CompileTokenRule();
+
+        IReadOnlyList<Finding> unterminated = SecretScanner.Scan(new ScanRequest(
+            Encoding.UTF8.GetBytes("note # gitleaks:allow\nvalue token-12345"),
+            "a.txt",
+            rules));
+        IReadOnlyList<Finding> terminated = SecretScanner.Scan(new ScanRequest(
+            Encoding.UTF8.GetBytes("note # gitleaks:allow\nvalue token-12345\n"),
+            "a.txt",
+            rules));
+        IReadOnlyList<Finding> native = SecretScanner.Scan(new ScanRequest(
+            Encoding.UTF8.GetBytes("note # gitleaks:allow\nvalue token-12345"),
+            "a.txt",
+            rules)
+        {
+            PositionKind = FindingPositionKind.UnicodeCodePointsExclusive,
+        });
+
+        Assert.IsEmpty(unterminated);
+        Finding finding = Assert.ContainsSingle(terminated);
+        Assert.AreEqual(2, finding.StartLine);
+        Assert.AreEqual(8, finding.StartColumn);
+        Assert.AreEqual("\nvalue token-12345", finding.Line);
+        Assert.ContainsSingle(native);
+    }
+
+    /// <summary>
+    /// Verifies a Gitleaks-compatible match that starts on a newline reports the next line, as Gitleaks does.
+    /// </summary>
+    /// <remarks>
+    /// Gitleaks 8.30.1 reports 2:1-2:6 for this match (detect/location.go).
+    /// </remarks>
+    [TestMethod]
+    public void ScanReportsGitleaksMatchStartingOnNewlineAtNextLine()
+    {
+        SecretRule rule = SecretRule.Create("newline", "Newline", "\\nkey=[0-9]+");
+
+        Finding finding = Assert.ContainsSingle(SecretScanner.Scan(new ScanRequest(
+            Encoding.UTF8.GetBytes("first\nkey=12\nlast\n"),
+            "a.txt",
+            new RuleSet([rule]))));
+
+        Assert.AreEqual("key=12", finding.Match);
+        Assert.AreEqual("\nkey=12", finding.Line);
+        Assert.AreEqual(2, finding.StartLine);
+        Assert.AreEqual(1, finding.StartColumn);
+        Assert.AreEqual(2, finding.EndLine);
+        Assert.AreEqual(6, finding.EndColumn);
+    }
+
+    /// <summary>
+    /// Verifies Gitleaks' duplicate filter compares reported start lines, so a generic match that starts on a newline is
+    /// dropped by the specific finding for the same secret on the next line.
+    /// </summary>
+    /// <remarks>
+    /// Gitleaks 8.30.1 reports the generic match on the line after the newline, beside the vendor finding, and drops it
+    /// (detect/utils.go filter). Reporting the generic match on the newline's own line kept it as a second finding.
+    /// </remarks>
+    /// <param name="input">The scanned text.</param>
+    /// <param name="vendorStartLine">The start line of the vendor finding.</param>
+    [TestMethod]
+    [DataRow("a\nkey=123456\n", 2)]
+    [DataRow("a \nkey=123456\n", 2)]
+    [DataRow("a\n\nkey=123456\n", 3)]
+    [DataRow("a key=123456\n", 1)]
+    public void ScanFiltersGitleaksGenericDuplicateByReportedStartLine(string input, int vendorStartLine)
+    {
+        var ruleSet = new RuleSet([
+            SecretRule.Create("generic-key", "Generic key", "\\s?key=([0-9]{6,})", secretGroup: 1),
+            SecretRule.Create("vendor-key", "Vendor key", "key=([0-9]{6,})", secretGroup: 1),
+        ]);
+
+        IReadOnlyList<Finding> findings = SecretScanner.Scan(new ScanRequest(Encoding.UTF8.GetBytes(input), "a.txt", ruleSet));
+
+        Finding finding = Assert.ContainsSingle(findings);
+        Assert.AreEqual("vendor-key", finding.RuleID);
+        Assert.AreEqual("123456", finding.Secret);
+        Assert.AreEqual(vendorStartLine, finding.StartLine);
     }
 
     /// <summary>
@@ -1484,25 +1770,52 @@ public sealed class SecretScannerTests
     }
 
     /// <summary>
-    /// Verifies that base64 decoded findings report decoded text with original source locations.
+    /// Verifies that base64 decoded findings report decoded text with Gitleaks' original source location.
     /// </summary>
+    /// <remarks>
+    /// Gitleaks 8.30.1 reports 2:10-2:29, and its line for a match after the first line starts with the newline.
+    /// </remarks>
     [TestMethod]
     public void ScanFindsBase64EncodedSecretWithOriginalLocation()
     {
-        byte[] input = Encoding.UTF8.GetBytes("before\nencoded=dG9rZW4tMTIzNDU=\nafter\n");
+        byte[] input = Encoding.UTF8.GetBytes("before\nencoded=dG9rZW4tMTIzNDU2Nzg5\nafter\n");
         CompiledRuleSet rules = CompileTokenRule();
 
         IReadOnlyList<Finding> findings = SecretScanner.Scan(new ScanRequest(input, "secret.txt", rules));
 
         Assert.HasCount(1, findings);
         Finding finding = findings[0];
-        Assert.AreEqual("token-12345", finding.Secret);
-        Assert.AreEqual("token-12345", finding.Match);
+        Assert.AreEqual("token-123456789", finding.Secret);
+        Assert.AreEqual("token-123456789", finding.Match);
         Assert.AreEqual(2, finding.StartLine);
-        Assert.AreEqual("encoded=dG9rZW4tMTIzNDU=", finding.Line);
+        Assert.AreEqual(10, finding.StartColumn);
+        Assert.AreEqual(2, finding.EndLine);
+        Assert.AreEqual(29, finding.EndColumn);
+        Assert.AreEqual("\nencoded=dG9rZW4tMTIzNDU2Nzg5", finding.Line);
         Assert.AreEqual("secret.txt:token:2", finding.Fingerprint);
-        Assert.Contains("decoded:base64", finding.Tags);
-        Assert.Contains("decode-depth:1", finding.Tags);
+        Assert.AreEqual("decoded:base64 decode-depth:1", string.Join(' ', finding.Tags));
+    }
+
+    /// <summary>
+    /// Verifies Gitleaks-compatible scans decode base64 only when the text before padding has 16 or more characters.
+    /// </summary>
+    /// <remarks>
+    /// Gitleaks 8.30.1 does not decode <c>dG9rZW4tMTIzNDU=</c>, whose text before padding has 15 characters
+    /// (detect/codec/encodings.go).
+    /// </remarks>
+    [TestMethod]
+    public void ScanSkipsGitleaksBase64CandidateShorterThanSixteenCharacters()
+    {
+        byte[] input = Encoding.UTF8.GetBytes("before\nencoded=dG9rZW4tMTIzNDU=\nafter\n");
+
+        IReadOnlyList<Finding> strict = SecretScanner.Scan(new ScanRequest(input, "secret.txt", CompileTokenRule()));
+        IReadOnlyList<Finding> native = SecretScanner.Scan(new ScanRequest(input, "secret.txt", CompileTokenRule())
+        {
+            EnableNativeDecoding = true,
+        });
+
+        Assert.IsEmpty(strict);
+        Assert.AreEqual("token-12345", Assert.ContainsSingle(native).Secret);
     }
 
     /// <summary>
@@ -1532,21 +1845,25 @@ public sealed class SecretScannerTests
     [Timeout(5000, CooperativeCancellation = true)]
     public void ScanSkipsLongNonDecodingBase64LikeToken()
     {
-        byte[] input = Encoding.UTF8.GetBytes(new string('a', 100_000) + "\nencoded=dG9rZW4tMTIzNDU=\n");
+        byte[] input = Encoding.UTF8.GetBytes(new string('a', 100_000) + "\nencoded=dG9rZW4tMTIzNDU2Nzg5\n");
         CompiledRuleSet rules = CompileTokenRule();
 
         IReadOnlyList<Finding> findings = SecretScanner.Scan(new ScanRequest(input, "secret.txt", rules));
 
         Assert.HasCount(1, findings);
         Finding finding = findings[0];
-        Assert.AreEqual("token-12345", finding.Secret);
-        Assert.AreEqual("encoded=dG9rZW4tMTIzNDU=", finding.Line);
+        Assert.AreEqual("token-123456789", finding.Secret);
+        Assert.AreEqual("\nencoded=dG9rZW4tMTIzNDU2Nzg5", finding.Line);
         Assert.Contains("decoded:base64", finding.Tags);
     }
 
     /// <summary>
-    /// Verifies that Unicode code point encoded findings report decoded text with original source locations.
+    /// Verifies that Unicode code point encoded findings report decoded text with Gitleaks' original source location.
     /// </summary>
+    /// <remarks>
+    /// Gitleaks 8.30.1 reports 2:10-3:1: its code point pattern consumes the whitespace after the last code point,
+    /// including the newline.
+    /// </remarks>
     [TestMethod]
     public void ScanFindsUnicodeCodePointEncodedSecretWithOriginalLocation()
     {
@@ -1561,8 +1878,11 @@ public sealed class SecretScannerTests
         Assert.AreEqual("token-12345", finding.Secret);
         Assert.AreEqual("token-12345", finding.Match);
         Assert.AreEqual(2, finding.StartLine);
+        Assert.AreEqual(10, finding.StartColumn);
+        Assert.AreEqual(3, finding.EndLine);
+        Assert.AreEqual(1, finding.EndColumn);
         Assert.AreEqual(
-            "encoded=U+0074 U+006f U+006b U+0065 U+006e U+002d U+0031 U+0032 U+0033 U+0034 U+0035",
+            "\nencoded=U+0074 U+006f U+006b U+0065 U+006e U+002d U+0031 U+0032 U+0033 U+0034 U+0035\nafter",
             finding.Line);
         Assert.AreEqual("secret.txt:token:2", finding.Fingerprint);
         Assert.Contains("decoded:unicode", finding.Tags);
@@ -1570,8 +1890,11 @@ public sealed class SecretScannerTests
     }
 
     /// <summary>
-    /// Verifies that Unicode escape encoded findings report decoded text with original source locations.
+    /// Verifies that Unicode escape encoded findings report decoded text with Gitleaks' original source location.
     /// </summary>
+    /// <remarks>
+    /// Gitleaks 8.30.1 reports 2:10-2:86.
+    /// </remarks>
     [TestMethod]
     public void ScanFindsUnicodeEscapeEncodedSecretWithOriginalLocation()
     {
@@ -1590,8 +1913,11 @@ public sealed class SecretScannerTests
         Assert.AreEqual("token-12345", finding.Secret);
         Assert.AreEqual("token-12345", finding.Match);
         Assert.AreEqual(2, finding.StartLine);
+        Assert.AreEqual(10, finding.StartColumn);
+        Assert.AreEqual(2, finding.EndLine);
+        Assert.AreEqual(86, finding.EndColumn);
         Assert.AreEqual(
-            "encoded=\\\\u0074\\\\u006f\\\\u006b\\\\u0065\\\\u006e\\\\u002d\\\\u0031\\\\u0032\\\\u0033\\\\u0034\\\\u0035",
+            "\nencoded=\\\\u0074\\\\u006f\\\\u006b\\\\u0065\\\\u006e\\\\u002d\\\\u0031\\\\u0032\\\\u0033\\\\u0034\\\\u0035",
             finding.Line);
         Assert.Contains("decoded:unicode", finding.Tags);
         Assert.Contains("decode-depth:1", finding.Tags);
@@ -1657,7 +1983,8 @@ public sealed class SecretScannerTests
     [TestMethod]
     public void ScanHonorsMaxDecodeDepth()
     {
-        byte[] input = Encoding.UTF8.GetBytes("encoded=%64%47%39%72%5a%57%34%74%4d%54%49%7a%4e%44%55%3d");
+        byte[] input = Encoding.UTF8.GetBytes(
+            "encoded=%64%47%39%72%5a%57%34%74%4d%54%49%7a%4e%44%55%32%4e%7a%67%35");
         CompiledRuleSet rules = CompileTokenRule();
 
         IReadOnlyList<Finding> shallowFindings = SecretScanner.Scan(new ScanRequest(input, "secret.txt", rules, maxDecodeDepth: 1));
@@ -1666,13 +1993,59 @@ public sealed class SecretScannerTests
         Assert.IsEmpty(shallowFindings);
         Assert.HasCount(1, recursiveFindings);
         Finding finding = recursiveFindings[0];
-        Assert.AreEqual("token-12345", finding.Secret);
+        Assert.AreEqual("token-123456789", finding.Secret);
+        Assert.AreEqual(9, finding.StartColumn);
+        Assert.AreEqual(68, finding.EndColumn);
         Assert.Contains("decoded:percent", finding.Tags);
         Assert.Contains("decoded:base64", finding.Tags);
         Assert.Contains("decode-depth:2", finding.Tags);
         Assert.HasCount(2, finding.DecodePath);
         Assert.AreEqual("percent", finding.DecodePath[0]);
         Assert.AreEqual("base64", finding.DecodePath[1]);
+    }
+
+    /// <summary>
+    /// Verifies that decoding time grows linearly with the number of encoded values. Each pass used to compare every
+    /// encoded value with every value of the previous pass, so 60,000 doubly encoded values took about a minute in a
+    /// Debug build; they now take under a second.
+    /// </summary>
+    /// <param name="enableNativeDecoding">Whether to use the native decoder instead of Gitleaks' decoder.</param>
+    [TestMethod]
+    [DoNotParallelize]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ScanDecodesManyNestedValuesInLinearTime(bool enableNativeDecoding)
+    {
+        const int ValueCount = 60_000;
+        var text = new StringBuilder(ValueCount * 64);
+        for (int i = 0; i < ValueCount; i++)
+        {
+            string value = string.Create(CultureInfo.InvariantCulture, $"value-{i:D8}-padding");
+            text.Append("k = ").Append(EncodeBase64Twice(value)).Append('\n');
+        }
+
+        text.Append("k = ").Append(EncodeBase64Twice("token-123456789")).Append('\n');
+        byte[] input = Encoding.UTF8.GetBytes(text.ToString());
+
+        var stopwatch = Stopwatch.StartNew();
+        IReadOnlyList<Finding> findings = SecretScanner.Scan(new ScanRequest(input, "secret.txt", CompileTokenRule(), maxDecodeDepth: 3)
+        {
+            EnableNativeDecoding = enableNativeDecoding,
+        });
+        stopwatch.Stop();
+
+        Assert.IsLessThan(TimeSpan.FromSeconds(15), stopwatch.Elapsed);
+        Finding finding = Assert.ContainsSingle(findings);
+        Assert.AreEqual("token-123456789", finding.Secret);
+        Assert.AreEqual(ValueCount + 1, finding.StartLine);
+        Assert.AreEqual(ValueCount + 1, finding.EndLine);
+        Assert.Contains("base64", finding.DecodePath);
+        Assert.HasCount(2, finding.DecodePath);
+    }
+
+    private static string EncodeBase64Twice(string value)
+    {
+        return Convert.ToBase64String(Encoding.ASCII.GetBytes(Convert.ToBase64String(Encoding.ASCII.GetBytes(value))));
     }
 
     /// <summary>
@@ -1699,43 +2072,57 @@ public sealed class SecretScannerTests
     }
 
     /// <summary>
-    /// Verifies decoders accept printable non-ASCII UTF-8 text.
+    /// Verifies the native decoder accepts printable non-ASCII UTF-8 text, and the Gitleaks decoder does not.
     /// </summary>
+    /// <remarks>
+    /// Gitleaks 8.30.1 keeps decoded text only when every byte is printable ASCII, tab, or a line break
+    /// (detect/codec/decoder.go).
+    /// </remarks>
     [TestMethod]
     public void ScanDecodesPrintableUtf8Secret()
     {
         const string Secret = "token-éclair-12345";
         string encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(Secret));
         SecretRule rule = SecretRule.Create("unicode-token", "Unicode token", Secret, keywords: ["token-"]);
+        byte[] input = Encoding.UTF8.GetBytes(string.Concat("encoded=", encoded));
 
-        IReadOnlyList<Finding> findings = SecretScanner.Scan(new ScanRequest(
-            Encoding.UTF8.GetBytes(string.Concat("encoded=", encoded)),
-            "secret.txt",
-            new RuleSet([rule]),
-            maxDecodeDepth: 1));
+        IReadOnlyList<Finding> native = SecretScanner.Scan(new ScanRequest(input, "secret.txt", new RuleSet([rule]), maxDecodeDepth: 1)
+        {
+            EnableNativeDecoding = true,
+        });
+        IReadOnlyList<Finding> strict = SecretScanner.Scan(new ScanRequest(input, "secret.txt", new RuleSet([rule]), maxDecodeDepth: 1));
 
-        Finding finding = Assert.ContainsSingle(findings);
+        Finding finding = Assert.ContainsSingle(native);
         Assert.AreEqual(Secret, finding.Secret);
         Assert.Contains("base64", finding.DecodePath);
+        Assert.IsEmpty(strict);
     }
 
     /// <summary>
-    /// Verifies decoders reject otherwise valid UTF-8 text containing control characters.
+    /// Verifies the native decoder rejects decoded control characters, and the Gitleaks decoder keeps line breaks.
     /// </summary>
+    /// <remarks>
+    /// Gitleaks 8.30.1 reports this secret at 1:9-1:24.
+    /// </remarks>
     [TestMethod]
     public void ScanRejectsDecodedUtf8ControlCharacters()
     {
         const string Secret = "token-\n12345";
         string encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(Secret));
-        SecretRule rule = SecretRule.Create("control-token", "Control token", Secret, keywords: ["token-"]);
+        SecretRule rule = SecretRule.Create("control-token", "Control token", "(?s)token-\\n12345", keywords: ["token-"]);
+        byte[] input = Encoding.UTF8.GetBytes(string.Concat("encoded=", encoded));
 
-        IReadOnlyList<Finding> findings = SecretScanner.Scan(new ScanRequest(
-            Encoding.UTF8.GetBytes(string.Concat("encoded=", encoded)),
-            "secret.txt",
-            new RuleSet([rule]),
-            maxDecodeDepth: 1));
+        IReadOnlyList<Finding> native = SecretScanner.Scan(new ScanRequest(input, "secret.txt", new RuleSet([rule]), maxDecodeDepth: 1)
+        {
+            EnableNativeDecoding = true,
+        });
+        IReadOnlyList<Finding> strict = SecretScanner.Scan(new ScanRequest(input, "secret.txt", new RuleSet([rule]), maxDecodeDepth: 1));
 
-        Assert.IsEmpty(findings);
+        Assert.IsEmpty(native);
+        Finding finding = Assert.ContainsSingle(strict);
+        Assert.AreEqual(Secret, finding.Secret);
+        Assert.AreEqual(9, finding.StartColumn);
+        Assert.AreEqual(24, finding.EndColumn);
     }
 
     /// <summary>
@@ -1756,6 +2143,7 @@ public sealed class SecretScannerTests
             new RuleSet([rule]),
             maxDecodeDepth: 2)
         {
+            EnableNativeDecoding = true,
             PositionKind = FindingPositionKind.UnicodeCodePointsExclusive,
         }));
 
@@ -1835,6 +2223,19 @@ public sealed class SecretScannerTests
             cancellationToken: cancellation.Token));
 
         Assert.IsEmpty(findings);
+    }
+
+    private static CompiledRuleSet CompileMultilineTokenRule(params SecretAllowlist[] allowlists)
+    {
+        return CompiledRuleSet.Compile(new RuleSet([
+            SecretRule.Create(
+                "multiline-token",
+                "Multiline token",
+                "(?s)BEGIN\\n(token-[0-9]+)\\nEND",
+                secretGroup: 1,
+                keywords: ["BEGIN"],
+                allowlists: allowlists),
+        ]));
     }
 
     private static CompiledRuleSet CompileTokenRule()

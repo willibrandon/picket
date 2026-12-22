@@ -1,0 +1,5 @@
+[[rules]]
+id = "token"
+description = "Fixture token"
+regex = '''abcdefgh[0-9]+'''
+keywords = ["abcdefgh"]

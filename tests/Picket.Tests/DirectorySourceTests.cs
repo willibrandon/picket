@@ -1,5 +1,7 @@
 using Picket.Sources;
+using System.Globalization;
 using System.IO.Compression;
+using System.IO.Hashing;
 using System.Text;
 using ZstdSharp;
 
@@ -165,8 +167,11 @@ public sealed class DirectorySourceTests
             Assert.HasCount(1, files);
             Assert.AreEqual("keep.txt", files[0].DisplayPath);
             Assert.AreEqual(1, pathChecks["shared"]);
-            Assert.AreEqual(1, pathChecks["shared/first.txt"]);
-            Assert.AreEqual(1, pathChecks["shared/second.txt"]);
+            Assert.AreEqual(1, pathChecks["keep.txt"]);
+
+            // Gitleaks skips an allowlisted directory, so it never checks the paths of the files in it.
+            Assert.IsFalse(pathChecks.ContainsKey("shared/first.txt"));
+            Assert.IsFalse(pathChecks.ContainsKey("shared/second.txt"));
         }
         finally
         {
@@ -215,6 +220,80 @@ public sealed class DirectorySourceTests
 
             Assert.Contains("small.txt", displayPaths);
             Assert.DoesNotContain("large.txt", displayPaths);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Verifies that a strict scan reports an oversized file before the path allowlist skips it, but not a file in an
+    /// allowlisted directory, which Gitleaks never walks (sources/files.go scanTargets).
+    /// </summary>
+    [TestMethod]
+    public void EnumerateReportsLargeFileBeforeApplyingPathAllowlist()
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "skipped"));
+            File.WriteAllText(Path.Combine(root, "allowed.txt"), "123456");
+            File.WriteAllText(Path.Combine(root, "large.txt"), "1234567");
+            File.WriteAllText(Path.Combine(root, "skipped", "large.txt"), "12345678");
+            File.WriteAllText(Path.Combine(root, "small.txt"), "123");
+            var skipped = new List<string>();
+
+            IReadOnlyList<SourceFile> files = DirectorySource.Enumerate(new DirectoryScanOptions(
+                root,
+                maxTargetBytes: 3,
+                isPathAllowed: path => path is "allowed.txt" or "skipped",
+                skippedLargeFileSink: (path, length) => skipped.Add($"{path}={length}")));
+
+            Assert.AreEqual("small.txt", Assert.ContainsSingle(files).DisplayPath);
+            Assert.AreEqual("allowed.txt=6,large.txt=7", string.Join(',', skipped));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Verifies that a strict scan compares the size of a followed symbolic link itself with the limit, as Gitleaks
+    /// does through <c>fs.DirEntry.Info</c>, both in a walk and when the link is the scan target.
+    /// </summary>
+    [TestMethod]
+    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    public void EnumerateMeasuresSymbolicLinkItselfAgainstMaxTargetBytes()
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "large.txt"), new string('x', 64));
+            string linkPath = Path.Combine(root, "link.txt");
+            File.CreateSymbolicLink(linkPath, "large.txt");
+            var skipped = new List<string>();
+
+            IReadOnlyList<SourceFile> walked = DirectorySource.Enumerate(new DirectoryScanOptions(
+                root,
+                maxTargetBytes: 32,
+                followSymbolicLinks: true,
+                skippedLargeFileSink: (path, length) => skipped.Add($"{path}={length}")));
+            IReadOnlyList<SourceFile> target = DirectorySource.Enumerate(new DirectoryScanOptions(
+                linkPath,
+                maxTargetBytes: 32,
+                followSymbolicLinks: true,
+                skippedLargeFileSink: (path, length) => skipped.Add($"{path}={length}")));
+
+            SourceFile walkedLink = Assert.ContainsSingle(walked);
+            Assert.AreEqual("large.txt", walkedLink.DisplayPath);
+            Assert.AreEqual("link.txt", walkedLink.SymlinkDisplayPath);
+            Assert.AreEqual(64, walkedLink.Length);
+            SourceFile targetLink = Assert.ContainsSingle(target);
+            Assert.AreEqual("large.txt", targetLink.DisplayPath);
+            Assert.AreEqual("link.txt", targetLink.SymlinkDisplayPath);
+            Assert.AreEqual("large.txt=64", string.Join(',', skipped));
         }
         finally
         {
@@ -768,27 +847,35 @@ public sealed class DirectorySourceTests
     /// <summary>
     /// Verifies that zip size metadata is not trusted for archive byte accounting.
     /// </summary>
+    /// <remarks>
+    /// The first entry declares far more bytes than it holds. It is rejected for the size mismatch, and the archive
+    /// budget is charged only for the bytes actually read, so the next entry still fits.
+    /// </remarks>
     [TestMethod]
     public void EnumerateChargesZipEntriesByActualBytesRead()
     {
         string root = CreateTempDirectory();
         try
         {
-            byte[] archive = CreateZipBytes(("secret.txt", Encoding.UTF8.GetBytes(new string('x', 1024))));
-            OverwriteZipUncompressedSizes(archive, 1_000_000);
+            byte[] archive = CreateZipBytes(
+                ("first.txt", Encoding.UTF8.GetBytes(new string('x', 1024))),
+                ("second.txt", Encoding.UTF8.GetBytes(new string('y', 1024))));
+            OverwriteZipUncompressedSize(archive, "first.txt", 1_000_000);
             File.WriteAllBytes(Path.Combine(root, "secrets.zip"), archive);
             var warnings = new List<string>();
 
             IReadOnlyList<SourceFile> files = DirectorySource.Enumerate(new DirectoryScanOptions(
                 root,
                 maxArchiveDepth: 1,
-                maxArchiveBytes: 2_048,
+                maxArchiveBytes: 4_096,
                 warningSink: warnings.Add));
-            SourceFile? file = files.FirstOrDefault(file => file.DisplayPath == "secrets.zip!secret.txt");
 
-            Assert.IsNotNull(file);
+            SourceFile file = Assert.ContainsSingle(files);
+            Assert.AreEqual("secrets.zip!second.txt", file.DisplayPath);
             Assert.HasCount(1024, file.ReadAllBytes());
-            Assert.IsEmpty(warnings);
+            Assert.AreEqual(
+                "archive size metadata mismatch while reading secrets.zip: 1024 decompressed bytes fell short of declared 1000000 bytes",
+                Assert.ContainsSingle(warnings));
         }
         finally
         {
@@ -797,8 +884,13 @@ public sealed class DirectorySourceTests
     }
 
     /// <summary>
-    /// Verifies that archive enumeration rejects entries whose declared size understates the real decompressed size.
+    /// Verifies that archive enumeration rejects stored entries whose declared size understates the real size.
     /// </summary>
+    /// <remarks>
+    /// Runtimes before .NET 10.0.16 read a stored entry to its compressed length, so Picket sees the extra bytes.
+    /// .NET 10.0.16 (CVE-2026-133285) stops at the declared size, so Picket sees a truncated entry whose CRC-32 no
+    /// longer matches. Either way the entry is rejected with one warning.
+    /// </remarks>
     [TestMethod]
     public void EnumerateRejectsZipEntryWithUnderstatedUncompressedSize()
     {
@@ -818,7 +910,161 @@ public sealed class DirectorySourceTests
 
             Assert.IsEmpty(files);
             Assert.HasCount(1, warnings);
-            Assert.Contains("archive size metadata mismatch while reading secrets.zip", warnings[0]);
+            Assert.IsTrue(
+                warnings[0].StartsWith("archive size metadata mismatch while reading secrets.zip: ", StringComparison.Ordinal)
+                    || warnings[0].StartsWith("archive checksum mismatch while reading secrets.zip: secret.txt ", StringComparison.Ordinal),
+                warnings[0]);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Verifies that archive enumeration rejects deflated entries whose declared size understates the real size.
+    /// </summary>
+    /// <remarks>
+    /// The .NET 10 inflater stops at the declared size both before and after 10.0.16, so the hidden bytes are never
+    /// read and only the CRC-32 reveals that the entry was cut short.
+    /// </remarks>
+    [TestMethod]
+    public void EnumerateRejectsDeflatedZipEntryWithUnderstatedUncompressedSize()
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            byte[] content = Encoding.UTF8.GetBytes(string.Concat(new string('x', 1023), "s"));
+            byte[] archive = CreateZipBytes(CompressionLevel.Optimal, ("secret.txt", content));
+            OverwriteZipUncompressedSizes(archive, 1);
+            File.WriteAllBytes(Path.Combine(root, "secrets.zip"), archive);
+            var warnings = new List<string>();
+
+            IReadOnlyList<SourceFile> files = DirectorySource.Enumerate(new DirectoryScanOptions(
+                root,
+                maxArchiveDepth: 1,
+                warningSink: warnings.Add));
+
+            Assert.IsEmpty(files);
+            Assert.HasCount(1, warnings);
+            Assert.AreEqual(
+                string.Concat(
+                    "archive checksum mismatch while reading secrets.zip: secret.txt has CRC-32 ",
+                    FormatCrc32("x"u8),
+                    " but declares ",
+                    FormatCrc32(content)),
+                warnings[0]);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Verifies that archive enumeration rejects entries that end before their declared size.
+    /// </summary>
+    /// <param name="compressionLevel">The entry compression level, which selects a stored or deflated entry.</param>
+    /// <remarks>
+    /// Gitleaks' zip reader (klauspost/compress/zip <c>checksumReader</c>) fails such an entry with
+    /// <c>io.ErrUnexpectedEOF</c>, while .NET returns the shorter content.
+    /// </remarks>
+    [TestMethod]
+    [DataRow(CompressionLevel.NoCompression)]
+    [DataRow(CompressionLevel.Optimal)]
+    public void EnumerateRejectsZipEntryWithOverstatedUncompressedSize(CompressionLevel compressionLevel)
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            byte[] content = Encoding.UTF8.GetBytes("token = \"value\"\n");
+            byte[] archive = CreateZipBytes(compressionLevel, ("secret.txt", content));
+            OverwriteZipUncompressedSizes(archive, content.Length + 10);
+            File.WriteAllBytes(Path.Combine(root, "secrets.zip"), archive);
+            var warnings = new List<string>();
+
+            IReadOnlyList<SourceFile> files = DirectorySource.Enumerate(new DirectoryScanOptions(
+                root,
+                maxArchiveDepth: 1,
+                warningSink: warnings.Add));
+
+            Assert.IsEmpty(files);
+            Assert.AreEqual(
+                "archive size metadata mismatch while reading secrets.zip: 16 decompressed bytes fell short of declared 26 bytes",
+                Assert.ContainsSingle(warnings));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Verifies that archive enumeration scans entries whose stored CRC-32 is zero.
+    /// </summary>
+    /// <param name="compressionLevel">The entry compression level, which selects a stored or deflated entry.</param>
+    /// <remarks>
+    /// Gitleaks' zip reader treats a zero CRC-32 without a data descriptor as unset and does not compare it
+    /// (klauspost/compress/zip <c>checksumReader.Read</c>), so Gitleaks reports secrets in such an entry.
+    /// </remarks>
+    [TestMethod]
+    [DataRow(CompressionLevel.NoCompression)]
+    [DataRow(CompressionLevel.Optimal)]
+    public void EnumerateScansZipEntryWithZeroChecksum(CompressionLevel compressionLevel)
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            byte[] content = Encoding.UTF8.GetBytes("token = \"value\"\n");
+            byte[] archive = CreateZipBytes(compressionLevel, ("config.txt", content));
+            OverwriteZipCrc32(archive, "config.txt", 0);
+            File.WriteAllBytes(Path.Combine(root, "secrets.zip"), archive);
+            var warnings = new List<string>();
+
+            IReadOnlyList<SourceFile> files = DirectorySource.Enumerate(new DirectoryScanOptions(
+                root,
+                maxArchiveDepth: 1,
+                warningSink: warnings.Add));
+
+            SourceFile file = Assert.ContainsSingle(files);
+            Assert.AreEqual("secrets.zip!config.txt", file.DisplayPath);
+            CollectionAssert.AreEqual(content, file.ReadAllBytes());
+            Assert.IsEmpty(warnings);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Verifies that archive enumeration rejects entries whose content does not match the declared CRC-32.
+    /// </summary>
+    [TestMethod]
+    public void EnumerateRejectsZipEntryWithChecksumMismatch()
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            byte[] content = Encoding.UTF8.GetBytes("token = \"value\"\n");
+            byte[] archive = CreateZipBytes(("first.txt", content), ("second.txt", content), ("third.txt", content));
+            OverwriteZipCrc32(archive, "first.txt", 0x0BADF00D);
+            OverwriteZipCrc32(archive, "second.txt", 0x0BADF00D);
+            File.WriteAllBytes(Path.Combine(root, "secrets.zip"), archive);
+            var warnings = new List<string>();
+
+            IReadOnlyList<SourceFile> files = DirectorySource.Enumerate(new DirectoryScanOptions(
+                root,
+                maxArchiveDepth: 1,
+                warningSink: warnings.Add));
+
+            Assert.AreEqual("secrets.zip!third.txt", Assert.ContainsSingle(files).DisplayPath);
+            Assert.AreEqual(
+                string.Concat(
+                    "archive checksum mismatch while reading secrets.zip: first.txt has CRC-32 ",
+                    FormatCrc32(content),
+                    " but declares 0badf00d"),
+                Assert.ContainsSingle(warnings));
         }
         finally
         {
@@ -1044,6 +1290,58 @@ public sealed class DirectorySourceTests
                 WriteUInt32LittleEndian(archive.AsSpan(i + 24, 4), uncompressedSize);
             }
         }
+    }
+
+    private static void OverwriteZipCrc32(byte[] archive, string entryName, uint crc32)
+    {
+        OverwriteZipEntryField(archive, entryName, fieldOffsetFromCrc32: 0, crc32);
+    }
+
+    private static void OverwriteZipUncompressedSize(byte[] archive, string entryName, uint uncompressedSize)
+    {
+        // The compressed and uncompressed sizes follow the CRC-32 in both local and central directory headers.
+        OverwriteZipEntryField(archive, entryName, fieldOffsetFromCrc32: 8, uncompressedSize);
+    }
+
+    private static void OverwriteZipEntryField(byte[] archive, string entryName, int fieldOffsetFromCrc32, uint value)
+    {
+        byte[] name = Encoding.UTF8.GetBytes(entryName);
+        for (int i = 0; i <= archive.Length - 4; i++)
+        {
+            if (archive[i] != 0x50 || archive[i + 1] != 0x4b)
+            {
+                continue;
+            }
+
+            // Local file headers keep the CRC at offset 14 and the name at 30; central directory headers keep the
+            // CRC at offset 16 and the name at 46. Both name lengths are little-endian 16-bit values.
+            int crcOffset;
+            int nameLengthOffset;
+            int nameOffset;
+            if (archive[i + 2] == 0x03 && archive[i + 3] == 0x04)
+            {
+                (crcOffset, nameLengthOffset, nameOffset) = (14, 26, 30);
+            }
+            else if (archive[i + 2] == 0x01 && archive[i + 3] == 0x02)
+            {
+                (crcOffset, nameLengthOffset, nameOffset) = (16, 28, 46);
+            }
+            else
+            {
+                continue;
+            }
+
+            int nameLength = archive[i + nameLengthOffset] | (archive[i + nameLengthOffset + 1] << 8);
+            if (archive.AsSpan(i + nameOffset, nameLength).SequenceEqual(name))
+            {
+                WriteUInt32LittleEndian(archive.AsSpan(i + crcOffset + fieldOffsetFromCrc32, 4), unchecked((int)value));
+            }
+        }
+    }
+
+    private static string FormatCrc32(ReadOnlySpan<byte> content)
+    {
+        return Crc32.HashToUInt32(content).ToString("x8", CultureInfo.InvariantCulture);
     }
 
     private static void WriteUInt32LittleEndian(Span<byte> destination, int value)

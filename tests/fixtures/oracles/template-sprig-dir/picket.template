@@ -1,0 +1,23 @@
+0|fixture-token|"REDACTED"|5245444143544544| 4.42|[fixture Template alpha]|int
+FIXTURE-TOKEN Fixture Token For Report Template Functions source.txt .txt
+b83c7778c23a8d199def24fba1e96d24338d2bd9d859b613fde9a9a9077d88ec b02dff0ec9d24823e77c27c281a852247896b86d 170787389 UkVEQUNURUQ= KJCUIQKDKRCUI===
+REDACTED [] false [REDACTED]
+Template,alpha,fixture ["Template","alpha","fixture"] [2,2,13,42]
+{
+  "line": 2,
+  "rule": "fixture-token",
+  "tags": [
+    "Template",
+    "alpha",
+    "fixture"
+  ]
+} [line rule tags]
+REDACTED Fixture t... DACT abab Fixture token for
+report template
+functions
+12 84 14 2 9 3.14 3.75
+true rc.1 Mar 4, 2024 00:00
+{"fragment":"frag","host":"example.com:8443","hostname":"example.com","opaque":"","path":"/a/b","query":"q=1","scheme":"https","userinfo":""} source.txt none true
+Qebm3)YunpTopi fixture-token 36
+yes fallback a 1 2.5 "\n  value = \"REDACTED\""
+count=1

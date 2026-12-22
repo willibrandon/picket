@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace Picket.Tests;
@@ -331,6 +332,154 @@ public sealed partial class CompatibilityOracleFixtureTests
     }
 
     /// <summary>
+    /// Verifies a template that calls printf verbs and Sprig string, regex, hash, encoding, list, dict, math, semver,
+    /// date, URL, and crypto functions writes the promoted Gitleaks 8.30.1 report byte for byte.
+    /// </summary>
+    [TestMethod]
+    public async Task SprigTemplateReportMatchesPromotedGitleaksOracle()
+    {
+        await AssertTemplateOracleAsync("template-sprig-dir", "report.tmpl").ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Verifies a template that fails while executing keeps the output written before the error and stops with
+    /// Gitleaks' fatal "failed to write report" line.
+    /// </summary>
+    [TestMethod]
+    public async Task FailingTemplateReportMatchesPromotedGitleaksOracle()
+    {
+        await AssertTemplateOracleAsync("template-error-dir", "error.tmpl").ConfigureAwait(false);
+    }
+
+    private static async Task AssertTemplateOracleAsync(string oracleName, string templateName)
+    {
+        string repositoryRoot = GetRepositoryRoot();
+        string inputRoot = Path.Combine(repositoryRoot, "tests", "fixtures", "oracle-inputs", "template-sprig-dir");
+        string oracleRoot = Path.Combine(repositoryRoot, "tests", "fixtures", "oracles", oracleName);
+        string expectedReport = ReadOracleReport(oracleRoot, "gitleaks", "template");
+        string promotedPicketReport = ReadOracleReport(oracleRoot, "picket", "template");
+        using TempDirectory output = TempDirectory.Create();
+        string reportPath = Path.Combine(output.Path, "report.txt");
+
+        CliResult result = await RunCliFromDirectoryAsync(
+            inputRoot,
+            "dir",
+            ".",
+            "--config",
+            ".gitleaks.toml",
+            "--report-format",
+            "template",
+            "--report-path",
+            reportPath,
+            "--no-banner",
+            "--no-color",
+            "--report-template",
+            templateName,
+            "--redact=100").ConfigureAwait(false);
+
+        Assert.AreEqual(expectedReport, promotedPicketReport);
+        Assert.AreEqual(1, result.ExitCode);
+        Assert.IsEmpty(result.Stdout);
+        AssertOracleStderr(oracleRoot, "template", result.Stderr);
+        Assert.AreEqual(expectedReport, NormalizeLineEndings(File.ReadAllText(reportPath)));
+    }
+
+    /// <summary>
+    /// Verifies decoded-match positions, Gitleaks' location quirks, and bytes that are not valid UTF-8 match the promoted
+    /// Gitleaks oracle in every compatibility report format.
+    /// </summary>
+    /// <remarks>
+    /// The fixture covers base64, percent, hex, Unicode code point, Unicode escape, and nested decoding; a decoded
+    /// newline; a code point run that consumes a line break; a base64 candidate below 16 characters; decoded text that
+    /// is not ASCII; invalid UTF-8 in a match; and a match on an unterminated final line. It uses one rule and one file
+    /// because Gitleaks orders findings from several rules or files nondeterministically.
+    /// </remarks>
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    [DataRow("json", "decoded-positions")]
+    [DataRow("csv", "decoded-positions")]
+    [DataRow("junit", "decoded-positions")]
+    [DataRow("sarif", "decoded-positions")]
+    [DataRow("template", "decoded-positions-template")]
+    public async Task DecodedPositionsReportsMatchPromotedGitleaksOracles(string format, string oracleName)
+    {
+        string repositoryRoot = GetRepositoryRoot();
+        string inputRoot = Path.Combine(repositoryRoot, "tests", "fixtures", "oracle-inputs", "decoded-positions");
+        string oracleRoot = Path.Combine(repositoryRoot, "tests", "fixtures", "oracles", oracleName);
+        byte[] expectedReport = File.ReadAllBytes(Path.Combine(oracleRoot, $"gitleaks.{format}"));
+        byte[] promotedPicketReport = File.ReadAllBytes(Path.Combine(oracleRoot, $"picket.{format}"));
+        using TempDirectory output = TempDirectory.Create();
+        string reportPath = Path.Combine(output.Path, $"report.{format}");
+        List<string> arguments = ["dir", ".", "-c", ".gitleaks.toml", "-f", format, "-r", reportPath, "--no-banner", "--no-color"];
+        if (format.Equals("template", StringComparison.Ordinal))
+        {
+            arguments.Add("--report-template");
+            arguments.Add("report.tmpl");
+        }
+
+        CliResult result = await RunCliFromDirectoryAsync(inputRoot, [.. arguments]).ConfigureAwait(false);
+
+        CollectionAssert.AreEqual(expectedReport, promotedPicketReport);
+        Assert.AreEqual(1, result.ExitCode);
+        Assert.IsEmpty(result.Stdout);
+        AssertOracleStderr(oracleRoot, format, result.Stderr);
+        CollectionAssert.AreEqual(expectedReport, File.ReadAllBytes(reportPath));
+    }
+
+    /// <summary>
+    /// Verifies strict scans with the default Gitleaks rules report exactly the findings Gitleaks reports for encoded
+    /// secrets reduced from real repositories.
+    /// </summary>
+    /// <remarks>
+    /// Each file reduces a difference that a strict scan of public clones showed against Gitleaks 8.30.1: base64,
+    /// percent, Unicode escape, and code point decoding; decoded locations; and the generic duplicate filter over
+    /// decoded findings. Gitleaks orders findings from several files and rules nondeterministically, so each file's
+    /// findings are compared as a set of JSON objects.
+    /// </remarks>
+    /// <param name="fileName">The fixture file whose findings are compared.</param>
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    [DataRow("base64-jwt.yml")]
+    [DataRow("base64-line-end.yml")]
+    [DataRow("base64-pem-prefixes.yml")]
+    [DataRow("base64-private-key.go")]
+    [DataRow("generic-line-filter.go")]
+    [DataRow("kubernetes-secret.yaml")]
+    [DataRow("percent-in-base64.txt")]
+    [DataRow("percent-layers.txt")]
+    [DataRow("percent-query.html")]
+    [DataRow("unicode-code-points.go")]
+    [DataRow("unicode-quotes.cs")]
+    [DataRow("unicode-two-lines.go")]
+    public async Task DecodedCorpusFindingsMatchPromotedGitleaksOracle(string fileName)
+    {
+        string repositoryRoot = GetRepositoryRoot();
+        string inputRoot = Path.Combine(repositoryRoot, "tests", "fixtures", "oracle-inputs", "decoded-corpus");
+        string oracleRoot = Path.Combine(repositoryRoot, "tests", "fixtures", "oracles", "decoded-corpus");
+        using TempDirectory output = TempDirectory.Create();
+        string reportPath = Path.Combine(output.Path, "report.json");
+
+        CliResult result = await RunCliFromDirectoryAsync(
+            inputRoot,
+            "dir",
+            ".",
+            "-f",
+            "json",
+            "-r",
+            reportPath,
+            "--no-banner",
+            "--no-color").ConfigureAwait(false);
+
+        string[] expected = ReadReportFindings(Path.Combine(oracleRoot, "gitleaks.json"), fileName);
+        Assert.IsNotEmpty(expected);
+        CollectionAssert.AreEqual(expected, ReadReportFindings(Path.Combine(oracleRoot, "picket.json"), fileName));
+        CollectionAssert.AreEqual(expected, ReadReportFindings(reportPath, fileName));
+        Assert.AreEqual(1, result.ExitCode);
+        Assert.IsEmpty(result.Stdout);
+        AssertOracleStderr(oracleRoot, "json", result.Stderr);
+    }
+
+    /// <summary>
     /// Verifies every built-in compatibility writer preserves Gitleaks' empty-report bytes.
     /// </summary>
     [TestMethod]
@@ -447,8 +596,10 @@ public sealed partial class CompatibilityOracleFixtureTests
             process.StandardInput.Close();
         }
 
-        string stdout = await process.StandardOutput.ReadToEndAsync().ConfigureAwait(false);
-        string stderr = await process.StandardError.ReadToEndAsync().ConfigureAwait(false);
+        Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync();
+        Task<string> stderrTask = process.StandardError.ReadToEndAsync();
+        string stdout = await stdoutTask.ConfigureAwait(false);
+        string stderr = await stderrTask.ConfigureAwait(false);
         await process.WaitForExitAsync().ConfigureAwait(false);
         return new CliResult(process.ExitCode, stdout, stderr);
     }
@@ -590,8 +741,10 @@ public sealed partial class CompatibilityOracleFixtureTests
         }
 
         process.Start();
-        string stdout = await process.StandardOutput.ReadToEndAsync().ConfigureAwait(false);
-        string stderr = await process.StandardError.ReadToEndAsync().ConfigureAwait(false);
+        Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync();
+        Task<string> stderrTask = process.StandardError.ReadToEndAsync();
+        string stdout = await stdoutTask.ConfigureAwait(false);
+        string stderr = await stderrTask.ConfigureAwait(false);
         await process.WaitForExitAsync().ConfigureAwait(false);
         if (process.ExitCode != 0)
         {
@@ -613,6 +766,15 @@ public sealed partial class CompatibilityOracleFixtureTests
         string normalizedActual = ClockPrefixPattern().Replace(NormalizeLineEndings(actual), "<time> ");
         normalizedActual = ScanDurationPattern().Replace(normalizedActual, "$1<duration>");
         Assert.AreEqual(expected, normalizedActual);
+    }
+
+    private static string[] ReadReportFindings(string reportPath, string fileName)
+    {
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllBytes(reportPath));
+        return [.. document.RootElement.EnumerateArray()
+            .Where(finding => finding.GetProperty("File").GetString() == fileName)
+            .Select(static finding => finding.GetRawText())
+            .Order(StringComparer.Ordinal)];
     }
 
     private static string ReadOracleReport(string oracleRoot, string tool, string format)

@@ -46,13 +46,17 @@ internal static class SecretDecoder
         int position = 0;
         foreach (EncodingMatch match in matches)
         {
-            CopyOriginal(input, position, match.Start, output, sourceMap);
+            input.CopyRange(position, match.Start, output, sourceMap);
 
             DecodedEncoding inheritedEncodings = DecodedEncoding.None;
             int inheritedDepth = 0;
             IReadOnlyList<string> inheritedDecodePath = [];
-            foreach (DecodedSegment segment in input.Segments)
+            IReadOnlyList<DecodedSegment> passSegments = input.Segments;
+            for (int i = DecodedSegment.FindFirstTouching(passSegments, match.Start);
+                i < passSegments.Count && passSegments[i].DecodedStart <= match.End;
+                i++)
             {
+                DecodedSegment segment = passSegments[i];
                 if (segment.OverlapsDecoded(match.Start, match.End))
                 {
                     inheritedEncodings |= segment.Encodings;
@@ -85,15 +89,18 @@ internal static class SecretDecoder
                 originalEnd,
                 inheritedEncodings | match.Encoding,
                 inheritedDepth + 1,
-                CreateDecodePath(inheritedDecodePath, match.Encoding)));
+                CreateDecodePath(inheritedDecodePath, match.Encoding),
+                match.Start,
+                match.End,
+                input.Segments));
             position = match.End;
         }
 
-        CopyOriginal(input, position, input.Bytes.Length, output, sourceMap);
+        input.CopyRange(position, input.Bytes.Length, output, sourceMap);
         return new DecodedInput([.. output], sourceMap, segments);
     }
 
-    private static List<string> CreateDecodePath(IReadOnlyList<string> inheritedDecodePath, DecodedEncoding encoding)
+    internal static List<string> CreateDecodePath(IReadOnlyList<string> inheritedDecodePath, DecodedEncoding encoding)
     {
         var decodePath = new List<string>(inheritedDecodePath.Count + 1);
         decodePath.AddRange(inheritedDecodePath);
@@ -121,10 +128,10 @@ internal static class SecretDecoder
         while (position < input.Length)
         {
             if (enableCSharpStringConcatenation
-                && CSharpStringLiteralConcatenationDecoder.TryDecode(input, position, out EncodingMatch csharpMatch))
+                && CSharpStringLiteralConcatenationDecoder.TryDecode(input, position, out EncodingMatch csharpMatch, out int csharpEnd))
             {
                 matches.Add(csharpMatch);
-                position = csharpMatch.End;
+                position = csharpEnd;
                 continue;
             }
 
@@ -376,23 +383,6 @@ internal static class SecretDecoder
     {
         int remainder = value.Length % 4;
         return remainder == 0 ? value : value.PadRight(value.Length + 4 - remainder, '=');
-    }
-
-    private static void CopyOriginal(
-        DecodedInput input,
-        int start,
-        int end,
-        List<byte> output,
-        List<DecodedSourceMapSegment> sourceMap)
-    {
-        if (start == end)
-        {
-            return;
-        }
-
-        int outputStart = output.Count;
-        output.AddRange(input.Bytes.AsSpan(start, end - start));
-        input.AppendSourceMap(start, end, outputStart, sourceMap);
     }
 
     private static bool TryReadHexByte(byte high, byte low, out byte value)

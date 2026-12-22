@@ -53,7 +53,7 @@ internal sealed class KeywordPrefilter
                 AddRuleMapping(mappings, normalizedKeyword, ruleIndex);
             }
 
-            if (!hasKeyword)
+            if (!hasKeyword && !rules[ruleIndex].RequiresKeywordMatch)
             {
                 rulesWithoutKeywords.Add(ruleIndex);
             }

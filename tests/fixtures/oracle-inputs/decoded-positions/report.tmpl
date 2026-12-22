@@ -1,0 +1,5 @@
+{{range .}}{{.RuleID}} {{.StartLine}}:{{.StartColumn}}-{{.EndLine}}:{{.EndColumn}} {{.Tags}}
+match<<{{.Match}}>>
+secret<<{{.Secret}}>>
+line<<{{.Line}}>>
+{{end}}

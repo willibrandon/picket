@@ -1,0 +1,10 @@
+RuleID,Commit,File,SymlinkFile,Secret,Match,StartLine,EndLine,StartColumn,EndColumn,Author,Message,Date,Email,Fingerprint,Tags
+oracle-token,,source.txt,,token-plain1,token-plain1,1,1,7,18,,,,,source.txt:oracle-token:1,
+oracle-token,,source.txt,,token-ÿþbadÃ,token-ÿþbadÃ,10,10,8,19,,,,,source.txt:oracle-token:10,
+oracle-token,,source.txt,,token-last1,token-last1,12,12,7,17,,,,,source.txt:oracle-token:12,
+oracle-token,,source.txt,,token-base64-value,token-base64-value,2,2,6,29,,,,,source.txt:oracle-token:2,decoded:base64 decode-depth:1
+oracle-token,,source.txt,,token-pct,token-pct,4,4,6,41,,,,,source.txt:oracle-token:4,decoded:percent decode-depth:1
+oracle-token,,source.txt,,token-hex-value1,token-hex-value1,5,5,6,37,,,,,source.txt:oracle-token:5,decoded:hex decode-depth:1
+oracle-token,,source.txt,,token-ucpuesc=token-uesc,token-ucpuesc=token-uesc,6,7,6,66,,,,,source.txt:oracle-token:6,decoded:unicode decode-depth:1
+oracle-token,,source.txt,,token-newline,token-newline,9,9,6,29,,,,,source.txt:oracle-token:9,decoded:base64 decode-depth:1
+oracle-token,,source.txt,,token-nested-value,token-nested-value,8,8,9,80,,,,,source.txt:oracle-token:8,decoded:percent decoded:base64 decode-depth:2

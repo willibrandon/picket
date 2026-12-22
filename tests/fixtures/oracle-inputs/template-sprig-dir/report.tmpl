@@ -1,0 +1,15 @@
+{{- range $i, $f := . -}}
+{{ printf "%d|%-12s|%q|%x|%5.2f|%v|%T" $i .RuleID .Secret .Secret .Entropy .Tags .StartLine }}
+{{ upper .RuleID }} {{ title .Description }} {{ .File | base }} {{ .File | ext }}
+{{ sha256sum .Secret }} {{ sha1sum .Match }} {{ adler32sum .Secret }} {{ .Secret | b64enc }} {{ .Secret | b32enc }}
+{{ regexReplaceAll "[0-9]" .Secret "#" }} {{ regexFindAll "[a-f]+" .Secret -1 }} {{ regexMatch "^fixture_" .Secret }} {{ regexSplit "_" .Secret 2 }}
+{{ sortAlpha .Tags | join "," }} {{ .Tags | toJson }} {{ list .StartLine .EndLine .StartColumn .EndColumn | toJson }}
+{{ $d := dict "rule" .RuleID "line" .StartLine "tags" .Tags }}{{ toPrettyJson $d }} {{ keys $d | sortAlpha }}
+{{ trunc 10 .Secret }} {{ abbrev 12 .Description }} {{ substr 2 6 .Secret }} {{ repeat 2 "ab" }} {{ wrap 20 .Description }}
+{{ add .StartLine 10 }} {{ mul .EndColumn 2 }} {{ div 100 7 }} {{ mod 100 7 }} {{ max 3 9 1 }} {{ round 3.14159 2 }} {{ addf 1.5 2.25 }}
+{{ semverCompare ">=1.2.0" "1.4.3" }} {{ (semver "1.4.3-rc.1+b5").Prerelease }} {{ toDate "2006-01-02" "2024-03-04" | date "Jan 2, 2006 15:04" }}
+{{ urlParse "https://example.com:8443/a/b?q=1#frag" | toJson }} {{ splitList "/" .File | last }} {{ default "none" .Commit }} {{ empty .Commit }}
+{{ derivePassword 1 "long" "fixture" "user" "example.com" }} {{ decryptAES "fixture" (encryptAES "fixture" .RuleID) }} {{ uuidv4 | len }}
+{{ ternary "yes" "no" (contains "token" .RuleID) }} {{ coalesce "" .Commit "fallback" }} {{ cat "a" 1 nil 2.5 }} {{ quote .Line }}
+{{ end -}}
+count={{ len . }}

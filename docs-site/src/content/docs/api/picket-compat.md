@@ -10,14 +10,65 @@ Generated from XML documentation for `Picket.Compat`.
 
 ## Types
 
+- [EmbeddedRulePattern](#embeddedrulepattern) - Builds the parts of built-in rule patterns that Go's regexp parser only accepts written out.
 - [GitleaksBaseline](#gitleaksbaseline) - Represents a Gitleaks-compatible baseline report used to suppress existing findings.
 - [GitleaksBaselineComparisonMode](#gitleaksbaselinecomparisonmode) - Specifies how findings are compared with a Gitleaks baseline.
+- [GitleaksConfigException](#gitleaksconfigexception) - Carries an error that Gitleaks' config.Translate returns.
 - [GitleaksConfigLoader](#gitleaksconfigloader) - Loads Gitleaks-compatible rule configuration.
+- [GitleaksConfigLogEntry](#gitleaksconfiglogentry) - Describes a log line Gitleaks writes while it loads a config.
+- [GitleaksConfigLogLevel](#gitleaksconfigloglevel) - Names the zerolog levels Gitleaks uses while it loads a config.
+- [GitleaksConfigStackGuard](#gitleaksconfigstackguard) - Stops the recursion in config parsing the way Go's goroutine stack limit stops Gitleaks', without overflowing the .NET stack.
+- [GitleaksConfigStackOverflowException](#gitleaksconfigstackoverflowexception) - Signals that reading a config would overflow Gitleaks' goroutine stack, which Go ends with the fatal error stack overflow.
 - [GitleaksConfigWriter](#gitleaksconfigwriter) - Writes resolved Gitleaks-compatible rule sets as deterministic TOML.
 - [GitleaksDurationFormatter](#gitleaksdurationformatter) - Formats elapsed durations using the rounding and display contract used by Gitleaks.
 - [GitleaksFileTypeClassifier](#gitleaksfiletypeclassifier) - Classifies file prefixes using the application MIME boundary from the h2non/filetype version pinned by Gitleaks.
 - [GitleaksIgnore](#gitleaksignore) - Represents Gitleaks-compatible fingerprint ignore entries.
+- [GitleaksStrictConfigLoader](#gitleaksstrictconfigloader) - Loads a config for a strict Gitleaks-compatible scan as Gitleaks 8.30.1 does: initConfig and Config in cmd/root.go, then ViperConfig.Translate and its extend steps in config/config.go.
+- [GitleaksStrictConfigResult](#gitleaksstrictconfigresult) - The outcome of loading a config as Gitleaks 8.30.1 does.
+- [GitleaksTranslatedRule](#gitleakstranslatedrule) - Holds one rule as Gitleaks' config.Rule while a config is translated and extended.
+- [GitleaksViperConfig](#gitleaksviperconfig) - Gitleaks' config.ViperConfig as viper 1.19 and mapstructure 1.5 decode it from a TOML document.
+- [GitleaksViperConfigError](#gitleaksviperconfigerror) - Why Gitleaks would reject a config, with the exact text of the Go error.
+- [GitleaksViperConfigErrorKind](#gitleaksviperconfigerrorkind) - The Gitleaks step that rejected a config.
+- [GitleaksViperConfigPath](#gitleaksviperconfigpath) - Builds the config search path and its error text as Gitleaks' viper 1.19 does when no config was named, so a scan looks for {source}/.gitleaks.toml.
+- [GitleaksViperConfigReader](#gitleaksviperconfigreader) - Reads a Gitleaks TOML config into exactly as Gitleaks 8.30.1 does, with the exact text of the errors it reports.
+- [GitleaksViperDecoder](#gitleaksviperdecoder) - Decodes viper settings into exactly as viper.Unmarshal does with viper 1.19's default mapstructure 1.5 configuration: weakly typed input and the string-to-duration and comma-split hooks.
+- [GitleaksViperExtend](#gitleaksviperextend) - Gitleaks' config.Extend as mapstructure decodes it.
+- [GitleaksViperGlobalAllowlist](#gitleaksviperglobalallowlist) - Gitleaks' viperGlobalAllowlist as mapstructure decodes it: TargetRules plus the squashed viperRuleAllowlist fields.
+- [GitleaksViperPanicException](#gitleaksviperpanicexception) - Signals that the Go code Gitleaks runs would panic instead of returning an error.
+- [GitleaksViperRequired](#gitleaksviperrequired) - Gitleaks' viperRequired as mapstructure decodes it.
+- [GitleaksViperRule](#gitleaksviperrule) - One element of Gitleaks' ViperConfig.Rules as mapstructure decodes it.
+- [GitleaksViperRuleAllowlist](#gitleaksviperruleallowlist) - Gitleaks' viperRuleAllowlist as mapstructure decodes it.
+- [GitleaksViperSettings](#gitleaksvipersettings) - Reproduces what viper 1.19 does to a decoded TOML document between ReadConfig and Unmarshal in Gitleaks: lowercasing keys, then rebuilding the tree with AllSettings.
+- [GitleaksViperText](#gitleaksvipertext) - Go string operations that viper and mapstructure apply to config keys and error text.
+- [GitleaksViperValueFormatter](#gitleaksvipervalueformatter) - Formats decoded TOML values the way Go's fmt and reflect print them in mapstructure errors.
+- [GoEnvironment](#goenvironment) - Reads environment variables and command-line arguments as the bytes Go's os package returns.
+- [GoTomlArray](#gotomlarray) - A TOML array or array of tables: the []interface{} go-toml v2 decodes one to.
+- [GoTomlDateTime](#gotomldatetime) - A TOML offset date-time, as the Go time.Time that go-toml v2 decodes it to.
+- [GoTomlDocumentBuilder](#gotomldocumentbuilder) - Builds the map[string]interface{} tree go-toml v2.2.3's decoder builds, one expression at a time.
+- [GoTomlException](#gotomlexception) - Carries a go-toml v2 error out of the parser, with the exact text its err.Error() returns.
+- [GoTomlLocalDate](#gotomllocaldate) - A TOML local date, as go-toml v2's toml.LocalDate holds it.
+- [GoTomlLocalDateTime](#gotomllocaldatetime) - A TOML local date-time, as go-toml v2's toml.LocalDateTime holds it.
+- [GoTomlLocalTime](#gotomllocaltime) - A TOML local time, as go-toml v2's toml.LocalTime holds it.
+- [GoTomlNode](#gotomlnode) - One node of a parsed go-toml v2 expression.
+- [GoTomlNodeKind](#gotomlnodekind) - The kinds of go-toml v2 unstable.Node that the parser produces for a document.
+- [GoTomlParser](#gotomlparser) - Parses TOML exactly as go-toml v2.2.3 does when Gitleaks' viper 1.19 calls toml.Unmarshal into a map[string]interface{}, including the text of every error go-toml returns.
+- [GoTomlSeenTracker](#gotomlseentracker) - Rejects redefined keys and tables the way go-toml v2.2.3's tracker.SeenTracker does, with its error text.
+- [GoTomlTable](#gotomltable) - A TOML table: the map[string]interface{} go-toml v2 decodes a table to, with keys kept in first-seen order.
+- [GoTomlValueDecoder](#gotomlvaluedecoder) - Converts go-toml v2 value nodes to values, as decode.go and the value half of unmarshaler.go do when the target is an interface{}.
+- [GoVersionSemver](#goversionsemver) - Parses and compares versions as hashicorp/go-version v1.7.0 NewSemver and Compare do, which Gitleaks uses for minVersion (config/config.go validateMinVersion).
 - [PicketConfigLoader](#picketconfigloader) - Loads Picket-native rule configuration while preserving the Gitleaks-compatible rule schema.
+- [TranslateState](#translatestate) - Holds the state Gitleaks keeps globally while it translates a config and its extensions.
+- [TranslatedConfig](#translatedconfig) - Holds a config as Gitleaks' config.Config while it is translated and extended.
+
+## EmbeddedRulePattern
+
+`Picket.Compat.EmbeddedRulePattern`
+
+Builds the parts of built-in rule patterns that Go's regexp parser only accepts written out.
+
+### Methods
+
+- `Repeat(string expression, int min, int max)` - Writes (?:expression){min,max} as copies of the expression followed by max - min nested optional copies, as in xx(?:x(?:x)?)? for x{2,4}.
 
 ## GitleaksBaseline
 
@@ -35,6 +86,7 @@ Represents a Gitleaks-compatible baseline report used to suppress existing findi
 - `IsNew(Finding finding, int redactionPercent)` - Returns a value indicating whether a finding is new relative to this baseline.
 - `Load(string path)` - Loads a Gitleaks JSON report from disk as a baseline.
 - `Load(string path, GitleaksBaselineComparisonMode comparisonMode)` - Loads a Gitleaks JSON report from disk as a baseline.
+- `Load(string path, GitleaksBaselineComparisonMode comparisonMode, bool allowByteOrderMark)` - Loads a Gitleaks JSON report from disk as a baseline.
 
 ### Properties
 
@@ -52,6 +104,18 @@ Specifies how findings are compared with a Gitleaks baseline.
 - `Exact` - Uses the exact field comparison implemented by Gitleaks.
 - `PortableLineEndings` - Treats LF and CRLF evidence as equivalent while preserving all other identity fields.
 
+## GitleaksConfigException
+
+`Picket.Compat.GitleaksConfigException`
+
+Carries an error that Gitleaks' config.Translate returns.
+
+### Constructors
+
+- `GitleaksConfigException()` - Creates an exception.
+- `GitleaksConfigException(string)` - Creates an exception with the Go error text.
+- `GitleaksConfigException(string, Exception)` - Creates an exception that wraps another.
+
 ## GitleaksConfigLoader
 
 `Picket.Compat.GitleaksConfigLoader`
@@ -64,6 +128,67 @@ Loads Gitleaks-compatible rule configuration.
 - `LoadDefaultRuleSet()` - Loads the embedded Gitleaks-compatible default rule set without reading environment variables or target-local configuration files.
 - `LoadFile(string path)` - Loads rules from a Gitleaks TOML file.
 - `LoadRuleSet(string configPath, string source)` - Loads rules using Gitleaks-compatible config precedence.
+
+## GitleaksConfigLogEntry
+
+`Picket.Compat.GitleaksConfigLogEntry`
+
+Describes a log line Gitleaks writes while it loads a config.
+
+### Constructors
+
+#### `GitleaksConfigLogEntry(...)`
+
+```csharp
+GitleaksConfigLogEntry(
+    GitleaksConfigLogLevel Level,
+    string Message,
+    IReadOnlyList<ValueTuple<string, string>> Fields
+)
+```
+
+Describes a log line Gitleaks writes while it loads a config.
+
+
+### Properties
+
+- `Fields` - The zerolog fields; the writer sorts them as zerolog's console writer does.
+- `Level` - The level.
+- `Message` - The message, which may be empty, as in logging.Fatal().Err(err).Send().
+
+## GitleaksConfigLogLevel
+
+`Picket.Compat.GitleaksConfigLogLevel`
+
+Names the zerolog levels Gitleaks uses while it loads a config.
+
+### Fields
+
+- `Debug` - A DBG line.
+- `Fatal` - A FTL line, after which Gitleaks exits with code 1.
+- `Warn` - A WRN line.
+
+## GitleaksConfigStackGuard
+
+`Picket.Compat.GitleaksConfigStackGuard`
+
+Stops the recursion in config parsing the way Go's goroutine stack limit stops Gitleaks', without overflowing the .NET stack.
+
+### Methods
+
+- `Enter()` - Throws when the current thread has too little stack left to recurse. The loader gets its stack-overflow result first, through , so it need not wait for the exception to unwind every level.
+
+## GitleaksConfigStackOverflowException
+
+`Picket.Compat.GitleaksConfigStackOverflowException`
+
+Signals that reading a config would overflow Gitleaks' goroutine stack, which Go ends with the fatal error stack overflow.
+
+### Constructors
+
+- `GitleaksConfigStackOverflowException()` - Creates an exception.
+- `GitleaksConfigStackOverflowException(string message)` - Creates an exception with a message.
+- `GitleaksConfigStackOverflowException(string message, Exception innerException)` - Creates an exception that wraps another.
 
 ## GitleaksConfigWriter
 
@@ -93,7 +218,9 @@ Classifies file prefixes using the application MIME boundary from the h2non/file
 
 ### Methods
 
+- `GetOfficeOpenXmlType(ReadOnlySpan<byte>)` - Ports msooxml (matchers/document.go): reads the subdirectory of the first, third, or fourth ZIP entry.
 - `IsApplication(ReadOnlySpan<byte> input)` - Determines whether the input matches a file type whose top-level MIME type is application.
+- `TryGetApplicationMimeType(ReadOnlySpan<byte> input, out string mimeType)` - Returns the MIME value that filetype.Match reports for input whose top-level MIME type is application, as Gitleaks logs it when it skips a binary file (sources/file.go).
 
 ## GitleaksIgnore
 
@@ -107,16 +234,579 @@ Represents Gitleaks-compatible fingerprint ignore entries.
 
 ### Methods
 
+- `AddGitleaksEntries(HashSet<string> fingerprints, byte[] content, Action<string> invalidEntrySink)` - Adds the entries of a .gitleaksignore file as Gitleaks' AddGitleaksIgnore reads them (detect/detect.go): each line is trimmed, blank and # lines are skipped, and the path part of a three- or four-part entry gets forward slashes. Any other entry is kept as written and reported.
 - `Filter(IReadOnlyList<Finding> findings)` - Returns findings not suppressed by this ignore set.
 - `FromLines(IEnumerable<string> lines)` - Parses ignore entries from lines using Gitleaks-compatible rules.
 - `IsIgnored(Finding finding)` - Returns a value indicating whether a finding is suppressed.
 - `Load(string path)` - Loads ignore entries from a .gitleaksignore file.
 - `LoadExisting(IEnumerable<string> paths)` - Loads ignore entries from every existing file path in order.
+- `TryGetIgnoringFingerprint(Finding finding, out string fingerprint, out bool isGlobal)` - Returns whether an entry ignores a finding, and which entry, as Gitleaks' AddFinding checks: the global fingerprint first, then the commit fingerprint of a git finding.
 
 ### Properties
 
 - `Count` - Gets the number of loaded fingerprint entries.
 - `Empty` - Gets an empty ignore set.
+
+## GitleaksStrictConfigLoader
+
+`Picket.Compat.GitleaksStrictConfigLoader`
+
+Loads a config for a strict Gitleaks-compatible scan as Gitleaks 8.30.1 does: initConfig and Config in cmd/root.go, then ViperConfig.Translate and its extend steps in config/config.go.
+
+### Methods
+
+- `Extend(TranslatedConfig, TranslatedConfig, GitleaksViperExtend, string, TranslateState)` - Ports Config.extend: base rules are merged under the current config's values.
+- `Load(string configFlagValue, string source)` - Loads the config Gitleaks would use for a scan of .
+- `Load(string configFlagValue, string source, int maxStackSize)` - Loads the config Gitleaks would use for a scan of on a thread with the given stack size.
+- `MustCompile(string)` - Checks a pattern as regexp.MustCompile does, returning its capture count.
+- `Translate(GitleaksViperConfig, string, TranslateState)` - Ports ViperConfig.Translate, including extendDefault, extendPath, and validation.
+- `TryParseAllowlist(GitleaksViperRuleAllowlist, out SecretAllowlist, out string)` - Ports ViperConfig.parseAllowlist and Allowlist.Validate.
+- `ValidateMinVersion(string, string, TranslateState)` - Ports validateMinVersion for a release build whose version is 8.30.1.
+- `ValidateRule(GitleaksTranslatedRule)` - Ports Rule.Validate.
+
+## GitleaksStrictConfigResult
+
+`Picket.Compat.GitleaksStrictConfigResult`
+
+The outcome of loading a config as Gitleaks 8.30.1 does.
+
+### Properties
+
+- `Fatal` - Gets the fatal log line that ends the run, when loading failed with an error.
+- `Panic` - Gets the Go panic value text, such as a regexp.MustCompile failure, when loading panicked.
+- `ReportRules` - Gets the rules Gitleaks reports in SARIF output, in GetOrderedRules order and including repeated IDs.
+- `RuleSet` - Gets the rules when the config loaded.
+- `StackOverflow` - Gets a value indicating whether reading the config would overflow Gitleaks' goroutine stack, which ends Gitleaks with Go's fatal error stack overflow.
+- `Warnings` - Gets the warnings Gitleaks writes while loading, in order.
+
+## GitleaksTranslatedRule
+
+`Picket.Compat.GitleaksTranslatedRule`
+
+Holds one rule as Gitleaks' config.Rule while a config is translated and extended.
+
+### Properties
+
+- `Allowlists` - Gets the allowlists.
+- `Description` - Gets or sets the description.
+- `Entropy` - Gets or sets the entropy threshold.
+- `Keywords` - Gets the lowercased keywords.
+- `Path` - Gets or sets the path regex source, empty when Go's Path is nil.
+- `Regex` - Gets or sets the regex source, empty when Go's Regex is nil.
+- `RegexSubexpCount` - Gets or sets the regex capture count, as Regexp.NumSubexp.
+- `RequiredRules` - Gets the required rules.
+- `RuleId` - Gets or sets the rule ID.
+- `SecretGroup` - Gets or sets the secret group.
+- `SkipReport` - Gets or sets whether findings are kept only as required-rule evidence.
+- `Tags` - Gets the tags.
+
+## GitleaksViperConfig
+
+`Picket.Compat.GitleaksViperConfig`
+
+Gitleaks' config.ViperConfig as viper 1.19 and mapstructure 1.5 decode it from a TOML document.
+
+### Constructors
+
+- `GitleaksViperConfig(GoTomlTable settings)` - Creates a config over the settings it was decoded from.
+
+### Properties
+
+- `AllowList` - Gets or sets the deprecated AllowList ([allowlist]).
+- `Allowlists` - Gets or sets Allowlists ([[allowlists]]).
+- `Description` - Gets or sets Description.
+- `Extend` - Gets or sets Extend, a Go struct value that is never nil.
+- `MinVersion` - Gets or sets MinVersion.
+- `Rules` - Gets or sets Rules.
+- `Settings` - Gets the lowercased settings tree viper's AllSettings returned, which mapstructure decoded; callers can read keys Gitleaks ignores from it.
+- `Title` - Gets or sets Title.
+
+## GitleaksViperConfigError
+
+`Picket.Compat.GitleaksViperConfigError`
+
+Why Gitleaks would reject a config, with the exact text of the Go error.
+
+### Constructors
+
+- `GitleaksViperConfigError(GitleaksViperConfigErrorKind Kind, string Message)` - Why Gitleaks would reject a config, with the exact text of the Go error.
+
+### Properties
+
+- `Kind` - The step that failed.
+- `Message` - The Go error text: viper's While parsing config: toml: ... for , mapstructure's N error(s) decoding: list for , or the panic value for .
+
+## GitleaksViperConfigErrorKind
+
+`Picket.Compat.GitleaksViperConfigErrorKind`
+
+The Gitleaks step that rejected a config.
+
+### Fields
+
+- `Decode` - viper.Unmarshal failed: mapstructure could not decode a value.
+- `Panic` - viper.Unmarshal would panic; Gitleaks would crash instead of reporting an error.
+- `Parse` - viper.ReadConfig failed: go-toml rejected the document.
+
+## GitleaksViperConfigPath
+
+`Picket.Compat.GitleaksViperConfigPath`
+
+Builds the config search path and its error text as Gitleaks' viper 1.19 does when no config was named, so a scan looks for {source}/.gitleaks.toml.
+
+### Methods
+
+- `AbsPathify(string path)` - Returns the directory viper searches for a source, as absPathify does.
+- `ExpandEnvironment(string value)` - Replaces $var and ${var} as Go's os.ExpandEnv does.
+- `GetWorkingDirectory()` - Returns the working directory as Go's os.Getwd does on Unix.
+- `Join(string first, string second)` - Joins two path elements as Go's filepath.Join does, cleaning the result.
+- `NotFoundError(string searchPath)` - Returns viper's error when no config file is in the search path.
+
+## GitleaksViperConfigReader
+
+`Picket.Compat.GitleaksViperConfigReader`
+
+Reads a Gitleaks TOML config into exactly as Gitleaks 8.30.1 does, with the exact text of the errors it reports.
+
+### Methods
+
+- `TryRead(ReadOnlySpan<byte> toml, out GitleaksViperConfig config, out GitleaksViperConfigError error)` - Reads a config as Gitleaks does when its --config flag was not set.
+#### `TryRead(...)`
+
+```csharp
+TryRead(
+    ReadOnlySpan<byte> toml,
+    string configFlagValue,
+    out GitleaksViperConfig config,
+    out GitleaksViperConfigError error
+)
+```
+
+Reads a config as Gitleaks does.
+
+
+## GitleaksViperDecoder
+
+`Picket.Compat.GitleaksViperDecoder`
+
+Decodes viper settings into exactly as viper.Unmarshal does with viper 1.19's default mapstructure 1.5 configuration: weakly typed input and the string-to-duration and comma-split hooks.
+
+### Methods
+
+- `ConvertFloatToInt64(double value)` - Converts a float to an integer as Go's int64(f) does on amd64, where out-of-range values give the minimum.
+- `TryDecode(GoTomlTable settings, out GitleaksViperConfig config, out string error)` - Decodes settings as viper.Unmarshal(&vc) does for Gitleaks' ViperConfig.
+
+## GitleaksViperExtend
+
+`Picket.Compat.GitleaksViperExtend`
+
+Gitleaks' config.Extend as mapstructure decodes it.
+
+### Properties
+
+- `DisabledRules` - Gets or sets DisabledRules.
+- `Path` - Gets or sets Path.
+- `Raw` - Gets or sets the lowercased table this value was decoded from, if it was decoded from a table.
+- `URL` - Gets or sets URL.
+- `UseDefault` - Gets or sets UseDefault.
+
+## GitleaksViperGlobalAllowlist
+
+`Picket.Compat.GitleaksViperGlobalAllowlist`
+
+Gitleaks' viperGlobalAllowlist as mapstructure decodes it: TargetRules plus the squashed viperRuleAllowlist fields.
+
+### Properties
+
+- `TargetRules` - Gets or sets TargetRules.
+
+## GitleaksViperPanicException
+
+`Picket.Compat.GitleaksViperPanicException`
+
+Signals that the Go code Gitleaks runs would panic instead of returning an error.
+
+### Constructors
+
+- `GitleaksViperPanicException()` - Creates an exception.
+- `GitleaksViperPanicException(string message)` - Creates an exception with the Go panic value's text.
+- `GitleaksViperPanicException(string message, Exception innerException)` - Creates an exception that wraps another.
+
+## GitleaksViperRequired
+
+`Picket.Compat.GitleaksViperRequired`
+
+Gitleaks' viperRequired as mapstructure decodes it.
+
+### Properties
+
+- `ID` - Gets or sets ID.
+- `Raw` - Gets or sets the lowercased table this entry was decoded from, if it was decoded from a table.
+- `WithinColumns` - Gets or sets WithinColumns (key withinColumns), a nil-able 64-bit Go *int.
+- `WithinLines` - Gets or sets WithinLines (key withinLines), a nil-able 64-bit Go *int.
+
+## GitleaksViperRule
+
+`Picket.Compat.GitleaksViperRule`
+
+One element of Gitleaks' ViperConfig.Rules as mapstructure decodes it.
+
+### Properties
+
+- `AllowList` - Gets or sets the deprecated AllowList ([rules.allowlist]).
+- `Allowlists` - Gets or sets Allowlists ([[rules.allowlists]]).
+- `Description` - Gets or sets Description.
+- `Entropy` - Gets or sets Entropy.
+- `ID` - Gets or sets ID.
+- `Keywords` - Gets or sets Keywords.
+- `Path` - Gets or sets Path.
+- `Raw` - Gets or sets the lowercased table this rule was decoded from, or when it was decoded from a date or time value; callers can read keys Gitleaks ignores from it.
+- `Regex` - Gets or sets Regex.
+- `Required` - Gets or sets Required ([[rules.required]]).
+- `SecretGroup` - Gets or sets SecretGroup, a 64-bit Go int.
+- `SkipReport` - Gets or sets SkipReport.
+- `Tags` - Gets or sets Tags.
+
+## GitleaksViperRuleAllowlist
+
+`Picket.Compat.GitleaksViperRuleAllowlist`
+
+Gitleaks' viperRuleAllowlist as mapstructure decodes it.
+
+### Properties
+
+- `Commits` - Gets or sets Commits.
+- `Condition` - Gets or sets Condition.
+- `Description` - Gets or sets Description.
+- `Paths` - Gets or sets Paths.
+- `Raw` - Gets or sets the lowercased table this allowlist was decoded from, or when it was decoded from a date or time value.
+- `RegexTarget` - Gets or sets RegexTarget.
+- `Regexes` - Gets or sets Regexes.
+- `StopWords` - Gets or sets StopWords.
+
+## GitleaksViperSettings
+
+`Picket.Compat.GitleaksViperSettings`
+
+Reproduces what viper 1.19 does to a decoded TOML document between ReadConfig and Unmarshal in Gitleaks: lowercasing keys, then rebuilding the tree with AllSettings.
+
+### Methods
+
+- `AllSettings(GoTomlTable config, string configFlagValue)` - Builds the map viper's AllSettings returns for a lowercased document, which is what Gitleaks decodes.
+- `FlattenAndMerge(List<string>, HashSet<string>, HashSet<int>, GoTomlTable, List<char>)` - Ports viper's flattenAndMergeMap, building each dotted key in one shared buffer.
+- `Insensitivise(GoTomlTable table)` - Returns a copy of a document with keys lowercased as viper's insensitiviseMap leaves them.
+
+### Fields
+
+- `ConfigFlagKey` - The viper key Gitleaks binds to its --config flag.
+
+## GitleaksViperText
+
+`Picket.Compat.GitleaksViperText`
+
+Go string operations that viper and mapstructure apply to config keys and error text.
+
+### Methods
+
+- `CompareUtf8(string left, string right)` - Compares two strings by their UTF-8 bytes.
+- `EqualFold(string left, string right)` - Returns whether two strings are equal under simple Unicode case folding, as Go's strings.EqualFold does.
+- `ToLower(string value)` - Lowercases a string as Go's strings.ToLower does, rune by rune with Go's Unicode tables.
+
+### Properties
+
+- `Utf8Comparer` - Gets a comparer that orders strings by their UTF-8 bytes, as Go's < on strings does.
+
+## GitleaksViperValueFormatter
+
+`Picket.Compat.GitleaksViperValueFormatter`
+
+Formats decoded TOML values the way Go's fmt and reflect print them in mapstructure errors.
+
+### Methods
+
+- `Format(object value)` - Formats a value as Go's %v verb does.
+- `KindName(object value)` - Returns the Go reflect.Kind name of a value's dynamic type.
+- `TypeName(object value)` - Returns the Go type name reflect.Type.String gives a value's dynamic type.
+
+## GoEnvironment
+
+`Picket.Compat.GoEnvironment`
+
+Reads environment variables and command-line arguments as the bytes Go's os package returns.
+
+### Methods
+
+- `GetBytes(string name)` - Returns the bytes of an environment variable, or when it is not set.
+- `GetCommandLineArgs(string[] args)` - Returns the process arguments with each byte that is not valid UTF-8 kept as a escape, as Go's os.Args keeps it.
+
+## GoTomlArray
+
+`Picket.Compat.GoTomlArray`
+
+A TOML array or array of tables: the []interface{} go-toml v2 decodes one to.
+
+### Methods
+
+- `Add(object value)` - Appends an element.
+- `GetEnumerator()` - Enumerates the elements.
+
+### Properties
+
+- `Count` - Gets the number of elements.
+- `Item` - Gets an element.
+
+## GoTomlDateTime
+
+`Picket.Compat.GoTomlDateTime`
+
+A TOML offset date-time, as the Go time.Time that go-toml v2 decodes it to.
+
+### Constructors
+
+#### `GoTomlDateTime(...)`
+
+```csharp
+GoTomlDateTime(
+    int Year,
+    int Month,
+    int Day,
+    int Hour,
+    int Minute,
+    int Second,
+    int Nanosecond,
+    int OffsetSeconds
+)
+```
+
+A TOML offset date-time, as the Go time.Time that go-toml v2 decodes it to.
+
+
+### Methods
+
+- `Create(GoTomlLocalDate date, GoTomlLocalTime time, int offsetSeconds)` - Creates a value the way time.Date does for validated TOML fields, carrying a leap second forward.
+- `ToString()` - Returns the text Go's time.Time.String returns, such as 1979-05-27 07:32:00 +0000 UTC or 1979-05-27 00:32:00.5 -0700 -0700.
+
+### Properties
+
+- `Day` - The day of the month.
+- `Hour` - The hour, 0 through 23.
+- `IsUtc` - Gets whether the zone is time.UTC.
+- `Minute` - The minute, 0 through 59.
+- `Month` - The month, 1 through 12.
+- `Nanosecond` - The fraction of the second in nanoseconds.
+- `OffsetSeconds` - The zone offset east of UTC in seconds; zero means UTC.
+- `Second` - The second, 0 through 59.
+- `Year` - The year.
+
+## GoTomlDocumentBuilder
+
+`Picket.Compat.GoTomlDocumentBuilder`
+
+Builds the map[string]interface{} tree go-toml v2.2.3's decoder builds, one expression at a time.
+
+### Constructors
+
+- `GoTomlDocumentBuilder(GoTomlParser parser)` - Creates a builder over a parser.
+
+### Methods
+
+- `Build()` - Reads and decodes every expression.
+
+## GoTomlException
+
+`Picket.Compat.GoTomlException`
+
+Carries a go-toml v2 error out of the parser, with the exact text its err.Error() returns.
+
+### Constructors
+
+- `GoTomlException()` - Creates an exception.
+- `GoTomlException(string message)` - Creates an exception whose text is used as is.
+- `GoTomlException(string message, Exception innerException)` - Creates an exception that wraps another.
+
+### Methods
+
+- `Parser(string message)` - Creates an exception for a parser error, which go-toml reports with a toml: prefix.
+
+## GoTomlLocalDate
+
+`Picket.Compat.GoTomlLocalDate`
+
+A TOML local date, as go-toml v2's toml.LocalDate holds it.
+
+### Constructors
+
+- `GoTomlLocalDate(int Year, int Month, int Day)` - A TOML local date, as go-toml v2's toml.LocalDate holds it.
+
+### Methods
+
+- `ToString()` - Returns the text go-toml's LocalDate.String returns, such as 1979-05-27.
+
+### Properties
+
+- `Day` - The day of the month.
+- `Month` - The month, 1 through 12.
+- `Year` - The year, 0 through 9999.
+
+## GoTomlLocalDateTime
+
+`Picket.Compat.GoTomlLocalDateTime`
+
+A TOML local date-time, as go-toml v2's toml.LocalDateTime holds it.
+
+### Constructors
+
+- `GoTomlLocalDateTime(GoTomlLocalDate Date, GoTomlLocalTime Time)` - A TOML local date-time, as go-toml v2's toml.LocalDateTime holds it.
+
+### Methods
+
+- `ToString()` - Returns the text go-toml's LocalDateTime.String returns, such as 1979-05-27T07:32:00.
+
+### Properties
+
+- `Date` - The date.
+- `Time` - The time of day; its second may be 60, because go-toml does not normalize local values.
+
+## GoTomlLocalTime
+
+`Picket.Compat.GoTomlLocalTime`
+
+A TOML local time, as go-toml v2's toml.LocalTime holds it.
+
+### Constructors
+
+- `GoTomlLocalTime(int Hour, int Minute, int Second, int Nanosecond, int Precision)` - A TOML local time, as go-toml v2's toml.LocalTime holds it.
+
+### Methods
+
+- `ToString()` - Returns the text go-toml's LocalTime.String returns, such as 07:32:00.999.
+
+### Properties
+
+- `Hour` - The hour, 0 through 23.
+- `Minute` - The minute, 0 through 59.
+- `Nanosecond` - The fraction of the second in nanoseconds.
+- `Precision` - The number of fraction digits written, at most 9.
+- `Second` - The second, 0 through 60.
+
+## GoTomlNode
+
+`Picket.Compat.GoTomlNode`
+
+One node of a parsed go-toml v2 expression.
+
+### Constructors
+
+- `GoTomlNode(GoTomlNodeKind kind, byte[] data)` - Creates a node.
+
+### Methods
+
+- `AddChild(GoTomlNode child)` - Appends an element or key-value pair.
+
+### Properties
+
+- `Children` - Gets the elements of an array or the key-value pairs of an inline table.
+- `Data` - Gets the node bytes.
+- `Key` - Gets the key parts of a header or key-value pair.
+- `Kind` - Gets the node kind.
+- `Value` - Gets or sets the value of a key-value pair.
+
+## GoTomlNodeKind
+
+`Picket.Compat.GoTomlNodeKind`
+
+The kinds of go-toml v2 unstable.Node that the parser produces for a document.
+
+### Fields
+
+- `Array` - An array value.
+- `ArrayTable` - An [[array table]] header.
+- `Bool` - A boolean value.
+- `DateTime` - An offset date-time value, not yet converted.
+- `Float` - A floating-point value, not yet converted.
+- `InlineTable` - An inline table value.
+- `Integer` - An integer value, not yet converted.
+- `Key` - A key part.
+- `KeyValue` - A key = value pair.
+- `LocalDate` - A local date value, not yet converted.
+- `LocalDateTime` - A local date-time value, not yet converted.
+- `LocalTime` - A local time value, not yet converted.
+- `String` - A string value.
+- `Table` - A [table] header.
+
+## GoTomlParser
+
+`Picket.Compat.GoTomlParser`
+
+Parses TOML exactly as go-toml v2.2.3 does when Gitleaks' viper 1.19 calls toml.Unmarshal into a map[string]interface{}, including the text of every error go-toml returns.
+
+### Constructors
+
+- `GoTomlParser(byte[] data)` - Creates a parser over a document.
+
+### Methods
+
+- `FormatUnicode(int value)` - Formats a byte as Go's %#U verb does, such as U+0071 'q'.
+- `IsInvalidAscii(byte value)` - Returns whether a byte is a control character TOML does not allow unescaped.
+- `KeyText(GoTomlNode node)` - Decodes a key part's bytes, which go-toml has already validated as UTF-8.
+- `NextExpression()` - Reads the next top-level expression, skipping blank lines and comments, as Parser.NextExpression does.
+- `TryParse(ReadOnlySpan<byte> toml, out GoTomlTable document, out string error)` - Decodes a TOML document as toml.Unmarshal(data, &map[string]interface{}) does.
+- `Utf8ValidNext(ReadOnlySpan<byte> bytes)` - Returns the size of the valid TOML character at the start of the bytes, or 0, as go-toml's characters.Utf8ValidNext does.
+
+## GoTomlSeenTracker
+
+`Picket.Compat.GoTomlSeenTracker`
+
+Rejects redefined keys and tables the way go-toml v2.2.3's tracker.SeenTracker does, with its error text.
+
+### Methods
+
+- `CheckExpression(GoTomlNode expression)` - Checks a top-level expression against the keys seen before it, as SeenTracker.CheckExpression does.
+
+## GoTomlTable
+
+`Picket.Compat.GoTomlTable`
+
+A TOML table: the map[string]interface{} go-toml v2 decodes a table to, with keys kept in first-seen order.
+
+### Methods
+
+- `ContainsKey(string key)` - Returns whether the table has a key.
+- `GetEnumerator()` - Enumerates the entries in key order.
+- `Set(string key, object value)` - Sets a value, keeping the key's position when it is already present.
+- `TryGetValue(string key, out object value)` - Gets the value for a key.
+
+### Properties
+
+- `Count` - Gets the number of keys.
+- `Item` - Gets the value for a key.
+- `Keys` - Gets the keys in first-seen order.
+- `OrderedKeys` - Gets the keys in first-seen order.
+- `Values` - Gets the values in key order.
+
+## GoTomlValueDecoder
+
+`Picket.Compat.GoTomlValueDecoder`
+
+Converts go-toml v2 value nodes to values, as decode.go and the value half of unmarshaler.go do when the target is an interface{}.
+
+### Methods
+
+- `DaysIn(int month, int year)` - Returns the number of days in a month, as go-toml's daysIn does.
+- `DecodeScalar(GoTomlNode node)` - Converts a scalar node to its value, as go-toml's handleValue does for an interface target.
+
+## GoVersionSemver
+
+`Picket.Compat.GoVersionSemver`
+
+Parses and compares versions as hashicorp/go-version v1.7.0 NewSemver and Compare do, which Gitleaks uses for minVersion (config/config.go validateMinVersion).
+
+### Methods
+
+- `LessThan(GoVersionSemver)` - Returns whether this version sorts before .
+- `Parse(string, out string)` - Parses a version, returning go-version's error text on failure.
+- `SemverPattern()`
+- `ToString()` - Formats the version as go-version's String does.
 
 ## PicketConfigLoader
 
@@ -129,3 +819,31 @@ Loads Picket-native rule configuration while preserving the Gitleaks-compatible 
 - `LoadBuiltInRulePack(string rulePack)` - Loads one built-in rule pack without reading environment variables or target-local configuration files.
 - `LoadDefaultRuleSet()` - Loads the embedded Picket-native default rule set without reading environment variables or target-local configuration files.
 - `LoadRuleSet(string configPath, string source, string[] additionalBuiltInRulePacks)` - Loads rules using Picket-native config precedence.
+
+## TranslateState
+
+`Picket.Compat.TranslateState`
+
+Holds the state Gitleaks keeps globally while it translates a config and its extensions.
+
+### Constructors
+
+- `TranslateState(string configFlagValue, List<GitleaksConfigLogEntry> warnings)` - Holds the state Gitleaks keeps globally while it translates a config and its extensions.
+
+### Properties
+
+- `ConfigFlagValue` - Gets the --config value viper binds into every config it reads.
+- `ExtendDepth` - Gets or sets config.extendDepth, which each extend step increments and nothing resets.
+- `Warnings` - Gets the warnings written so far.
+
+## TranslatedConfig
+
+`Picket.Compat.TranslatedConfig`
+
+Holds a config as Gitleaks' config.Config while it is translated and extended.
+
+### Properties
+
+- `Allowlists` - Gets the global allowlists.
+- `OrderedRules` - Gets the rule IDs in Gitleaks' OrderedRules order, which can repeat an ID.
+- `Rules` - Gets the rules by ID; a later definition of an ID replaces an earlier one, as in Gitleaks' map.

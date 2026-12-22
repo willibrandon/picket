@@ -20,7 +20,7 @@ public sealed class CompatibilityScanPreparationTests
         string directorySource = ReadRepositoryFile("src/Picket.Cli/Program.Directory.cs");
         string optionsSource = ReadRepositoryFile("src/Picket.Cli/CompatibilityConsoleOptions.cs");
 
-        int timerStart = FindRequiredMarker(directorySource, "consoleOptions.RestartTiming();");
+        int timerStart = FindRequiredMarker(directorySource, "consoleOptions.RestartTiming(strictBaselineTicks);");
         int prefilterStart = FindRequiredMarker(directorySource, "rules.PrepareKeywordPrefilter();", timerStart);
         int scanStart = FindRequiredMarker(directorySource, "ScanSourceFiles(", timerStart);
         string constructor = ReadMethodBlock(optionsSource, "internal CompatibilityConsoleOptions()");
@@ -29,7 +29,7 @@ public sealed class CompatibilityScanPreparationTests
         Assert.IsLessThan(scanStart, timerStart, "The compatibility timer must start before detector/scan work.");
         Assert.IsLessThan(prefilterStart, timerStart, "The compatibility timer must include detector prefilter construction.");
         Assert.IsGreaterThan(
-            FindRequiredMarker(directorySource, "if (string.IsNullOrEmpty(root))"),
+            FindRequiredMarker(directorySource, "if (string.IsNullOrEmpty(root) ||"),
             timerStart,
             "The compatibility timer must start after argument parsing.");
         Assert.IsGreaterThan(
@@ -45,15 +45,23 @@ public sealed class CompatibilityScanPreparationTests
             timerStart,
             "The compatibility timer must include remote source traversal.");
         Assert.IsLessThan(
-            FindRequiredMarker(directorySource, "GitleaksIgnore gitleaksIgnore = LoadGitleaksIgnore("),
+            FindRequiredMarker(directorySource, "GitleaksIgnore gitleaksIgnore = strictGitleaksIgnore ?? LoadGitleaksIgnore("),
             timerStart,
             "The compatibility timer must include ignore loading.");
-        Assert.IsLessThan(
-            FindRequiredMarker(directorySource, "if (!TryLoadBaseline(baselinePath, baselineComparisonMode, out GitleaksBaseline? baseline))"),
-            timerStart,
-            "The compatibility timer must include baseline loading.");
+        // Strict scans load the baseline inside TryLoadRules, as Gitleaks does before --enable-rule, and add its load
+        // time back when the timer restarts, because Gitleaks' dir timer starts before Detector loads the baseline.
+        int baselineStart = FindRequiredMarker(directorySource, "long baselineStart = Stopwatch.GetTimestamp();");
+        int baselineLoad = FindRequiredMarker(
+            directorySource,
+            "TryLoadBaseline(baselinePath, baselineComparisonMode, out GitleaksBaseline? loaded, consoleOptions);",
+            baselineStart);
+        FindRequiredMarker(directorySource, "strictBaselineTicks = Stopwatch.GetTimestamp() - baselineStart;", baselineLoad);
+        Assert.IsGreaterThan(baselineStart, FindRequiredMarker(directorySource, "loadStrictBaseline))"));
         Assert.Contains("StartTimestamp = Stopwatch.GetTimestamp();", constructor);
         Assert.Contains("StartTimestamp = Stopwatch.GetTimestamp();", restartTiming);
+        Assert.Contains(
+            "StartTimestamp = Stopwatch.GetTimestamp() - elapsedTicks;",
+            ReadMethodBlock(optionsSource, "internal void RestartTiming(long elapsedTicks)"));
     }
 
     /// <summary>

@@ -15,7 +15,117 @@ Generated from XML documentation for `Picket.Report`.
 - [GitleaksJsonReportWriter](#gitleaksjsonreportwriter) - Writes a Gitleaks-shaped JSON report with deterministic field ordering.
 - [GitleaksJunitReportWriter](#gitleaksjunitreportwriter) - Writes a Gitleaks-shaped JUnit XML report.
 - [GitleaksSarifReportWriter](#gitleakssarifreportwriter) - Writes a Gitleaks-shaped SARIF 2.1.0 report.
-- [GitleaksTemplateReportWriter](#gitleakstemplatereportwriter) - Writes Gitleaks template reports for common Go text/template report templates.
+- [GitleaksTemplateData](#gitleakstemplatedata) - Builds the []report.Finding value Gitleaks passes to report templates.
+- [GitleaksTemplateFunctions](#gitleakstemplatefunctions) - Holds the function map Gitleaks gives report templates: Sprig's TxtFuncMap without env, expandenv, and getHostByName.
+- [GitleaksTemplateReportWriter](#gitleakstemplatereportwriter) - Writes Gitleaks --report-format template reports with a port of Go's text/template and the Sprig function map Gitleaks 8.30.1 registers (report/template.go).
+- [GitleaksTemplateResult](#gitleakstemplateresult) - The outcome of executing a Gitleaks report template.
+- [GoAddress](#goaddress) - Hands out stable fake heap addresses for printing Go pointers, maps, and slices.
+- [GoBase32](#gobase32) - Go 1.24's base32.StdEncoding: padded RFC 4648 encoding, and decoding that drops \r and \n first and fails with Go's CorruptInputError text and the bytes decoded before the error.
+- [GoBase64](#gobase64) - Go 1.24's base64.StdEncoding: padded standard-alphabet encoding, and decoding that ignores \r and \n and fails with Go's CorruptInputError text and the bytes decoded before the error.
+- [GoBox](#gobox) - Holds the dynamic value of a Go interface value.
+- [GoCallException](#gocallexception) - Carries the error a Go function returned or the value it panicked with, formatted as Go's text/template reports it after recovering the call.
+- [GoConvert](#goconvert) - Reproduces Go's numeric conversions on amd64.
+- [GoCopyStructure](#gocopystructure) - Ports mitchellh/copystructure v1.2.0's Copy as Sprig's deepCopy uses it: a deep copy that leaves unexported struct fields zero and copies time.Time as is.
+- [GoDuration](#goduration) - Go 1.24's time.Duration methods and time.ParseDuration over nanoseconds.
+- [GoErrors](#goerrors) - Models Go error values created by errors.New.
+- [GoFatalException](#gofatalexception) - A Go fatal runtime error such as a stack overflow. Unlike a panic, text/template cannot recover it; the process ends with exit code 2.
+- [GoFmt](#gofmt) - Implements Go's fmt Sprint, Sprintln, and Sprintf over Go values.
+- [GoFmtSort](#gofmtsort) - Orders map entries as Go's internal/fmtsort does for printing and range.
+- [GoFuncBody](#gofuncbody) - Runs a Go function over converted arguments. Interface parameters receive the dynamic value, or an invalid value for nil. Returned errors and panics are thrown as .
+- [GoFuncSignature](#gofuncsignature) - Describes the parameters and results of a Go function or method.
+- [GoFunction](#gofunction) - A function a template can call: a Go func type plus its body.
+- [GoJsonIdentityComparer](#gojsonidentitycomparer) - Compares cycle-check keys: reference identity for maps and pointers, and backing array plus offset and length for slices, as Go keys slices by data pointer and length.
+- [GoKind](#gokind) - Mirrors Go's reflect.Kind for the template value model.
+- [GoLocation](#golocation) - A Go 1.24 *time.Location: a named set of zones and the transitions between them.
+- [GoLocationFileResult](#golocationfileresult) - The outcome of reading time zone data, distinguishing a missing file, which Go skips, from other errors.
+- [GoLocationLoader](#golocationloader) - Finds and reads TZif data the way Go 1.24's time.LoadLocation and Unix initLocal do.
+- [GoLocationLookup](#golocationlookup) - The zone in effect at an instant, as Go's Location.lookup returns it.
+- [GoLocationRule](#golocationrule) - A POSIX TZ string transition rule, as Go's tzsetRule parses it.
+- [GoLocationRuleKind](#golocationrulekind) - The kind of a POSIX TZ string transition rule.
+- [GoLocationTransition](#golocationtransition) - One transition of a Go time.Location: the Unix second at which a zone takes effect.
+- [GoLocationTzset](#golocationtzset) - Evaluates the POSIX TZ string that a TZif file's footer carries for instants after its last transition, as Go 1.24's tzset does (src/time/zoneinfo.go).
+- [GoLocationWindows](#golocationwindows) - Initializes time.Local on Windows as Go 1.24's initLocalFromTZI does (src/time/zoneinfo_windows.go).
+- [GoLocationWindowsAbbreviations](#golocationwindowsabbreviations) - The Windows time zone abbreviations Go 1.24 uses for time.Local on Windows, keyed by the English standard time name (src/time/zoneinfo_abbrs_windows.go, generated from CLDR windowsZones.xml).
+- [GoLocationWindowsSystemTime](#golocationwindowssystemtime) - The fields of a Windows SYSTEMTIME transition date that Go reads for time.Local.
+- [GoLocationZone](#golocationzone) - One zone of a Go time.Location: an abbreviation, an offset, and whether it is daylight saving time.
+- [GoMap](#gomap) - Holds a Go map. Entries keep insertion order; Go's iteration order is random.
+- [GoMath](#gomath) - Ports the pure-Go math functions amd64 uses, where results can differ from the .NET runtime's in the last bit.
+- [GoMergo](#gomergo) - Ports dario.cat/mergo v1.0.1's Merge and MergeWithOverwrite for the map[string]interface{} destinations Sprig passes.
+- [GoMergoLocation](#gomergolocation) - A settable location mergo can store into, as a settable reflect.Value is.
+- [GoMethod](#gomethod) - Describes a method of a Go named type.
+- [GoMethodCaller](#gomethodcaller) - Calls Go methods with reflect's receiver adjustments.
+- [GoOpaqueZero](#goopaquezero) - Registers zero values for opaque struct types such as time.Time.
+- [GoPem](#gopem) - Go's encoding/pemDecode and Encode, byte for byte.
+- [GoPemBlock](#gopemblock) - A block decoded by Go's pem.Decode: its type and its base64-decoded bytes.
+- [GoPointer](#gopointer) - Holds a non-nil Go pointer.
+- [GoShopspringDecimal](#goshopspringdecimal) - A decimal Coefficient * 10^Exponent with the arithmetic of github.com/shopspring/decimal v1.4.0 that Sprig's addf, subf, mulf, and divf use, so results and panics match Go exactly.
+- [GoShopspringDecimalPanicException](#goshopspringdecimalpanicexception) - A panic raised by , carrying the text of the panic value that github.com/shopspring/decimal v1.4.0 raises, such as decimal division by 0.
+- [GoSlice](#goslice) - Holds a Go slice or array: a window over a shared backing array.
+- [GoStackGuard](#gostackguard) - Stops runaway recursion the way Go's goroutine stack limit does, without overflowing the .NET stack. Templates execute on a thread whose stack holds about as many nested values as a goroutine stack does, so recursion stops when that stack is nearly exhausted rather than at a fixed depth.
+- [GoStrings](#gostrings) - Functions from Go 1.24's strings package that Sprig template functions map to or call.
+- [GoStringsPath](#gostringspath) - Functions from Go 1.24's path package, which Sprig exposes as base, dir, clean, ext, and isAbs.
+- [GoStruct](#gostruct) - Holds the field values of a Go struct value.
+- [GoStructField](#gostructfield) - Describes one field of a Go struct type.
+- [GoTemplate](#gotemplate) - A parsed Go text/template with its associated templates and functions.
+- [GoTemplateBasicKind](#gotemplatebasickind) - Names the basic kinds text/template's comparison functions group values into (funcs.go basicKind).
+- [GoTemplateBuiltins](#gotemplatebuiltins) - Ports text/template's builtin functions.
+- [GoTemplateComplexScanner](#gotemplatecomplexscanner) - Scans a complex literal the way fmt.Sscan does for a *complex128 operand.
+- [GoTemplateException](#gotemplateexception) - Carries a Go text/template parse or execution error.
+- [GoTemplateExecutor](#gotemplateexecutor) - Ports Go 1.24's text/template execution state.
+- [GoTemplateItem](#gotemplateitem) - Mirrors a text/template lexer item.
+- [GoTemplateItemType](#gotemplateitemtype) - Mirrors text/template/parse itemType.
+- [GoTemplateLexer](#gotemplatelexer) - Ports Go 1.24's text/template/parse lexer over template bytes.
+- [GoTemplateLexerState](#gotemplatelexerstate) - Names the states of the text/template lexer (lex.go stateFn).
+- [GoTemplateNode](#gotemplatenode) - One node of a parsed Go text/template tree. A single class holds every node kind; selects which members are meaningful.
+- [GoTemplateNodeType](#gotemplatenodetype) - Mirrors text/template/parse NodeType.
+- [GoTemplateTree](#gotemplatetree) - Ports Go 1.24's text/template/parse Tree and parser.
+- [GoTemplateVariable](#gotemplatevariable) - One entry of the template executor's variable stack.
+- [GoTemplateWalkResult](#gotemplatewalkresult) - Signals break and continue out of a template walk, as Go's walk panics do.
+- [GoTime](#gotime) - A Go 1.24 time.Time: wall-clock seconds and nanoseconds, a location, and the optional monotonic clock reading that carries.
+- [GoTimeCalendar](#gotimecalendar) - The proleptic Gregorian calendar arithmetic of Go 1.24's time package, over its unsigned "absolute" day count.
+- [GoTimeFormatter](#gotimeformatter) - Go 1.24's layout tokenizer and Time.Format (src/time/format.go, src/time/format_rfc3339.go).
+- [GoTimeNames](#gotimenames) - Go 1.24's month and weekday names and the String methods of time.Month and time.Weekday.
+- [GoTimePanicException](#gotimepanicexception) - A Go time package panic, such as passing a nil location to Time.In; Go's text/template reports the panic value as the call's error.
+- [GoTimeParser](#gotimeparser) - Go 1.24's time.Parse and time.ParseInLocation, including the RFC 3339 fast path and the exact *time.ParseError messages (src/time/format.go, src/time/format_rfc3339.go).
+- [GoTimeZoneDataReader](#gotimezonedatareader) - Reads big-endian TZif fields the way Go's dataIO does: a short read empties the reader and marks it failed.
+- [GoType](#gotype) - Describes a Go type well enough to reproduce reflect, text/template, and fmt behavior for the values a Gitleaks report template can reach.
+- [GoUrl](#gourl) - A parsed URL with the fields and methods of Go 1.24's url.URL, so that parsing, error text, and reassembly match Go byte for byte.
+- [GoUrlEncodingMode](#gourlencodingmode) - The URL component whose escaping rules apply, as Go's net/url distinguishes them.
+- [GoUrlEscaping](#gourlescaping) - Percent-escaping and unescaping that follow Go 1.24's net/url byte for byte, including its EscapeError and InvalidHostError text.
+- [GoUrlIPLiteral](#gourlipliteral) - Validates the bracketed host of a URL the way Go 1.24's net/url does: the unescaped text must parse with netip.ParseAddr and must not be an IPv4 address.
+- [GoUrlUserinfo](#gourluserinfo) - The user name and optional password of a URL, as Go's *url.Userinfo holds them.
+- [GoValue](#govalue) - Mirrors reflect.Value for the template engine: a typed Go value plus the addressability and read-only flags reflect tracks.
+- [GoValueEquality](#govalueequality) - Implements Go's == on interface values and reflect.DeepEqual.
+- [GoValueFlags](#govalueflags) - Mirrors the reflect.Value flags that change text/template and fmt behavior.
+- [GoValueKeyComparer](#govaluekeycomparer) - Compares Go map keys with Go's == semantics.
+- [GoX509Asn1](#gox509asn1) - Go's encoding/asn1.Unmarshal for the field types in , with Go's parsing rules and error text.
+- [GoX509Asn1Field](#gox509asn1field) - A Go struct field (or top-level value) for the emulated encoding/asn1.Unmarshal: its type and its asn1:"..." tag parameters.
+- [GoX509Asn1Kind](#gox509asn1kind) - The Go field types the emulated encoding/asn1.Unmarshal fills for the structures x509 and Sprig parse.
+- [GoX509Asn1Schemas](#gox509asn1schemas) - The Go structures that crypto/x509 and Sprig unmarshal private keys into, described for .
+- [GoX509Asn1TagAndLength](#gox509asn1tagandlength) - An element header parsed by Go's encoding/asn1 (its unexported tagAndLength).
+- [GoX509Asn1Value](#gox509asn1value) - A value filled by the emulated encoding/asn1.Unmarshal. Unset fields keep Go's zero values.
+- [GoX509BigMath](#gox509bigmath) - Integer helpers with the semantics of Go's math/big and of the limb-based checks in crypto/internal/fips140/bigmod (64-bit limbs, as on the platforms Gitleaks ships for).
+- [GoX509ByteString](#gox509bytestring) - A reader over DER bytes with the semantics of golang.org/x/crypto/cryptobyte.String, which Go's crypto/x509 certificate parser uses: each read reports success and advances past what it consumed.
+- [GoX509Certificate](#gox509certificate) - The fields of a certificate parsed by x509.ParseCertificate that x509.CreateCertificate reads from a parent certificate.
+- [GoX509CertificateBuilder](#gox509certificatebuilder) - Go 1.24's x509.CreateCertificate for the templates Sprig builds, producing the same DER structure, extension order, and error text.
+- [GoX509CertificateParser](#gox509certificateparser) - Go 1.24's x509.ParseCertificate, which validates the whole certificate structure and the extensions it understands, with Go's error text.
+- [GoX509CertificateTemplate](#gox509certificatetemplate) - The x509.Certificate template Sprig's getBaseCertTemplate builds: a random serial number, a subject with only a common name, the validity period, server and client authentication, valid basic constraints, and the requested DNS names and IP addresses.
+- [GoX509Curve](#gox509curve) - A NIST prime curve (y^2 = x^3 - 3x + b) with the affine point semantics of Go's crypto/elliptic, where (0, 0) stands for the point at infinity, and ECDSA signing.
+- [GoX509Der](#gox509der) - DER encoders that produce the bytes Go's encoding/asn1.Marshal produces for the values x509 marshals.
+- [GoX509Ed25519](#gox509ed25519) - Ed25519 (RFC 8032) key derivation and signing, matching Go's crypto/ed25519 byte for byte.
+- [GoX509EdwardsPoint](#gox509edwardspoint) - A point on edwards25519 in extended coordinates (x = X/Z, y = Y/Z, T = XY/Z).
+- [GoX509Exception](#gox509exception) - An error value returned by an emulated Go crypto, encoding/asn1, or encoding/pem function.
+- [GoX509JacobianPoint](#gox509jacobianpoint) - A point in Jacobian coordinates on a ; Z = 0 is infinity.
+- [GoX509KeyGenerator](#gox509keygenerator) - The key generation Sprig's genPrivateKey and certificate functions perform: RSA, DSA with L = 2048 and N = 256 parameters, ECDSA on P-256, and Ed25519, following the Go generators' structure.
+- [GoX509KeyKind](#gox509keykind) - The Go key types Sprig's crypto functions can produce or parse.
+- [GoX509KeyParser](#gox509keyparser) - Go's x509.ParsePKCS1PrivateKey, x509.ParseECPrivateKey, and x509.ParsePKCS8PrivateKey, plus Sprig's DSA key decoding, with Go's error text.
+- [GoX509NetIP](#gox509netip) - Go's netip.ParseAddr and net.ParseIP, with netip's error text.
+- [GoX509PrivateKey](#gox509privatekey) - A private key of one of the Go types Sprig handles, with the operations x509.CreateCertificate and Sprig's pemBlockForKey perform on it.
+- [GoX509PublicKey](#gox509publickey) - A public key as Go's crypto/x509 represents it after parsing or deriving it from a private key.
+- [GoX509RsaPrivateKey](#gox509rsaprivatekey) - An RSA private key with the validation, PKCS #1 marshaling, and PKCS #1 v1.5 signing of Go 1.24's crypto/rsa (including its FIPS 140-3 key checks).
+- [GoX509Time](#gox509time) - The UTCTime and GeneralizedTime contents cryptobyte's ReadASN1UTCTime and ReadASN1GeneralizedTime accept.
+- [GoX509UriParser](#gox509uriparser) - The parts of Go's net/url.Parse that decide whether a URI is accepted and what its host is, with net/url's error text. crypto/x509 uses it for URI subject alternative names.
+- [GoX509UriParserMode](#gox509uriparsermode) - The part of a URI the X.509 URI parser unescapes, as in the encoding modes of Go's net/url package.
 - [PicketCsvReportWriter](#picketcsvreportwriter) - Writes Picket-native CSV reports with stable finding metadata columns.
 - [PicketGitLabCodeQualityReportWriter](#picketgitlabcodequalityreportwriter) - Writes Picket findings as a GitLab Code Quality report.
 - [PicketHtmlReportWriter](#pickethtmlreportwriter) - Writes self-contained Picket-native HTML reports.
@@ -28,6 +138,43 @@ Generated from XML documentation for `Picket.Report`.
 - [ReportFindingSummary](#reportfindingsummary) - Represents the non-secret fields needed to triage a report finding.
 - [ReportSummary](#reportsummary) - Represents a non-secret summary of a secrets report.
 - [ReportSummaryReader](#reportsummaryreader) - Reads non-secret summaries from Picket, Gitleaks, and SARIF report files.
+- [SprigCrypto](#sprigcrypto) - Sprig v3.3.0's crypto template functions (crypto.go) as Gitleaks 8.30.1 runs them: the same output bytes for deterministic functions, the same structures for random ones, and the same error and panic text.
+- [SprigCryptoBase64](#sprigcryptobase64) - Go's encoding/base64 standard encoding (with padding), decoded the way Encoding.Decode does it: \r and \n are skipped, unused trailing bits are ignored, and an error reports the offset of the first offending input byte as illegal base64 data at input byte N.
+- [SprigCryptoBcrypt](#sprigcryptobcrypt) - bcrypt hashing as golang.org/x/crypto/bcrypt.GenerateFromPassword performs it: version 2a, a random 16-byte salt, and bcrypt's own base64 alphabet without padding.
+- [SprigCryptoBlowfish](#sprigcryptoblowfish) - The Blowfish cipher state with the salted key schedule bcrypt uses, matching golang.org/x/crypto/blowfish.
+- [SprigCryptoBlowfishTables](#sprigcryptoblowfishtables) - The initial Blowfish state: the first 1042 32-bit words of the fractional part of pi in hexadecimal, as the 18-word P-array followed by the four 256-word S-boxes.
+- [SprigCryptoCertificate](#sprigcryptocertificate) - Sprig's certificate struct: a PEM-encoded certificate and its PEM-encoded private key.
+- [SprigCryptoException](#sprigcryptoexception) - The failure of a Sprig crypto template function: either the error value the Go function returns or a Go panic raised inside it.
+- [SprigCryptoFunctions](#sprigcryptofunctions) - Registers Sprig v3.3.0's crypto functions (crypto.go) and its certificate struct type.
+- [SprigCryptoListItem](#sprigcryptolistitem) - One element of the []interface{} list Sprig's certificate functions take for IP addresses and alternate DNS names.
+- [SprigCryptoMasterPassword](#sprigcryptomasterpassword) - Sprig's derivePassword: the Master Password algorithm (scrypt over the user name, HMAC-SHA256 over the site name and counter, then a password template chosen by the HMAC seed).
+- [SprigCryptoPrivateKeyPem](#sprigcryptoprivatekeypem) - Sprig's parsePrivateKeyPEM: decodes the first PEM block and parses it by block type.
+- [SprigCryptoScrypt](#sprigcryptoscrypt) - The scrypt key derivation function (RFC 7914) as golang.org/x/crypto/scrypt.Key computes it.
+- [SprigCryptoText](#sprigcryptotext) - Byte-string helpers for building the Go strings Sprig's crypto functions return.
+- [SprigDate](#sprigdate) - The date functions of Sprig v3.3.0 (date.go) that Gitleaks report templates can call.
+- [SprigDateFunctions](#sprigdatefunctions) - Registers Sprig v3.3.0's date.go functions.
+- [SprigDefaultFunctions](#sprigdefaultfunctions) - Ports Sprig v3.3.0's defaults.go and reflect.go functions, plus fail and hello.
+- [SprigDictFunctions](#sprigdictfunctions) - Ports Sprig v3.3.0's dict.go functions.
+- [SprigFunctions](#sprigfunctions) - Builds Sprig v3.3.0's text function map.
+- [SprigGoPanicException](#spriggopanicexception) - A Go panic raised by a Go library or Sprig template function.
+- [SprigGoutils](#spriggoutils) - String functions from github.com/Masterminds/goutils v1.1.1 that Sprig v3.3.0 calls.
+- [SprigJsonEncodeState](#sprigjsonencodestate) - Tracks encoding/json's pointer depth and cycle set while building nodes.
+- [SprigJsonFunctions](#sprigjsonfunctions) - Ports Sprig v3.3.0's JSON functions over encoding/json's reflection rules for the template value model.
+- [SprigJsonStyle](#sprigjsonstyle) - Selects which encoding/json entry point a Sprig JSON function uses.
+- [SprigListFunctions](#spriglistfunctions) - Ports Sprig v3.3.0's list.go functions.
+- [SprigNumericFunctions](#sprignumericfunctions) - Ports Sprig v3.3.0's numeric functions.
+- [SprigRegexFunctions](#sprigregexfunctions) - Registers Sprig v3.3.0's regex functions (regex.go), which call Go's regexp package through .
+- [SprigSemverConstraint](#sprigsemverconstraint) - One comparison in a , matching Go semver's unexported constraint.
+- [SprigSemverConstraints](#sprigsemverconstraints) - Version constraints from github.com/Masterminds/semver/v3 v3.3.0, which Sprig's semverCompare parses with semver.NewConstraint and checks with Constraints.Check.
+- [SprigSemverType](#sprigsemvertype) - Models Masterminds semver v3.3.0's Version as a Go struct with its methods, so templates can print and call it as Go does.
+- [SprigSemverVersion](#sprigsemverversion) - A semantic version from github.com/Masterminds/semver/v3 v3.3.0, which Sprig's semver function returns as a *semver.Version.
+- [SprigStringFunctions](#sprigstringfunctions) - Registers Sprig v3.3.0's string, path, encoding, URL, uuid, and semver functions.
+- [SprigStrings](#sprigstrings) - Sprig v3.3.0 string template functions, with Sprig's argument order, as Gitleaks 8.30.1 registers them from sprig.TxtFuncMap().
+- [SprigTimeType](#sprigtimetype) - Models Go's time.Time, time.Duration, time.Month, time.Weekday, and *time.Location as Go values with their template-callable methods.
+- [SprigUrlFunctions](#sprigurlfunctions) - Ports Sprig v3.3.0's url.go functions.
+- [SprigUuid](#spriguuid) - Random UUIDs from github.com/google/uuid v1.6.0, which Sprig's uuidv4 function formats with uuid.New().String().
+- [SprigValues](#sprigvalues) - Shared value helpers for the Sprig functions: types, strval, and the spf13/cast conversions Sprig uses.
+- [SprigXstrings](#sprigxstrings) - String functions from github.com/huandu/xstrings v1.5.0 that Sprig v3.3.0 maps to shuffle, snakecase, camelcase, and kebabcase.
 
 ## GitleaksCsvReportWriter
 
@@ -51,6 +198,7 @@ Applies Gitleaks-compatible finding redaction before reports are written.
 - `Redact(Finding finding, int redactionPercent, bool requirePartialMask)` - Redacts a finding secret using the supplied percentage.
 - `Redact(IReadOnlyList<Finding> findings, int redactionPercent)` - Redacts secrets in each finding using the supplied percentage.
 - `Redact(IReadOnlyList<Finding> findings, int redactionPercent, bool requirePartialMask)` - Redacts secrets in each finding using the supplied percentage.
+- `RedactSecret(string secret, int redactionPercent)` - Redacts one secret value as Gitleaks redacts a finding's secret.
 
 ## GitleaksJsonReportWriter
 
@@ -82,15 +230,2221 @@ Writes a Gitleaks-shaped SARIF 2.1.0 report.
 
 - `Write(IReadOnlyList<Finding> findings, IReadOnlyList<SecretRule> rules)` - Writes findings and ordered rules to a UTF-8 SARIF JSON string.
 
+## GitleaksTemplateData
+
+`Picket.Report.GitleaksTemplateData`
+
+Builds the []report.Finding value Gitleaks passes to report templates.
+
+### Methods
+
+- `Create(IReadOnlyList<Finding>)` - Builds the template data. Findings of the same rule without decoding share one Tags backing array, as they share the rule's slice in Gitleaks.
+
+### Properties
+
+- `CommitInfoType` - Gets the sources.CommitInfo struct type.
+- `FindingType` - Gets the report.Finding struct type.
+- `FindingsType` - Gets the []report.Finding type.
+- `FragmentType` - Gets the sources.Fragment struct type.
+- `RemoteInfoType` - Gets the sources.RemoteInfo struct type.
+- `RequiredFindingType` - Gets the report.RequiredFinding struct type.
+
+## GitleaksTemplateFunctions
+
+`Picket.Report.GitleaksTemplateFunctions`
+
+Holds the function map Gitleaks gives report templates: Sprig's TxtFuncMap without env, expandenv, and getHostByName.
+
+### Methods
+
+- `ParseTemplate(byte[])` - Parses template text as Gitleaks' NewTemplateReporter does.
+
+### Properties
+
+- `Functions` - Gets the functions by name.
+
 ## GitleaksTemplateReportWriter
 
 `Picket.Report.GitleaksTemplateReportWriter`
 
-Writes Gitleaks template reports for common Go text/template report templates.
+Writes Gitleaks --report-format template reports with a port of Go's text/template and the Sprig function map Gitleaks 8.30.1 registers (report/template.go).
 
 ### Methods
 
-- `Write(IReadOnlyList<Finding> findings, string templateText)` - Renders findings with a Gitleaks-compatible template.
+- `Execute(IReadOnlyList<Finding> findings)` - Executes the template over findings.
+- `Execute(IReadOnlyList<Finding> findings, int maxStackSize)` - Executes the template over findings on a thread with the given stack size.
+- `TryCreate(byte[] templateText, out GitleaksTemplateReportWriter writer, out string error)` - Parses template text as Gitleaks' NewTemplateReporter does.
+- `Write(IReadOnlyList<Finding> findings, string templateText)` - Parses and executes a template, throwing on failure.
+
+## GitleaksTemplateResult
+
+`Picket.Report.GitleaksTemplateResult`
+
+The outcome of executing a Gitleaks report template.
+
+### Constructors
+
+- `GitleaksTemplateResult(string Output, string Error, bool IsFatal)` - The outcome of executing a Gitleaks report template.
+
+### Properties
+
+- `Error` - The Go execution error text, or on success.
+- `IsFatal` - Whether the error is a Go fatal runtime error, such as a stack overflow, that ends Gitleaks with exit code 2 instead of a logged error.
+- `Output` - The text written before execution stopped, in the byte convention.
+
+## GoAddress
+
+`Picket.Report.GoAddress`
+
+Hands out stable fake heap addresses for printing Go pointers, maps, and slices.
+
+### Methods
+
+- `Next()` - Gets the next fake address.
+
+## GoBase32
+
+`Picket.Report.GoBase32`
+
+Go 1.24's base32.StdEncoding: padded RFC 4648 encoding, and decoding that drops \r and \n first and fails with Go's CorruptInputError text and the bytes decoded before the error.
+
+### Methods
+
+- `EncodeToString(ReadOnlySpan<byte> source)` - Encodes bytes, as StdEncoding.EncodeToString does.
+- `TryDecodeString(ReadOnlySpan<byte> source, out byte[] data, out byte[] error)` - Decodes a string, as StdEncoding.DecodeString does.
+
+## GoBase64
+
+`Picket.Report.GoBase64`
+
+Go 1.24's base64.StdEncoding: padded standard-alphabet encoding, and decoding that ignores \r and \n and fails with Go's CorruptInputError text and the bytes decoded before the error.
+
+### Methods
+
+- `EncodeToString(ReadOnlySpan<byte> source)` - Encodes bytes, as StdEncoding.EncodeToString does.
+- `TryDecodeString(ReadOnlySpan<byte> source, out byte[] data, out byte[] error)` - Decodes a string, as StdEncoding.DecodeString does.
+
+## GoBox
+
+`Picket.Report.GoBox`
+
+Holds the dynamic value of a Go interface value.
+
+### Constructors
+
+- `GoBox(GoValue)` - Holds the dynamic value of a Go interface value.
+
+### Properties
+
+- `Value` - Gets the dynamic value, or an invalid value for a nil interface.
+
+## GoCallException
+
+`Picket.Report.GoCallException`
+
+Carries the error a Go function returned or the value it panicked with, formatted as Go's text/template reports it after recovering the call.
+
+### Constructors
+
+- `GoCallException(byte[])` - Initializes a new instance of the class from Go string bytes.
+- `GoCallException(string)` - Initializes a new instance of the class.
+
+### Properties
+
+- `GoMessage` - Gets the error text as Go string bytes.
+
+## GoConvert
+
+`Picket.Report.GoConvert`
+
+Reproduces Go's numeric conversions on amd64.
+
+### Methods
+
+- `Float64ToInt64(double)` - Converts like Go's int64(f) on amd64: NaN and out-of-range values give math.MinInt64.
+- `Float64ToUint64(double)` - Converts like Go's uint64(f) on amd64.
+
+## GoCopyStructure
+
+`Picket.Report.GoCopyStructure`
+
+Ports mitchellh/copystructure v1.2.0's Copy as Sprig's deepCopy uses it: a deep copy that leaves unexported struct fields zero and copies time.Time as is.
+
+### Methods
+
+- `Copy(GoValue)` - Copies a dynamic value. A nil argument panics as copystructure does.
+
+## GoDuration
+
+`Picket.Report.GoDuration`
+
+Go 1.24's time.Duration methods and time.ParseDuration over nanoseconds.
+
+### Methods
+
+- `Abs(long d)` - Gets the absolute value; the minimum duration maps to the maximum.
+- `Format(Span<byte> buffer, long d)` - Writes a duration right-aligned into a 32-byte buffer, as Go's Duration.format does.
+- `Hours(long d)` - Gets the hours as a floating-point number, as Go computes it.
+- `LessThanHalf(long x, long y)` - Reports whether x + x < y as unsigned values, as Go's lessThanHalf does.
+- `Microseconds(long d)` - Gets the whole microseconds, truncated toward zero.
+- `Milliseconds(long d)` - Gets the whole milliseconds, truncated toward zero.
+- `Minutes(long d)` - Gets the minutes as a floating-point number, as Go computes it.
+- `Nanoseconds(long d)` - Gets the nanoseconds.
+- `Round(long d, long m)` - Rounds halfway values away from zero to a multiple of , saturating, as Go does.
+- `Seconds(long d)` - Gets the seconds as a floating-point number, as Go computes it.
+- `String(long d)` - Formats a duration as Go's Duration.String does, such as 72h3m0.5s.
+- `Truncate(long d, long m)` - Rounds toward zero to a multiple of ; returns when is not positive.
+- `TryParse(ReadOnlySpan<byte> value, out long result, out byte[] error)` - Parses a duration such as 1h15m30.5s, as Go's time.ParseDuration does.
+
+### Fields
+
+- `Hour` - One hour.
+- `MaxDuration` - The largest duration.
+- `Microsecond` - One microsecond.
+- `Millisecond` - One millisecond.
+- `MinDuration` - The smallest duration.
+- `Minute` - One minute.
+- `Nanosecond` - One nanosecond.
+- `Second` - One second.
+
+## GoErrors
+
+`Picket.Report.GoErrors`
+
+Models Go error values created by errors.New.
+
+### Methods
+
+- `New(byte[])` - Creates the *errors.errorString errors.New returns.
+
+### Properties
+
+- `ErrorStringType` - Gets the errors.errorString struct type.
+- `Nil` - Creates a nil error interface value.
+
+## GoFatalException
+
+`Picket.Report.GoFatalException`
+
+A Go fatal runtime error such as a stack overflow. Unlike a panic, text/template cannot recover it; the process ends with exit code 2.
+
+### Constructors
+
+- `GoFatalException(string)` - A Go fatal runtime error such as a stack overflow. Unlike a panic, text/template cannot recover it; the process ends with exit code 2.
+
+## GoFmt
+
+`Picket.Report.GoFmt`
+
+Implements Go's fmt Sprint, Sprintln, and Sprintf over Go values.
+
+### Methods
+
+- `FormatValue(GoValue)` - Formats one value like fmt.Sprintf("%v", value).
+- `Sprint(GoValue[])` - Formats like fmt.Sprint.
+- `Sprintf(ReadOnlySpan<byte>, GoValue[])` - Formats like fmt.Sprintf.
+- `Sprintln(GoValue[])` - Formats like fmt.Sprintln.
+
+## GoFmtSort
+
+`Picket.Report.GoFmtSort`
+
+Orders map entries as Go's internal/fmtsort does for printing and range.
+
+### Methods
+
+- `Compare(GoValue, GoValue)` - Compares two keys of the same map.
+- `Sort(GoValue)` - Returns the map entries sorted by key.
+
+## GoFuncBody
+
+`Picket.Report.GoFuncBody`
+
+Runs a Go function over converted arguments. Interface parameters receive the dynamic value, or an invalid value for nil. Returned errors and panics are thrown as .
+
+## GoFuncSignature
+
+`Picket.Report.GoFuncSignature`
+
+Describes the parameters and results of a Go function or method.
+
+### Constructors
+
+- `GoFuncSignature(GoType[], bool, GoType[])` - Describes the parameters and results of a Go function or method.
+
+### Methods
+
+- `Describe()` - Gets the Go spelling of the signature after the func keyword.
+
+### Properties
+
+- `IsVariadic` - Gets a value indicating whether the last parameter is variadic.
+- `Parameters` - Gets the parameter types. A variadic signature ends with a slice type.
+- `Results` - Gets the result types.
+
+## GoFunction
+
+`Picket.Report.GoFunction`
+
+A function a template can call: a Go func type plus its body.
+
+### Constructors
+
+- `GoFunction(string, GoFuncSignature, GoFuncBody)` - A function a template can call: a Go func type plus its body.
+
+### Properties
+
+- `Body` - Gets the function body.
+- `Name` - Gets the function name in the function map.
+- `Signature` - Gets the function signature.
+- `Type` - Gets the Go func type.
+
+## GoJsonIdentityComparer
+
+`Picket.Report.GoJsonIdentityComparer`
+
+Compares cycle-check keys: reference identity for maps and pointers, and backing array plus offset and length for slices, as Go keys slices by data pointer and length.
+
+### Methods
+
+- `Equals(object, object)`
+- `GetHashCode(object)`
+
+## GoKind
+
+`Picket.Report.GoKind`
+
+Mirrors Go's reflect.Kind for the template value model.
+
+## GoLocation
+
+`Picket.Report.GoLocation`
+
+A Go 1.24 *time.Location: a named set of zones and the transitions between them.
+
+### Methods
+
+- `CopyFrom(GoLocation other, byte[] name)` - Copies another location into this one, as Go's localLoc = *z does.
+- `CreateUnixLocal(string tz)` - Creates a location initialized the way Go initializes time.Local on Unix for a TZ value.
+- `FixedZone(ReadOnlySpan<byte> name, int offset)` - Creates a location with one fixed offset, as Go's time.FixedZone does.
+- `InitializeLocalForTesting(GoLocation zone)` - Makes a copy of a zone named Local, as Go's time.Local is when /etc/localtime holds that zone. Tests call it once, before any test runs, to replay Go output captured in a known zone on any machine.
+- `Lookup(long sec)` - Gets the zone in effect at a Unix second, as Go's Location.lookup does.
+- `NameSpan()` - Gets the raw name bytes without copying.
+- `ParseTZData(ReadOnlySpan<byte> name, ReadOnlySpan<byte> data)` - Parses TZif data into a location, or returns for malformed data.
+- `SetName(byte[] name)` - Sets the name only, as Go's fallback localLoc.name = "UTC" does.
+#### `SetZones(...)`
+
+```csharp
+SetZones(
+    byte[] name,
+    GoLocationZone[] zones,
+    GoLocationTransition[] transitions,
+    GoLocationZone cacheZone
+)
+```
+
+Fills this location with zones and transitions computed outside TZif data (Windows).
+
+- `String()` - Returns the location name, as Go's Location.String does.
+- `String(GoLocation location)` - Returns the name of a possibly nil location; Go treats a nil *Location as UTC.
+- `ToString()` - Returns the location name as text.
+- `TryLoad(ReadOnlySpan<byte> name, out GoLocation location, out byte[] error)` - Loads a location by name, as Go's time.LoadLocation does.
+#### `TryLoadFromTZData(...)`
+
+```csharp
+TryLoadFromTZData(
+    ReadOnlySpan<byte> name,
+    ReadOnlySpan<byte> data,
+    out GoLocation location,
+    out byte[] error
+)
+```
+
+Parses TZif data, as Go's time.LoadLocationFromTZData does.
+
+- `TryLookupName(ReadOnlySpan<byte> name, long unix, out int offset)` - Gets the offset of a zone abbreviation near an instant, as Go's Location.lookupName does.
+
+### Properties
+
+- `InvalidLocationNameError` - Gets the error text Go's LoadLocation returns for names with .. or a leading slash.
+- `Local` - Gets Go's time.Local, initialized on first use.
+- `MalformedDataError` - Gets the error text Go's LoadLocationFromTZData returns for malformed data.
+- `Utc` - Gets Go's time.UTC.
+
+## GoLocationFileResult
+
+`Picket.Report.GoLocationFileResult`
+
+The outcome of reading time zone data, distinguishing a missing file, which Go skips, from other errors.
+
+### Fields
+
+- `Error` - Another error occurred.
+- `NotFound` - The file does not exist (ENOENT).
+- `Success` - The data was read.
+
+## GoLocationLoader
+
+`Picket.Report.GoLocationLoader`
+
+Finds and reads TZif data the way Go 1.24's time.LoadLocation and Unix initLocal do.
+
+### Methods
+
+- `InitializeUnixLocal(GoLocation target, string tz)` - Initializes a location as Go's Unix initLocal initializes time.Local.
+- `TryLoadLocation(ReadOnlySpan<byte> name, out GoLocation location, out byte[] error)` - Loads a location by name, as Go's time.LoadLocation does.
+
+### Properties
+
+- `PlatformZoneSources` - Gets the platform directories Go searches.
+
+## GoLocationLookup
+
+`Picket.Report.GoLocationLookup`
+
+The zone in effect at an instant, as Go's Location.lookup returns it.
+
+### Constructors
+
+- `GoLocationLookup(byte[] Name, int Offset, long Start, long End, bool IsDst)` - The zone in effect at an instant, as Go's Location.lookup returns it.
+
+### Properties
+
+- `End` - The Unix second after the zone's period, or .
+- `IsDst` - Whether the zone is daylight saving time.
+- `Name` - The abbreviation bytes.
+- `Offset` - The offset in seconds east of UTC.
+- `Start` - The first Unix second of the zone's period, or .
+
+## GoLocationRule
+
+`Picket.Report.GoLocationRule`
+
+A POSIX TZ string transition rule, as Go's tzsetRule parses it.
+
+### Constructors
+
+- `GoLocationRule(GoLocationRuleKind Kind, long Day, long Week, long Month, long Time)` - A POSIX TZ string transition rule, as Go's tzsetRule parses it.
+
+### Properties
+
+- `Day` - The day, whose meaning depends on .
+- `Kind` - The rule kind.
+- `Month` - The month for .
+- `Time` - The local transition time in seconds.
+- `Week` - The week for .
+
+## GoLocationRuleKind
+
+`Picket.Report.GoLocationRuleKind`
+
+The kind of a POSIX TZ string transition rule.
+
+### Fields
+
+- `DayOfYear` - n: a zero-based day of the year that counts February 29.
+- `Julian` - Jn: a one-based day of the year that never counts February 29.
+- `MonthWeekDay` - Mm.w.d: weekday d of week w of month m.
+
+## GoLocationTransition
+
+`Picket.Report.GoLocationTransition`
+
+One transition of a Go time.Location: the Unix second at which a zone takes effect.
+
+### Constructors
+
+- `GoLocationTransition(long When, byte Index)` - One transition of a Go time.Location: the Unix second at which a zone takes effect.
+
+### Properties
+
+- `Index` - The index of the zone that takes effect.
+- `When` - The transition time in seconds since the Unix epoch.
+
+## GoLocationTzset
+
+`Picket.Report.GoLocationTzset`
+
+Evaluates the POSIX TZ string that a TZif file's footer carries for instants after its last transition, as Go 1.24's tzset does (src/time/zoneinfo.go).
+
+### Methods
+
+- `TryLookup(ReadOnlySpan<byte> value, long lastTransition, long sec, out GoLocationLookup result)` - Gets the zone in effect at under a TZ string.
+
+## GoLocationWindows
+
+`Picket.Report.GoLocationWindows`
+
+Initializes time.Local on Windows as Go 1.24's initLocalFromTZI does (src/time/zoneinfo_windows.go).
+
+### Methods
+
+#### `Initialize(...)`
+
+```csharp
+Initialize(
+    GoLocation target,
+    int bias,
+    int standardBias,
+    int daylightBias,
+    GoLocationWindowsSystemTime standardDate,
+    GoLocationWindowsSystemTime daylightDate,
+    byte[] standardAbbreviation,
+    byte[] daylightAbbreviation,
+    long year
+)
+```
+
+Fills a location from TIME_ZONE_INFORMATION fields.
+
+- `InitializeLocal(GoLocation target)` - Fills a location from the Windows time zone settings.
+
+## GoLocationWindowsAbbreviations
+
+`Picket.Report.GoLocationWindowsAbbreviations`
+
+The Windows time zone abbreviations Go 1.24 uses for time.Local on Windows, keyed by the English standard time name (src/time/zoneinfo_abbrs_windows.go, generated from CLDR windowsZones.xml).
+
+### Methods
+
+- `TryGet(string standardName, out string standard, out string daylight)` - Gets the standard and daylight abbreviations for an English Windows standard time name.
+
+## GoLocationWindowsSystemTime
+
+`Picket.Report.GoLocationWindowsSystemTime`
+
+The fields of a Windows SYSTEMTIME transition date that Go reads for time.Local.
+
+### Constructors
+
+- `GoLocationWindowsSystemTime(int Month, int DayOfWeek, int Day, int Hour, int Minute, int Second)` - The fields of a Windows SYSTEMTIME transition date that Go reads for time.Local.
+
+### Properties
+
+- `Day` - The week of the month, 1 through 5, where 5 means the last.
+- `DayOfWeek` - The weekday, 0 for Sunday.
+- `Hour` - The hour.
+- `Minute` - The minute.
+- `Month` - The month, or 0 when the zone has no daylight saving time.
+- `Second` - The second.
+
+## GoLocationZone
+
+`Picket.Report.GoLocationZone`
+
+One zone of a Go time.Location: an abbreviation, an offset, and whether it is daylight saving time.
+
+### Constructors
+
+- `GoLocationZone(byte[] name, int offset, bool isDst)` - One zone of a Go time.Location: an abbreviation, an offset, and whether it is daylight saving time.
+
+### Properties
+
+- `IsDst` - Gets whether the zone is daylight saving time.
+- `Name` - Gets the abbreviation bytes.
+- `Offset` - Gets the offset in seconds east of UTC.
+
+## GoMap
+
+`Picket.Report.GoMap`
+
+Holds a Go map. Entries keep insertion order; Go's iteration order is random.
+
+### Methods
+
+- `Create()` - Creates an empty map.
+- `Delete(GoValue)` - Removes a key if present.
+- `Entries()` - Gets the entries in insertion order.
+- `Set(GoValue, GoValue)` - Sets a key. Panics like Go when the map is nil.
+- `TryGetValue(GoValue, out GoValue)` - Looks up a key.
+
+### Properties
+
+- `Address` - Gets the fake address of the map header.
+- `Count` - Gets the number of entries.
+- `IsNil` - Gets a value indicating whether this is a nil map.
+- `Nil` - Gets the nil map.
+
+## GoMath
+
+`Picket.Report.GoMath`
+
+Ports the pure-Go math functions amd64 uses, where results can differ from the .NET runtime's in the last bit.
+
+### Methods
+
+- `Frexp(double)` - Mirrors math.Frexp.
+- `Ldexp(double, long)` - Mirrors math.Ldexp.
+- `Modf(double)` - Mirrors math.Modf.
+- `Pow(double, double)` - Mirrors math.Pow.
+
+## GoMergo
+
+`Picket.Report.GoMergo`
+
+Ports dario.cat/mergo v1.0.1's Merge and MergeWithOverwrite for the map[string]interface{} destinations Sprig passes.
+
+### Methods
+
+- `IsEmptyValue(GoValue)` - Mirrors mergo's isEmptyValue with dereferencing on.
+- `Merge(out GoValue, GoValue, bool)` - Merges src into dst. dst is replaced when it was a nil map. Returns mergo's error text, or null.
+- `ReflectIsNil(GoValue)` - Mirrors reflect.Value.IsNil, which panics for kinds that cannot be nil.
+
+## GoMergoLocation
+
+`Picket.Report.GoMergoLocation`
+
+A settable location mergo can store into, as a settable reflect.Value is.
+
+### Constructors
+
+- `GoMergoLocation(Action<GoValue>, object, int)` - A settable location mergo can store into, as a settable reflect.Value is.
+
+### Methods
+
+- `Copy(GoValue)` - Copies a value for assignment: structs and arrays are values in Go.
+- `Set(GoValue, GoValue)` - Stores a value as reflect.Value.Set does, checking assignability.
+
+### Properties
+
+- `Identity` - Gets the object that identifies the location for cycle checks.
+
+## GoMethod
+
+`Picket.Report.GoMethod`
+
+Describes a method of a Go named type.
+
+### Constructors
+
+- `GoMethod(string, bool, GoFuncSignature, Func<GoValue, GoValue[], GoValue>)` - Describes a method of a Go named type.
+
+### Properties
+
+- `Invoke` - Gets the method body. It receives the receiver value (the pointer for pointer receivers, the dereferenced value otherwise) and the arguments.
+- `Name` - Gets the method name.
+- `PointerReceiver` - Gets a value indicating whether the method has a pointer receiver.
+- `Signature` - Gets the method signature without the receiver.
+
+## GoMethodCaller
+
+`Picket.Report.GoMethodCaller`
+
+Calls Go methods with reflect's receiver adjustments.
+
+### Methods
+
+- `Call(GoValue, GoMethod, GoValue[])` - Calls a method from the method set of the receiver's type.
+- `TryCallStringMethod(GoValue, string, out byte[])` - Calls a String-like method with no parameters and a string result if the value's method set has it.
+
+### Fields
+
+- `NilDereference` - Gets the nil dereference runtime error text.
+
+## GoOpaqueZero
+
+`Picket.Report.GoOpaqueZero`
+
+Registers zero values for opaque struct types such as time.Time.
+
+### Methods
+
+- `Register(GoType, Func<GoValue>)` - Registers a zero value factory for an opaque type.
+- `TryGet(GoType, out GoValue)` - Gets the zero value of an opaque type.
+
+## GoPem
+
+`Picket.Report.GoPem`
+
+Go's encoding/pemDecode and Encode, byte for byte.
+
+### Methods
+
+- `Decode(ReadOnlySpan<byte> data)` - Decodes the first PEM block, as Go's pem.Decode does.
+- `Encode(string type, ReadOnlySpan<byte> bytes)` - Encodes a block without headers, as Go's pem.Encode does.
+
+## GoPemBlock
+
+`Picket.Report.GoPemBlock`
+
+A block decoded by Go's pem.Decode: its type and its base64-decoded bytes.
+
+### Constructors
+
+- `GoPemBlock(byte[] Type, byte[] Bytes)` - A block decoded by Go's pem.Decode: its type and its base64-decoded bytes.
+
+### Properties
+
+- `Bytes` - The decoded contents.
+- `Type` - The type from the -----BEGIN TYPE----- line, as bytes.
+
+## GoPointer
+
+`Picket.Report.GoPointer`
+
+Holds a non-nil Go pointer.
+
+### Constructors
+
+- `GoPointer(GoValue)` - Creates a pointer to a value.
+
+### Methods
+
+- `Assign(GoValue)` - Stores a new value at the pointed-to location, as *p = v does.
+- `FindOwner(GoValue)` - Finds the pointer whose target is this addressable value, so taking its address again yields the same pointer, as in Go.
+
+### Properties
+
+- `Address` - Gets the fake address used when printing the pointer.
+- `Target` - Gets the value the pointer points to.
+
+## GoShopspringDecimal
+
+`Picket.Report.GoShopspringDecimal`
+
+A decimal Coefficient * 10^Exponent with the arithmetic of github.com/shopspring/decimal v1.4.0 that Sprig's addf, subf, mulf, and divf use, so results and panics match Go exactly.
+
+### Constructors
+
+- `GoShopspringDecimal(BigInteger coefficient, int exponent)` - Creates a decimal from a coefficient and a power of ten.
+
+### Methods
+
+- `Abs()` - Returns the absolute value, as Abs does.
+- `Add(GoShopspringDecimal other)` - Returns this plus , as Add does.
+- `Cmp(GoShopspringDecimal other)` - Compares two decimals by value, as Cmp does.
+- `Div(GoShopspringDecimal other)` - Returns this divided by rounded to places, as Div does.
+- `DivRound(GoShopspringDecimal other, int precision)` - Returns this divided by rounded half away from zero to a multiple of 10^-precision, as DivRound does.
+- `FromFloat(double value)` - Converts a float to the decimal with its shortest round-trip digits, as decimal.NewFromFloat does.
+- `Mul(GoShopspringDecimal other)` - Returns this times , as Mul does.
+- `New(long value, int exponent)` - Creates value * 10^exponent, as decimal.New does.
+#### `QuoRem(...)`
+
+```csharp
+QuoRem(
+    GoShopspringDecimal other,
+    int precision,
+    out GoShopspringDecimal quotient,
+    out GoShopspringDecimal remainder
+)
+```
+
+Divides with remainder so that this = other * quotient + remainder with the quotient a multiple of 10^-precision, as QuoRem does.
+
+- `Sub(GoShopspringDecimal other)` - Returns this minus , as Sub does.
+- `ToFloat64(out bool exact)` - Returns the nearest float, rounding half to even, and whether it is exact, as Float64 does through big.Rat.Float64.
+
+### Properties
+
+- `Coefficient` - Gets the coefficient, as Coefficient returns it.
+- `Exponent` - Gets the power of ten, as Exponent returns it.
+
+### Fields
+
+- `DivisionPrecision` - The number of decimal places rounds to, as decimal.DivisionPrecision is by default.
+
+## GoShopspringDecimalPanicException
+
+`Picket.Report.GoShopspringDecimalPanicException`
+
+A panic raised by , carrying the text of the panic value that github.com/shopspring/decimal v1.4.0 raises, such as decimal division by 0.
+
+### Constructors
+
+- `GoShopspringDecimalPanicException(string message)` - Creates the exception.
+
+## GoSlice
+
+`Picket.Report.GoSlice`
+
+Holds a Go slice or array: a window over a shared backing array.
+
+### Methods
+
+- `Create(GoValue[])` - Creates a slice that owns the given elements.
+- `Create(GoValue[], int)` - Creates a slice with extra capacity.
+- `Reslice(int, int, int)` - Returns s[low:high:max] sharing the backing array.
+- `Set(int, GoValue)` - Sets an element in the shared backing array.
+- `ToArray()` - Copies the elements into a new array.
+
+### Properties
+
+- `Address` - Gets the fake address of the first element.
+- `Backing` - Gets the backing array.
+- `Capacity` - Gets the slice capacity.
+- `IsNil` - Gets a value indicating whether this is a nil slice.
+- `Item` - Gets an element.
+- `Length` - Gets the slice length.
+- `Nil` - Gets the nil slice.
+- `Offset` - Gets the index of the first element in the backing array.
+
+## GoStackGuard
+
+`Picket.Report.GoStackGuard`
+
+Stops runaway recursion the way Go's goroutine stack limit does, without overflowing the .NET stack. Templates execute on a thread whose stack holds about as many nested values as a goroutine stack does, so recursion stops when that stack is nearly exhausted rather than at a fixed depth.
+
+### Methods
+
+- `Enter()` - Throws with Go's stack overflow message when the current thread has too little stack left to recurse. The template writer gets its fatal result first, through , so it need not wait for the exception to unwind every level.
+
+### Fields
+
+- `StackOverflowMessage` - Go's fatal error text for a goroutine that outgrows its stack.
+
+## GoStrings
+
+`Picket.Report.GoStrings`
+
+Functions from Go 1.24's strings package that Sprig template functions map to or call.
+
+### Methods
+
+- `AllocateGoBytes(long length)` - Allocates a byte array of a Go-computed length, raising Go's panic when Go's runtime would refuse it.
+- `Contains(ReadOnlySpan<byte> value, ReadOnlySpan<byte> substring)` - Reports whether is within .
+- `ContainsRune(ReadOnlySpan<byte> value, int rune)` - Reports whether a rune is within as Go's strings.ContainsRune does; U+FFFD also matches any invalid UTF-8 byte.
+- `Count(ReadOnlySpan<byte> value, ReadOnlySpan<byte> substring)` - Counts non-overlapping instances of as Go's strings.Count does; an empty substring counts one more than the number of runes.
+- `DecodeLastRune(ReadOnlySpan<byte> value, out int width)` - Decodes the last rune with an ASCII fast path.
+- `DecodeRune(ReadOnlySpan<byte> value, out int width)` - Decodes a rune with an ASCII fast path.
+- `Fields(ReadOnlySpan<byte> value)` - Splits a string around runs of Unicode white space as Go's strings.Fields does.
+- `FromRunes(ReadOnlySpan<int> runes)` - Encodes runes as Go's string([]rune) conversion does.
+- `HasPrefix(ReadOnlySpan<byte> value, ReadOnlySpan<byte> prefix)` - Reports whether begins with .
+- `HasSuffix(ReadOnlySpan<byte> value, ReadOnlySpan<byte> suffix)` - Reports whether ends with .
+- `Join(IReadOnlyList<byte[]> elements, ReadOnlySpan<byte> separator)` - Concatenates strings with a separator as Go's strings.Join does.
+- `Map(ReadOnlySpan<byte> value, Func<int, int> mapping)` - Maps every rune as Go's strings.Map does.
+- `Repeat(ReadOnlySpan<byte> value, long count)` - Repeats a string as Go's strings.Repeat does.
+#### `Replace(...)`
+
+```csharp
+Replace(
+    ReadOnlySpan<byte> value,
+    ReadOnlySpan<byte> oldValue,
+    ReadOnlySpan<byte> newValue,
+    long limit
+)
+```
+
+Replaces the first non-overlapping instances of as Go's strings.Replace does; an empty matches before and after each rune.
+
+- `Split(ReadOnlySpan<byte> value, ReadOnlySpan<byte> separator)` - Splits a string around each instance of a separator as Go's strings.Split does.
+- `SplitN(ReadOnlySpan<byte> value, ReadOnlySpan<byte> separator, long limit)` - Splits a string into at most parts as Go's strings.SplitN does.
+- `Title(ReadOnlySpan<byte> value)` - Maps letters that begin words to title case as Go's deprecated strings.Title does.
+- `ToLower(ReadOnlySpan<byte> value)` - Maps all letters to lower case as Go's strings.ToLower does.
+- `ToRunes(ReadOnlySpan<byte> value)` - Decodes a string into runes as Go's []rune(s) conversion does.
+- `ToUpper(ReadOnlySpan<byte> value)` - Maps all letters to upper case as Go's strings.ToUpper does.
+- `Trim(ReadOnlySpan<byte> value, ReadOnlySpan<byte> cutset)` - Removes leading and trailing runes contained in as Go's strings.Trim does.
+- `TrimPrefix(ReadOnlySpan<byte> value, ReadOnlySpan<byte> prefix)` - Removes a leading prefix as Go's strings.TrimPrefix does.
+- `TrimSpace(ReadOnlySpan<byte> value)` - Removes leading and trailing white space as Go's strings.TrimSpace does.
+- `TrimSuffix(ReadOnlySpan<byte> value, ReadOnlySpan<byte> suffix)` - Removes a trailing suffix as Go's strings.TrimSuffix does.
+
+### Fields
+
+- `GoMaxAlloc` - The largest allocation Go's runtime accepts on 64-bit platforms (runtime.maxAlloc).
+
+## GoStringsPath
+
+`Picket.Report.GoStringsPath`
+
+Functions from Go 1.24's path package, which Sprig exposes as base, dir, clean, ext, and isAbs.
+
+### Methods
+
+- `Base(ReadOnlySpan<byte> path)` - Returns the last element of a path as Go's path.Base does.
+- `Clean(ReadOnlySpan<byte> path)` - Returns the shortest equivalent path as Go's path.Clean does.
+- `Dir(ReadOnlySpan<byte> path)` - Returns all but the last element of a path, cleaned, as Go's path.Dir does.
+- `Ext(ReadOnlySpan<byte> path)` - Returns the extension of the last element as Go's path.Ext does.
+- `IsAbs(ReadOnlySpan<byte> path)` - Reports whether a path is rooted as Go's path.IsAbs does.
+
+## GoStruct
+
+`Picket.Report.GoStruct`
+
+Holds the field values of a Go struct value.
+
+### Constructors
+
+- `GoStruct(GoValue[])` - Holds the field values of a Go struct value.
+
+### Properties
+
+- `Fields` - Gets the field values in declaration order.
+
+## GoStructField
+
+`Picket.Report.GoStructField`
+
+Describes one field of a Go struct type.
+
+### Constructors
+
+- `GoStructField(string, GoType, string)` - Describes one field of a Go struct type.
+
+### Properties
+
+- `IsExported` - Gets a value indicating whether the field is exported.
+- `JsonTag` - Gets the field's json struct tag value, or null when it has none.
+- `Name` - Gets the field name.
+- `Type` - Gets the field type.
+
+## GoTemplate
+
+`Picket.Report.GoTemplate`
+
+A parsed Go text/template with its associated templates and functions.
+
+### Methods
+
+- `Execute(GoByteBuilder, GoValue)` - Executes the template, appending output as it is produced. On error the output written so far stays in the builder, as with Go's io.Writer.
+- `Parse(byte[], byte[], IReadOnlyDictionary<string, GoFunction>)` - Parses template text as template.New(name).Funcs(functions).Parse(text) does.
+- `TryFindFunction(string, out GoFunction, out bool)` - Finds a function as text/template's findFunction does.
+
+### Properties
+
+- `Functions` - Gets the function map added with Funcs.
+- `Name` - Gets the name of the template to execute.
+- `Templates` - Gets the associated templates by name.
+
+## GoTemplateBasicKind
+
+`Picket.Report.GoTemplateBasicKind`
+
+Names the basic kinds text/template's comparison functions group values into (funcs.go basicKind).
+
+### Fields
+
+- `Bool` - A boolean.
+- `Complex` - A complex number.
+- `Float` - A floating-point number.
+- `Int` - A signed integer.
+- `Invalid` - A kind the functions cannot compare.
+- `String` - A string.
+- `Uint` - An unsigned integer.
+
+## GoTemplateBuiltins
+
+`Picket.Report.GoTemplateBuiltins`
+
+Ports text/template's builtin functions.
+
+### Methods
+
+- `EvalArgs(GoValue[])` - Mirrors text/template's evalArgs.
+- `HtmlEscape(byte[])` - Mirrors template.HTMLEscapeString.
+- `JsEscape(byte[])` - Mirrors template.JSEscapeString.
+- `QueryEscape(byte[])` - Mirrors url.QueryEscape.
+- `Truth(GoValue)` - Mirrors text/template's truth.
+
+### Properties
+
+- `Functions` - Gets the builtin functions by name.
+- `StringerType` - Gets the fmt.Stringer interface type.
+
+## GoTemplateComplexScanner
+
+`Picket.Report.GoTemplateComplexScanner`
+
+Scans a complex literal the way fmt.Sscan does for a *complex128 operand.
+
+### Methods
+
+- `TryScan(byte[], out Complex, out byte[])` - Scans a complex number or returns Go's error text.
+
+## GoTemplateException
+
+`Picket.Report.GoTemplateException`
+
+Carries a Go text/template parse or execution error.
+
+### Constructors
+
+- `GoTemplateException(byte[])` - Initializes a new instance of the class.
+
+### Properties
+
+- `GoMessage` - Gets the error text as Go string bytes.
+
+## GoTemplateExecutor
+
+`Picket.Report.GoTemplateExecutor`
+
+Ports Go 1.24's text/template execution state.
+
+### Constructors
+
+- `GoTemplateExecutor(GoTemplate, GoByteBuilder)` - Initializes a new instance of the class.
+
+### Methods
+
+- `Indirect(GoValue)` - Mirrors text/template's indirect.
+- `IndirectInterface(GoValue)` - Mirrors text/template's indirectInterface.
+- `IsTrue(GoValue)` - Mirrors text/template's isTrue.
+- `PrintableValue(GoValue)` - Mirrors text/template's printableValue.
+- `ReflectValueArg(GoValue)` - Converts a reflect.Value used as a fmt argument into the value fmt prints: fmt formats a reflect.Value as the value it holds.
+- `Run(string, GoValue)` - Executes the named template with data as dot.
+- `TryGetPanicMessage(Exception, out byte[])` - Gets the text safeCall reports for an error or panic raised inside a called function.
+
+## GoTemplateItem
+
+`Picket.Report.GoTemplateItem`
+
+Mirrors a text/template lexer item.
+
+### Constructors
+
+- `GoTemplateItem(GoTemplateItemType, int, byte[], int)` - Mirrors a text/template lexer item.
+
+### Methods
+
+- `Describe()` - Formats the item as Go's item.String does.
+
+### Properties
+
+- `Line` - Gets the line number at the start of the item.
+- `Pos` - Gets the byte offset in the template text.
+- `Type` - Gets the item type.
+- `Value` - Gets the item text.
+
+## GoTemplateItemType
+
+`Picket.Report.GoTemplateItemType`
+
+Mirrors text/template/parse itemType.
+
+## GoTemplateLexer
+
+`Picket.Report.GoTemplateLexer`
+
+Ports Go 1.24's text/template/parse lexer over template bytes.
+
+### Constructors
+
+- `GoTemplateLexer(byte[])` - Initializes a new instance of the class.
+
+### Methods
+
+- `NextItem()` - Returns the next item.
+
+### Properties
+
+- `BreakOK` - Gets or sets a value indicating whether break is a keyword.
+- `ContinueOK` - Gets or sets a value indicating whether continue is a keyword.
+
+## GoTemplateLexerState
+
+`Picket.Report.GoTemplateLexerState`
+
+Names the states of the text/template lexer (lex.go stateFn).
+
+### Fields
+
+- `Char` - The lexChar state.
+- `Comment` - The lexComment state.
+- `Done` - The lexDone state.
+- `Field` - The lexField state.
+- `Identifier` - The lexIdentifier state.
+- `InsideAction` - The lexInsideAction state.
+- `LeftDelim` - The lexLeftDelim state.
+- `Number` - The lexNumber state.
+- `Quote` - The lexQuote state.
+- `RawQuote` - The lexRawQuote state.
+- `RightDelim` - The lexRightDelim state.
+- `Space` - The lexSpace state.
+- `Text` - The lexText state.
+- `Variable` - The lexVariable state.
+
+## GoTemplateNode
+
+`Picket.Report.GoTemplateNode`
+
+One node of a parsed Go text/template tree. A single class holds every node kind; selects which members are meaningful.
+
+### Constructors
+
+- `GoTemplateNode(GoTemplateNodeType, int, GoTemplateTree)` - One node of a parsed Go text/template tree. A single class holds every node kind; selects which members are meaningful.
+
+### Methods
+
+- `Describe()` - Formats the node as Go's Node.String does.
+- `WriteTo(GoByteBuilder)` - Writes the node as Go's writeTo does.
+
+### Properties
+
+- `Args` - Gets the arguments of a command.
+- `BoolValue` - Gets or sets the value of a bool node.
+- `ChainBase` - Gets or sets the base node of a chain.
+- `ChainFields` - Gets the field names of a chain.
+- `Cmds` - Gets the commands of a pipeline.
+- `Complex128` - Gets or sets the complex value of a number.
+- `Decl` - Gets the declared variables of a pipeline.
+- `ElseList` - Gets or sets the else body of a branch node.
+- `Float64` - Gets or sets the float value of a number.
+- `Ident` - Gets or sets the identifiers of an identifier, field, or variable node.
+- `Int64` - Gets or sets the signed value of a number.
+- `IsAssign` - Gets or sets a value indicating whether a pipeline assigns instead of declaring.
+- `IsComplex` - Gets or sets a value indicating whether a number is complex.
+- `IsFloat` - Gets or sets a value indicating whether a number is a float.
+- `IsInt` - Gets or sets a value indicating whether a number is integral.
+- `IsUint` - Gets or sets a value indicating whether a number is an unsigned integer.
+- `Line` - Gets or sets the line of an action, pipe, branch, or template node.
+- `List` - Gets or sets the body of a branch node.
+- `Name` - Gets or sets the template name of a template node.
+- `Nodes` - Gets the child nodes of a list.
+- `Pipe` - Gets or sets the pipeline of an action, branch, or template node.
+- `Pos` - Gets the byte position in the template text.
+- `Quoted` - Gets or sets the quoted source of a string node, or the source of a number.
+- `Text` - Gets or sets the text of a text or comment node.
+- `Tree` - Gets the tree the node belongs to.
+- `Type` - Gets the node type.
+- `Uint64` - Gets or sets the unsigned value of a number.
+
+## GoTemplateNodeType
+
+`Picket.Report.GoTemplateNodeType`
+
+Mirrors text/template/parse NodeType.
+
+## GoTemplateTree
+
+`Picket.Report.GoTemplateTree`
+
+Ports Go 1.24's text/template/parse Tree and parser.
+
+### Methods
+
+- `ErrorContext(GoTemplateNode)` - Formats the location and context of a node for execution errors, as Tree.ErrorContext does.
+- `IsEmptyTree(GoTemplateNode)` - Reports whether a node tree is empty as parse.IsEmptyTree does.
+- `Parse(byte[], byte[], Func<string, bool>)` - Parses template text into named trees, as parse.Parse does.
+
+### Properties
+
+- `Name` - Gets the template name.
+- `ParseName` - Gets the top-level template name used in error messages.
+- `Root` - Gets the root list, or null after a parse error.
+- `TextBytes` - Gets the full template text.
+
+## GoTemplateVariable
+
+`Picket.Report.GoTemplateVariable`
+
+One entry of the template executor's variable stack.
+
+### Constructors
+
+- `GoTemplateVariable(string, GoValue)` - One entry of the template executor's variable stack.
+
+### Properties
+
+- `Name` - Gets the variable name, including the dollar sign.
+- `Value` - Gets or sets the variable value.
+
+## GoTemplateWalkResult
+
+`Picket.Report.GoTemplateWalkResult`
+
+Signals break and continue out of a template walk, as Go's walk panics do.
+
+## GoTime
+
+`Picket.Report.GoTime`
+
+A Go 1.24 time.Time: wall-clock seconds and nanoseconds, a location, and the optional monotonic clock reading that carries.
+
+### Methods
+
+- `Add(long d)` - Returns the time plus a duration, as Go's Time.Add does.
+- `AddDate(long years, long months, long days)` - Adds years, months, and days and normalizes, as Go's Time.AddDate does.
+- `AddSeconds(long d)` - Shifts the time by whole seconds, as Go's Time.addSec does.
+- `After(GoTime u)` - Reports whether this instant is after .
+- `AppendFormat(ReadOnlySpan<byte> prefix, ReadOnlySpan<byte> layout)` - Appends the formatted time to a prefix, as Go's Time.AppendFormat does.
+- `Before(GoTime u)` - Reports whether this instant is before .
+- `Clock()` - Gets the hour, minute, and second.
+- `Compare(GoTime u)` - Compares instants: -1 before, 0 equal, +1 after.
+- `Date()` - Gets the year, month, and day.
+- `Date(long year, long month, long day, long hour, long min, long sec, long nsec, GoLocation loc)` - Returns the time of a normalized date in a location, as Go's time.Date does.
+- `Day()` - Gets the day of the month.
+- `Equal(GoTime u)` - Reports whether two times are the same instant, as Go's Time.Equal does.
+- `Equals(GoTime other)` - Compares the encoding and location reference, as Go's == on time.Time does.
+- `Equals(object)`
+- `Format(ReadOnlySpan<byte> layout)` - Formats the time with a Go layout, as Go's Time.Format does.
+- `FromEncoding(ulong wall, long ext, GoLocation loc)` - Creates a time from Go's raw wall, ext, and loc fields, for tests and diagnostics.
+- `GetHashCode()`
+- `GoString()` - Formats the time as Go source, as Go's Time.GoString does.
+- `Hour()` - Gets the hour, 0 through 23.
+- `ISOWeek()` - Gets the ISO 8601 year and week number.
+- `In(GoLocation loc)` - Returns this instant in a location, as Go's Time.In does.
+- `IsDST()` - Reports whether daylight saving time is in effect.
+- `IsZero()` - Reports whether this is the zero time, January 1, year 1, 00:00:00 UTC.
+- `Local()` - Returns this instant in .
+- `Location()` - Gets the location; UTC when none is set.
+- `LocationAbsolute(out byte[] name, out int offset)` - Gets the zone abbreviation, offset, and absolute seconds, as Go's Time.locabs does.
+- `Minute()` - Gets the minute, 0 through 59.
+- `Month()` - Gets the month, 1 through 12.
+- `Nanosecond()` - Gets the nanosecond, 0 through 999999999.
+- `Now()` - Returns the current local time with a monotonic reading, as Go's time.Now does.
+- `Round(long d)` - Rounds half up to a multiple of since the zero time, as Go's Time.Round does.
+- `Second()` - Gets the second, 0 through 59.
+- `SetLocation(GoLocation loc)` - Sets the location and drops the monotonic reading, as Go's Time.setLoc does.
+- `Since(GoTime t)` - Returns the time elapsed since , as Go's time.Since does.
+- `String()` - Formats the time as Go's Time.String does, with the monotonic suffix when present.
+- `Sub(GoTime u)` - Returns this time minus , saturating, as Go's Time.Sub does.
+- `ToString()` - Returns as text.
+- `Truncate(long d)` - Rounds down to a multiple of since the zero time, as Go's Time.Truncate does.
+- `TryAppendBinary(ReadOnlySpan<byte> prefix, out byte[] result, out byte[] error)` - Appends Go's binary form to a prefix, as Time.AppendBinary does.
+- `TryAppendText(ReadOnlySpan<byte> prefix, out byte[] result, out byte[] error)` - Appends RFC 3339 text to a prefix, as Go's Time.AppendText does.
+- `TryMarshalBinary(out byte[] result, out byte[] error)` - Encodes the time in Go's binary form, as Time.MarshalBinary and Time.GobEncode do.
+- `TryMarshalJson(out byte[] result, out byte[] error)` - Encodes the time as a JSON string, as Go's Time.MarshalJSON does.
+- `TryMarshalText(out byte[] result, out byte[] error)` - Encodes the time as RFC 3339 text, as Go's Time.MarshalText does.
+- `TryParse(ReadOnlySpan<byte> layout, ReadOnlySpan<byte> value, out GoTime result, out byte[] error)` - Parses a time in UTC, or in the local zone for a matching offset, as Go's time.Parse does.
+#### `TryParseInLocation(...)`
+
+```csharp
+TryParseInLocation(
+    ReadOnlySpan<byte> layout,
+    ReadOnlySpan<byte> value,
+    GoLocation loc,
+    out GoTime result,
+    out byte[] error
+)
+```
+
+Parses a time in a location, as Go's time.ParseInLocation does.
+
+- `UTC()` - Returns this instant in UTC.
+- `Unix()` - Gets the seconds since the Unix epoch.
+- `Unix(long sec, long nsec)` - Returns the local time of a Unix instant, as Go's time.Unix does.
+- `UnixMicro()` - Gets the microseconds since the Unix epoch, wrapping as Go does.
+- `UnixMicro(long usec)` - Returns the local time of a Unix microsecond count, as Go's time.UnixMicro does.
+- `UnixMilli()` - Gets the milliseconds since the Unix epoch, wrapping as Go does.
+- `UnixMilli(long msec)` - Returns the local time of a Unix millisecond count, as Go's time.UnixMilli does.
+- `UnixNano()` - Gets the nanoseconds since the Unix epoch, wrapping as Go does.
+- `UnixSec()` - Gets the seconds since the Unix epoch.
+- `UnixTime(long sec, int nsec)` - Returns the local time of Unix seconds and in-range nanoseconds, as Go's unixTime does.
+- `Until(GoTime t)` - Returns the time until , as Go's time.Until does.
+- `Weekday()` - Gets the weekday, 0 for Sunday.
+- `Year()` - Gets the year.
+- `YearDay()` - Gets the day of the year, 1 through 366.
+- `Zone()` - Gets the zone abbreviation and offset in effect, as Go's Time.Zone does.
+- `ZoneBounds()` - Gets the bounds of the zone period in effect, as Go's Time.ZoneBounds does.
+- `operator !=(GoTime left, GoTime right)` - Compares as Go's != does.
+- `operator ==(GoTime left, GoTime right)` - Compares as Go's == does.
+
+### Properties
+
+- `Ext` - Gets Go's raw ext field.
+- `HasMonotonicReading` - Gets whether the value carries a monotonic clock reading.
+- `MonotonicReading` - Gets the monotonic clock reading in nanoseconds since process start, or 0.
+- `RawLocation` - Gets Go's raw loc field; means UTC.
+- `Wall` - Gets Go's raw wall field.
+
+## GoTimeCalendar
+
+`Picket.Report.GoTimeCalendar`
+
+The proleptic Gregorian calendar arithmetic of Go 1.24's time package, over its unsigned "absolute" day count.
+
+### Methods
+
+- `Clock(ulong absoluteSeconds, out long minute, out long second)` - Gets the time of day of absolute seconds.
+- `Date(ulong days, out long month, out long day)` - Gets the date of absolute days.
+- `DateToAbsoluteDays(long year, long month, long day)` - Converts a date to absolute days; the month must already be in 1 through 12.
+- `DaysBefore(long month)` - Gets the days before the first of a month in a non-leap year, as Go's daysBefore does.
+- `DaysIn(long month, long year)` - Gets the days in a month, as Go's daysIn does.
+- `IsLeap(long year)` - Reports whether a year is a leap year, as Go's isLeap does.
+- `JanFeb(long yearDay)` - Gets 1 when the March-based day falls in January or February of the following calendar year.
+- `Leap(ulong century, long centuryYear)` - Gets 1 for a leap year.
+- `Normalize(out long high, out long low, long numberBase)` - Normalizes into 0 through - 1 by carrying into .
+- `Split(ulong days, out ulong century, out long centuryYear, out long yearDay)` - Splits absolute days into century, year in century, and day in the March-based year.
+- `SplitYearDay(long yearDay, out long day)` - Splits a March-based day of the year into a March-based month and day of the month.
+- `UnixToAbsoluteSeconds(long unixSeconds)` - Converts a Unix second count to absolute seconds.
+- `Weekday(ulong days)` - Gets the weekday of absolute days, 0 for Sunday.
+- `Year(ulong century, long centuryYear, long janFeb)` - Gets the calendar year.
+- `YearYearDay(ulong days, out long yearDay)` - Gets the year and one-based day of the year of absolute days.
+
+### Fields
+
+- `AbsoluteToInternal` - Seconds from the absolute epoch to the internal epoch (January 1, year 1).
+- `AbsoluteToUnix` - Seconds from the absolute epoch to the Unix epoch.
+- `AbsoluteYears` - The year offset that makes absolute days non-negative.
+- `InternalToAbsolute` - Seconds from the internal epoch to the absolute epoch.
+- `InternalToUnix` - Seconds from the internal epoch to the Unix epoch.
+- `MarchThruDecember` - Days from March 1 through December 31.
+- `SecondsPerDay` - Seconds per day.
+- `SecondsPerHour` - Seconds per hour.
+- `SecondsPerMinute` - Seconds per minute.
+- `UnixToAbsolute` - Seconds from the Unix epoch to the absolute epoch.
+- `UnixToInternal` - Seconds from the Unix epoch to the internal epoch.
+- `WallToInternal` - Seconds from the internal epoch to the monotonic wall-clock base (January 1, 1885).
+
+## GoTimeFormatter
+
+`Picket.Report.GoTimeFormatter`
+
+Go 1.24's layout tokenizer and Time.Format (src/time/format.go, src/time/format_rfc3339.go).
+
+### Methods
+
+- `AppendFormat(GoByteBuilder b, GoTime t, ReadOnlySpan<byte> layout)` - Appends a formatted time, as Go's Time.AppendFormat does.
+- `AppendInt(GoByteBuilder b, long x, int width)` - Appends an integer padded with zeros to , as Go's appendInt does.
+- `AppendNano(GoByteBuilder b, long nanosecond, int std)` - Appends fractional seconds, as Go's appendNano does.
+- `AppendStrictRfc3339(GoByteBuilder b, GoTime t)` - Appends RFC 3339 with full fractional seconds and reports Go's strict-encoding error.
+- `DigitsLength(int std)` - Gets the digit count of a fractional-second element.
+- `FracSecond(int code, int n, byte separator)` - Encodes a fractional-second element, as Go's stdFracSecond does.
+- `IsDigit(ReadOnlySpan<byte> s, int i)` - Reports whether has an ASCII digit at .
+- `NextChunk(ReadOnlySpan<byte> layout, out int prefixLength, out int suffixStart)` - Finds the next layout element, as Go's nextStdChunk does.
+- `Quote(ReadOnlySpan<byte> s)` - Quotes a string as the time package's private quote does for error messages.
+
+### Properties
+
+- `Rfc3339` - Gets Go's time.RFC3339 layout.
+- `Rfc3339Nano` - Gets Go's time.RFC3339Nano layout.
+
+### Fields
+
+- `ArgShift` - The shift of a fractional-second digit count.
+- `Day` - 2.
+- `FracSecond0` - .0, .00, and so on, keeping trailing zeros.
+- `FracSecond9` - .9, .99, and so on, trimming trailing zeros.
+- `Hour` - 15.
+- `Hour12` - 3.
+- `ISO8601ColonSecondsTZ` - Z07:00:00.
+- `ISO8601ColonTZ` - Z07:00.
+- `ISO8601SecondsTZ` - Z070000.
+- `ISO8601ShortTZ` - Z07.
+- `ISO8601TZ` - Z0700.
+- `LongMonth` - January.
+- `LongWeekDay` - Monday.
+- `LongYear` - 2006.
+- `LowerPM` - pm.
+- `Mask` - The mask that removes the arguments of an element.
+- `Minute` - 4.
+- `Month` - Jan.
+- `NeedClock` - A layout element that needs the hour, minute, and second.
+- `NeedDate` - A layout element that needs the year, month, and day.
+- `NeedYearDay` - A layout element that needs the day of the year.
+- `NumColonSecondsTZ` - -07:00:00.
+- `NumColonTZ` - -07:00.
+- `NumMonth` - 1.
+- `NumSecondsTZ` - -070000.
+- `NumShortTZ` - -07.
+- `NumTZ` - -0700.
+- `PM` - PM.
+- `Second` - 5.
+- `SeparatorShift` - The shift of the comma-separator flag of a fractional second.
+- `TZ` - MST.
+- `UnderDay` - _2.
+- `UnderYearDay` - __2.
+- `WeekDay` - Mon.
+- `Year` - 06.
+- `ZeroDay` - 02.
+- `ZeroHour12` - 03.
+- `ZeroMinute` - 04.
+- `ZeroMonth` - 01.
+- `ZeroSecond` - 05.
+- `ZeroYearDay` - 002.
+
+## GoTimeNames
+
+`Picket.Report.GoTimeNames`
+
+Go 1.24's month and weekday names and the String methods of time.Month and time.Weekday.
+
+### Methods
+
+- `LongDay(long weekday)` - Gets the English name of a weekday in 0 through 6 without copying.
+- `LongMonth(long month)` - Gets the English name of a month in 1 through 12 without copying.
+- `MonthString(long month)` - Formats a month as Go's Month.String does.
+- `WeekdayString(long weekday)` - Formats a weekday as Go's Weekday.String does.
+
+### Properties
+
+- `LongDays` - Gets the English weekday names, Sunday first.
+- `LongMonths` - Gets the English month names, January first.
+
+## GoTimePanicException
+
+`Picket.Report.GoTimePanicException`
+
+A Go time package panic, such as passing a nil location to Time.In; Go's text/template reports the panic value as the call's error.
+
+### Constructors
+
+- `GoTimePanicException()` - Creates the exception.
+- `GoTimePanicException(string message)` - Creates the exception with Go's panic text.
+- `GoTimePanicException(string message, Exception innerException)` - Creates the exception with Go's panic text and an inner exception.
+
+## GoTimeParser
+
+`Picket.Report.GoTimeParser`
+
+Go 1.24's time.Parse and time.ParseInLocation, including the RFC 3339 fast path and the exact *time.ParseError messages (src/time/format.go, src/time/format_rfc3339.go).
+
+### Methods
+
+#### `TryParse(...)`
+
+```csharp
+TryParse(
+    ReadOnlySpan<byte> layout,
+    ReadOnlySpan<byte> value,
+    GoLocation defaultLocation,
+    GoLocation local,
+    out GoTime result,
+    out byte[] error
+)
+```
+
+Parses a time.
+
+
+## GoTimeZoneDataReader
+
+`Picket.Report.GoTimeZoneDataReader`
+
+Reads big-endian TZif fields the way Go's dataIO does: a short read empties the reader and marks it failed.
+
+### Constructors
+
+- `GoTimeZoneDataReader(ReadOnlySpan<byte> data)` - Reads big-endian TZif fields the way Go's dataIO does: a short read empties the reader and marks it failed.
+
+### Methods
+
+- `Read(long count)` - Reads bytes.
+- `Rest()` - Returns the unread bytes and empties the reader.
+- `TryBig4(out uint value)` - Reads a big-endian 32-bit value.
+- `TryBig8(out ulong value)` - Reads a big-endian 64-bit value.
+- `TryByte(out byte value)` - Reads one byte.
+
+### Properties
+
+- `Failed` - Gets whether a read ran out of data.
+
+## GoType
+
+`Picket.Report.GoType`
+
+Describes a Go type well enough to reproduce reflect, text/template, and fmt behavior for the values a Gitleaks report template can reach.
+
+### Methods
+
+- `AddMethod(GoMethod)` - Adds a method to a named type.
+- `ArrayOf(int, GoType)` - Gets the array type with this length and element type.
+- `AssignableTo(GoType)` - Reports whether a value of this type is assignable to the target type.
+- `CreateFunc(GoFuncSignature)` - Creates a func type with the given signature.
+- `CreateInterface(string, string[])` - Creates a named interface type with the given method names.
+- `CreateNamed(string, GoKind)` - Creates a named type with a basic underlying kind, such as time.Duration.
+- `CreateStruct(string, GoStructField[])` - Creates a named struct type. Fields may be set later to allow recursive types.
+- `FieldIndex(string)` - Finds a struct field by name.
+- `HasStringMethod(string)` - Reports whether this type has a method with no parameters and one string result.
+- `Implements(GoType)` - Reports whether this type implements the interface type.
+- `KindToString(GoKind)` - Gets Go's reflect Kind.String() text for a kind.
+- `MapOf(GoType, GoType)` - Gets the map type with these key and element types.
+- `MethodByName(string)` - Finds a method in this type's method set, as reflect's MethodByName does.
+- `NumMethod()` - Gets the number of exported methods in the method set, or the number of interface methods for an interface type.
+- `PointerTo()` - Gets the pointer type to this type.
+- `SetFields(GoStructField[])` - Sets the fields of a struct type created with .
+- `SliceOf(GoType)` - Gets the slice type with this element type.
+- `ToString()`
+
+### Properties
+
+- `ArrayLength` - Gets the length of an array type.
+- `Bool` - Gets the bool type.
+- `Complex128` - Gets the complex128 type.
+- `Complex64` - Gets the complex64 type.
+- `DeclaredMethods` - Gets the declared methods of a named type.
+- `Elem` - Gets the element type of a slice, array, pointer, map, or channel.
+- `EmptyInterface` - Gets the empty interface type.
+- `Error` - Gets the error interface type.
+- `Fields` - Gets the fields of a struct type.
+- `Float32` - Gets the float32 type.
+- `Float64` - Gets the float64 type.
+- `Int` - Gets the int type.
+- `Int16` - Gets the int16 type.
+- `Int32` - Gets the int32 type.
+- `Int64` - Gets the int64 type.
+- `Int8` - Gets the int8 type.
+- `InterfaceMethods` - Gets the method names of an interface type.
+- `IsComparable` - Gets a value indicating whether values of this type can be compared with ==.
+- `IsNamed` - Gets a value indicating whether the type is a defined (named) type.
+- `Key` - Gets the key type of a map.
+- `Kind` - Gets the type kind.
+- `KindName` - Gets reflect's Kind().String() spelling.
+- `MissingValue` - Gets text/template's missing value marker type.
+- `Name` - Gets the reflect String() form of the type.
+- `ReflectValue` - Gets the reflect.Value type used by builtin template functions.
+- `Signature` - Gets the signature of a func type.
+- `String` - Gets the string type.
+- `Uint` - Gets the uint type.
+- `Uint16` - Gets the uint16 type.
+- `Uint32` - Gets the uint32 type.
+- `Uint64` - Gets the uint64 type.
+- `Uint8` - Gets the uint8 type.
+- `Uintptr` - Gets the uintptr type.
+
+## GoUrl
+
+`Picket.Report.GoUrl`
+
+A parsed URL with the fields and methods of Go 1.24's url.URL, so that parsing, error text, and reassembly match Go byte for byte.
+
+### Methods
+
+- `EscapedFragment()` - Returns the escaped fragment, as (*url.URL).EscapedFragment does.
+- `EscapedPath()` - Returns the escaped path, as (*url.URL).EscapedPath does.
+- `Hostname()` - Returns the host without any valid port or IPv6 brackets, as (*url.URL).Hostname does.
+- `Port()` - Returns the numeric port without its colon, as (*url.URL).Port does.
+- `QueryEscape(ReadOnlySpan<byte> value)` - Escapes a string for a URL query, as url.QueryEscape does.
+- `ToGoString()` - Reassembles the URL, as (*url.URL).String does.
+- `TryParse(ReadOnlySpan<byte> rawUrl, out GoUrl url, out byte[] error)` - Parses a URL, as url.Parse does.
+- `TryParseJoinUserinfo(ReadOnlySpan<byte> userinfo, out GoUrlUserinfo user, out byte[] error)` - Parses the user information that Sprig's urlJoin reads from its userinfo key, by parsing proto://{userinfo}@host and taking the URL's user.
+
+### Properties
+
+- `ForceQuery` - Gets or sets whether a ? is written even when the query is empty.
+- `Fragment` - Gets or sets the unescaped fragment, without its #.
+- `Host` - Gets or sets the host or host:port.
+- `OmitHost` - Gets or sets whether an empty host is omitted, as for scheme:/path.
+- `Opaque` - Gets or sets the encoded opaque data of a URL such as mailto:user@example.com.
+- `Path` - Gets or sets the unescaped path.
+- `RawFragment` - Gets or sets the encoded fragment hint, set only when it differs from the default encoding.
+- `RawPath` - Gets or sets the encoded path hint, set only when it differs from the default encoding of the path.
+- `RawQuery` - Gets or sets the encoded query, without its ?.
+- `Scheme` - Gets or sets the lowercased scheme, without its colon.
+- `User` - Gets or sets the user information, or when the URL has none.
+
+## GoUrlEncodingMode
+
+`Picket.Report.GoUrlEncodingMode`
+
+The URL component whose escaping rules apply, as Go's net/url distinguishes them.
+
+### Fields
+
+- `Fragment` - A fragment.
+- `Host` - A host or host:port.
+- `Path` - A whole path; only ? among the reserved characters is escaped.
+- `PathSegment` - One path segment; /, ;, ,, and ? are also escaped.
+- `QueryComponent` - A query component; every reserved character is escaped and a space becomes +.
+- `UserPassword` - A user name or password.
+- `Zone` - An IPv6 zone identifier.
+
+## GoUrlEscaping
+
+`Picket.Report.GoUrlEscaping`
+
+Percent-escaping and unescaping that follow Go 1.24's net/url byte for byte, including its EscapeError and InvalidHostError text.
+
+### Methods
+
+- `Escape(ReadOnlySpan<byte> value, GoUrlEncodingMode mode)` - Escapes a string for a URL component, as Go's unexported escape does.
+- `IsValidEncoded(ReadOnlySpan<byte> value, GoUrlEncodingMode mode)` - Reports whether a raw path or fragment is a valid escaping that needs no further escaping, as Go's unexported validEncoded does.
+- `ShouldEscape(byte value, GoUrlEncodingMode mode)` - Reports whether a byte must be escaped in the given component.
+- `TryUnescape(ReadOnlySpan<byte> value, GoUrlEncodingMode mode, out byte[] result, out byte[] error)` - Unescapes a URL component, as Go's unexported unescape does.
+
+## GoUrlIPLiteral
+
+`Picket.Report.GoUrlIPLiteral`
+
+Validates the bracketed host of a URL the way Go 1.24's net/url does: the unescaped text must parse with netip.ParseAddr and must not be an IPv4 address.
+
+### Methods
+
+- `Validate(ReadOnlySpan<byte> hostname)` - Checks an unescaped IP-literal, without its brackets.
+
+## GoUrlUserinfo
+
+`Picket.Report.GoUrlUserinfo`
+
+The user name and optional password of a URL, as Go's *url.Userinfo holds them.
+
+### Methods
+
+- `ToGoString()` - Returns the escaped username[:password] form, as (*url.Userinfo).String does.
+- `User(ReadOnlySpan<byte> username)` - Creates user information with no password, as url.User does.
+- `UserPassword(ReadOnlySpan<byte> username, ReadOnlySpan<byte> password)` - Creates user information with a password, as url.UserPassword does.
+
+### Properties
+
+- `Password` - Gets the unescaped password, or empty when none is set.
+- `PasswordSet` - Gets whether a password is set, even an empty one.
+- `Username` - Gets the unescaped user name.
+
+## GoValue
+
+`Picket.Report.GoValue`
+
+Mirrors reflect.Value for the template engine: a typed Go value plus the addressability and read-only flags reflect tracks.
+
+### Methods
+
+- `Addr()` - Mirrors reflect.Value.Addr for an addressable value.
+- `Cap()` - Mirrors reflect.Value.Cap.
+- `Elem()` - Mirrors reflect.Value.Elem for pointers and interfaces.
+- `Field(int)` - Mirrors reflect.Value.Field.
+- `FromBool(GoType, bool)` - Creates a bool value of a named bool type.
+- `FromBool(bool)` - Creates a bool value.
+- `FromComplex(GoType, Complex)` - Creates a complex value.
+- `FromElements(GoType, GoValue[])` - Creates a slice value from elements.
+- `FromFloat(GoType, double)` - Creates a float value, rounding to float32 when the type is float32.
+- `FromFloat64(double)` - Creates a float64 value.
+- `FromInt(GoType, long)` - Creates a signed integer value, truncated to the type's size.
+- `FromInt(long)` - Creates a Go int value.
+- `FromInterface(GoType, GoValue)` - Creates an interface value holding a dynamic value.
+- `FromMap(GoType, GoMap)` - Creates a map value.
+- `FromOpaque(GoType, object)` - Creates a value of an opaque named type backed by a .NET object.
+- `FromOpaque(GoType, object, long)` - Creates a value of a named integer type that also carries a payload.
+- `FromPointer(GoType, GoPointer)` - Creates a pointer value; a null target makes a nil pointer.
+- `FromSlice(GoType, GoSlice)` - Creates a slice or array value.
+- `FromString(GoType, byte[])` - Creates a value of a named string type.
+- `FromString(byte[])` - Creates a Go string value.
+- `FromString(string)` - Creates a Go string value from .NET text in the GitleaksText convention.
+- `FromStruct(GoType, GoValue[])` - Creates a struct value.
+- `FromUint(GoType, ulong)` - Creates an unsigned integer value, truncated to the type's size.
+- `GetText()` - Gets the Go string payload as .NET text in the GitleaksText convention.
+- `Index(int)` - Mirrors reflect.Value.Index.
+- `KindDescription()` - Describes the kind as reflect does in panic messages.
+- `Len()` - Mirrors reflect.Value.Len.
+- `MapIndex(GoValue)` - Mirrors reflect.Value.MapIndex.
+- `PointerTo(GoValue)` - Creates a pointer to a new copy of the value.
+- `StripFlags()` - Returns the value without flags, as reflect's Interface() round trip does.
+- `ToInterface()` - Returns the dynamic value an interface{} holding this value would carry: the inner value of an interface, otherwise the value itself.
+- `ToString()`
+- `WithFlags(GoValueFlags)` - Returns the value with additional flags.
+- `Zero(GoType)` - Returns the zero value of a type.
+
+### Properties
+
+- `Bool` - Gets the bool payload.
+- `CanAddr` - Gets a value indicating whether the value is addressable.
+- `CanInterface` - Gets a value indicating whether Interface() may be called.
+- `Complex` - Gets the complex payload.
+- `Flags` - Gets the flags.
+- `Float` - Gets the float payload.
+- `Int` - Gets the signed integer payload.
+- `Invalid` - Gets the invalid (zero) value.
+- `IsMissing` - Gets a value indicating whether this is the missing value marker.
+- `IsNil` - Gets a value indicating whether a pointer, map, slice, interface, func, or chan is nil.
+- `IsValid` - Gets a value indicating whether the value is valid.
+- `Kind` - Gets the kind.
+- `Map` - Gets the map payload.
+- `Missing` - Gets text/template's missing value marker.
+- `Payload` - Gets the raw payload for opaque named types such as time.Time.
+- `Pointer` - Gets the pointer payload, or null for a nil pointer.
+- `Slice` - Gets the slice or array payload.
+- `StringBytes` - Gets the string payload as Go bytes.
+- `Struct` - Gets the struct payload.
+- `Type` - Gets the type, or null for the invalid value.
+- `Uint` - Gets the unsigned integer payload.
+
+## GoValueEquality
+
+`Picket.Report.GoValueEquality`
+
+Implements Go's == on interface values and reflect.DeepEqual.
+
+### Methods
+
+- `DeepEqual(GoValue, GoValue)` - Implements reflect.DeepEqual over two interface{} values.
+- `Equal(GoValue, GoValue)` - Compares two values as Go compares two interface{} values with ==. Throws Go's runtime error for uncomparable dynamic types.
+
+## GoValueFlags
+
+`Picket.Report.GoValueFlags`
+
+Mirrors the reflect.Value flags that change text/template and fmt behavior.
+
+## GoValueKeyComparer
+
+`Picket.Report.GoValueKeyComparer`
+
+Compares Go map keys with Go's == semantics.
+
+### Methods
+
+- `Equals(GoValue, GoValue)`
+- `GetHashCode(GoValue)`
+
+### Properties
+
+- `Instance` - Gets the shared instance.
+
+## GoX509Asn1
+
+`Picket.Report.GoX509Asn1`
+
+Go's encoding/asn1.Unmarshal for the field types in , with Go's parsing rules and error text.
+
+### Methods
+
+- `Structural(string message)` - Formats Go's asn1.StructuralError text.
+- `Syntax(string message)` - Formats Go's asn1.SyntaxError text.
+- `Unmarshal(ReadOnlySpan<byte> data, GoX509Asn1Field field, out GoX509Asn1Value value, out int rest)` - Unmarshals DER into a Go value, as asn1.Unmarshal(b, &v) does.
+
+## GoX509Asn1Field
+
+`Picket.Report.GoX509Asn1Field`
+
+A Go struct field (or top-level value) for the emulated encoding/asn1.Unmarshal: its type and its asn1:"..." tag parameters.
+
+### Methods
+
+- `AsExplicit(int tag)` - Returns a copy tagged explicit,tag:N.
+- `AsOptional()` - Returns a copy tagged optional.
+- `FormatParameters()` - Formats the field parameters as Go's %+v verb prints fieldParameters.
+- `Scalar(GoX509Asn1Kind kind)` - Creates a field of a scalar Go type with no tag parameters.
+- `SliceOf(GoX509Asn1Field element)` - Creates a field holding a slice of structs.
+- `Struct(string typeName, GoX509Asn1Field[] fields)` - Creates a struct field.
+
+### Properties
+
+- `Element` - Gets the element struct, for .
+- `Explicit` - Gets whether the field is tagged explicit.
+- `Fields` - Gets the struct fields, for .
+- `Kind` - Gets the Go field type.
+- `Optional` - Gets whether the field is tagged optional.
+- `Tag` - Gets the field's tag:N number, if any.
+- `TypeName` - Gets what Go's reflect.Type.Name returns for the field type, used in error text.
+
+## GoX509Asn1Kind
+
+`Picket.Report.GoX509Asn1Kind`
+
+The Go field types the emulated encoding/asn1.Unmarshal fills for the structures x509 and Sprig parse.
+
+### Fields
+
+- `BigInt` - A Go *big.Int read from an INTEGER.
+- `BitString` - A Go asn1.BitString.
+- `Int` - A Go int (64-bit) read from an INTEGER.
+- `ObjectIdentifier` - A Go asn1.ObjectIdentifier.
+- `OctetString` - A Go []byte read from an OCTET STRING.
+- `RawValue` - A Go asn1.RawValue, which accepts any element.
+- `Struct` - A Go struct read from a SEQUENCE.
+- `StructSlice` - A Go slice of structs read from a SEQUENCE OF.
+
+## GoX509Asn1Schemas
+
+`Picket.Report.GoX509Asn1Schemas`
+
+The Go structures that crypto/x509 and Sprig unmarshal private keys into, described for .
+
+### Properties
+
+- `DsaKeyFormat` - Gets Sprig's DSAKeyFormat.
+- `EcPrivateKey` - Gets x509.ecPrivateKey.
+- `ObjectIdentifier` - Gets a top-level asn1.ObjectIdentifier.
+- `OctetString` - Gets a top-level []byte.
+- `Pkcs1PrivateKey` - Gets x509.pkcs1PrivateKey.
+- `Pkcs8` - Gets x509.pkcs8.
+
+## GoX509Asn1TagAndLength
+
+`Picket.Report.GoX509Asn1TagAndLength`
+
+An element header parsed by Go's encoding/asn1 (its unexported tagAndLength).
+
+### Constructors
+
+- `GoX509Asn1TagAndLength(int Class, int Tag, int Length, bool IsCompound)` - An element header parsed by Go's encoding/asn1 (its unexported tagAndLength).
+
+### Methods
+
+- `Format()` - Formats the header as Go's %+v verb prints it.
+
+### Properties
+
+- `Class` - The tag class.
+- `IsCompound` - Whether the element is constructed.
+- `Length` - The content length.
+- `Tag` - The tag number.
+
+## GoX509Asn1Value
+
+`Picket.Report.GoX509Asn1Value`
+
+A value filled by the emulated encoding/asn1.Unmarshal. Unset fields keep Go's zero values.
+
+### Constructors
+
+- `GoX509Asn1Value(GoX509Asn1Field field)` - Creates the zero value of a field.
+
+### Properties
+
+- `BigInt` - Gets or sets a Go *big.Int value; is Go's nil.
+- `BitLength` - Gets or sets a BIT STRING's bit length.
+- `Bytes` - Gets or sets a []byte value, or a BIT STRING's bytes; is nil.
+- `Elements` - Gets or sets the slice elements; is nil.
+- `Field` - Gets the field this value fills.
+- `Fields` - Gets the struct fields.
+- `Int` - Gets or sets a Go int value.
+- `ObjectIdentifier` - Gets or sets an object identifier; is nil.
+- `RawClass` - Gets or sets a raw value's class.
+- `RawFullBytes` - Gets or sets a raw value's complete encoding (Go's RawValue.FullBytes).
+- `RawTag` - Gets or sets a raw value's tag.
+
+## GoX509BigMath
+
+`Picket.Report.GoX509BigMath`
+
+Integer helpers with the semantics of Go's math/big and of the limb-based checks in crypto/internal/fips140/bigmod (64-bit limbs, as on the platforms Gitleaks ships for).
+
+### Methods
+
+- `BitLength(BigInteger value)` - Returns the bit length of a non-negative integer (big.Int.BitLen).
+- `ByteLength(BigInteger value)` - Returns the length of big.Int.Bytes for an integer.
+- `Bytes(BigInteger value)` - Returns big.Int.Bytes: the absolute value, big-endian, without leading zeros.
+- `CheckModulus(BigInteger value)` - Checks a value for bigmod.NewModulus.
+- `IsProbablePrime(BigInteger value, int rounds)` - Returns whether an odd integer is probably prime (trial division and Miller-Rabin).
+- `Mod(BigInteger value, BigInteger modulus)` - Returns the Euclidean remainder (big.Int.Mod), which is never negative.
+- `ModInverse(BigInteger g, BigInteger n)` - Returns the inverse of modulo (big.Int.ModInverse).
+- `RandomBelow(BigInteger max)` - Returns a uniformly random integer in [0, ) (crypto/rand.Int).
+- `SetBytesError(BigInteger value, BigInteger modulus)` - Returns the error bigmod.Nat.SetBytes reports, or .
+
+## GoX509ByteString
+
+`Picket.Report.GoX509ByteString`
+
+A reader over DER bytes with the semantics of golang.org/x/crypto/cryptobyte.String, which Go's crypto/x509 certificate parser uses: each read reports success and advances past what it consumed.
+
+### Constructors
+
+- `GoX509ByteString(ReadOnlySpan<byte> data)` - Creates a reader.
+
+### Methods
+
+- `IsMinimalInteger(ReadOnlySpan<byte> bytes)` - Returns whether integer contents are a minimal two's-complement encoding.
+- `PeekAsn1Tag(byte tag)` - Returns whether the next element starts with the given identifier octet (PeekASN1Tag).
+- `ReadAnyAsn1(out GoX509ByteString content, out byte tag)` - Reads an element's contents and its tag (ReadAnyASN1).
+- `ReadAnyAsn1Element(out GoX509ByteString element, out byte tag)` - Reads a whole element, header included, and its tag (ReadAnyASN1Element).
+- `ReadAsn1(out GoX509ByteString content, byte tag)` - Reads the contents of an element with the given tag (ReadASN1).
+- `ReadAsn1BigInteger(out BigInteger value)` - Reads an INTEGER of any size (ReadASN1Integer into a *big.Int).
+- `ReadAsn1BitString(out ReadOnlySpan<byte> bytes, out int bitLength)` - Reads a BIT STRING (ReadASN1BitString).
+- `ReadAsn1Boolean(out bool value)` - Reads a DER BOOLEAN (ReadASN1Boolean).
+- `ReadAsn1Element(out GoX509ByteString element, byte tag)` - Reads a whole element with the given tag (ReadASN1Element).
+- `ReadAsn1GeneralizedTime()` - Reads a GeneralizedTime that cryptobyte accepts (ReadASN1GeneralizedTime).
+- `ReadAsn1Int64(out long value)` - Reads an INTEGER that fits in 64 bits (ReadASN1Integer into an *int).
+- `ReadAsn1Int64WithTag(out long value, byte tag)` - Reads a 64-bit INTEGER with an implicit tag (ReadASN1Int64WithTag).
+- `ReadAsn1ObjectIdentifier(out int[] oid)` - Reads an OBJECT IDENTIFIER whose components fit in 31 bits (ReadASN1ObjectIdentifier).
+- `ReadAsn1UtcTime()` - Reads a UTCTime that cryptobyte accepts (ReadASN1UTCTime).
+- `ReadOptionalAsn1(out GoX509ByteString content, out bool present, byte tag)` - Reads an element's contents if the next element has the given tag (ReadOptionalASN1).
+- `ReadOptionalAsn1Int64(out long value, byte tag, long defaultValue)` - Reads an optional explicitly tagged INTEGER, defaulting when absent (ReadOptionalASN1Integer).
+- `SkipOptionalAsn1(byte tag)` - Skips an element with the given tag if one is next (SkipOptionalASN1).
+
+### Properties
+
+- `IsEmpty` - Gets whether all bytes were read.
+- `Span` - Gets the unread bytes.
+
+## GoX509Certificate
+
+`Picket.Report.GoX509Certificate`
+
+The fields of a certificate parsed by x509.ParseCertificate that x509.CreateCertificate reads from a parent certificate.
+
+### Constructors
+
+- `GoX509Certificate(byte[] RawSubject, byte[] SubjectKeyId, GoX509PublicKey PublicKey)` - The fields of a certificate parsed by x509.ParseCertificate that x509.CreateCertificate reads from a parent certificate.
+
+### Properties
+
+- `PublicKey` - The public key, or for an algorithm Go does not parse.
+- `RawSubject` - The DER subject name.
+- `SubjectKeyId` - The subject key identifier, or empty.
+
+## GoX509CertificateBuilder
+
+`Picket.Report.GoX509CertificateBuilder`
+
+Go 1.24's x509.CreateCertificate for the templates Sprig builds, producing the same DER structure, extension order, and error text.
+
+### Methods
+
+#### `Create(...)`
+
+```csharp
+Create(
+    GoX509CertificateTemplate template,
+    GoX509Certificate parent,
+    GoX509PublicKey publicKey,
+    GoX509PrivateKey signingKey
+)
+```
+
+Creates a DER certificate.
+
+
+## GoX509CertificateParser
+
+`Picket.Report.GoX509CertificateParser`
+
+Go 1.24's x509.ParseCertificate, which validates the whole certificate structure and the extensions it understands, with Go's error text.
+
+### Methods
+
+- `IA5StringError(ReadOnlySpan<byte> value)` - Returns the isIA5String error for a string, or .
+- `IsPrintable(byte b)` - Returns whether a byte is allowed in a PrintableString by Go's parser.
+- `IsValidDomainName(ReadOnlySpan<byte> s, bool constraint)` - Returns what Go's domainNameValid returns.
+- `Parse(ReadOnlySpan<byte> der)` - Parses a DER certificate.
+
+## GoX509CertificateTemplate
+
+`Picket.Report.GoX509CertificateTemplate`
+
+The x509.Certificate template Sprig's getBaseCertTemplate builds: a random serial number, a subject with only a common name, the validity period, server and client authentication, valid basic constraints, and the requested DNS names and IP addresses.
+
+### Constructors
+
+#### `GoX509CertificateTemplate(...)`
+
+```csharp
+GoX509CertificateTemplate(
+    BigInteger SerialNumber,
+    byte[] CommonName,
+    IReadOnlyList<byte[]> DnsNames,
+    IReadOnlyList<byte[]> IPAddresses,
+    long NotBeforeUnixSeconds,
+    long NotAfterUnixSeconds,
+    bool IsCA
+)
+```
+
+The x509.Certificate template Sprig's getBaseCertTemplate builds: a random serial number, a subject with only a common name, the validity period, server and client authentication, valid basic constraints, and the requested DNS names and IP addresses.
+
+
+### Properties
+
+- `CommonName` - The subject common name.
+- `DnsNames` - The DNS subject alternative names.
+- `IPAddresses` - The IP subject alternative names, as Go's 16-byte net.IP values.
+- `IsCA` - Whether the certificate is a CA, which adds certificate signing to the key usage.
+- `NotAfterUnixSeconds` - The end of the validity period, truncated to seconds.
+- `NotBeforeUnixSeconds` - The start of the validity period, truncated to seconds.
+- `SerialNumber` - The serial number.
+
+## GoX509Curve
+
+`Picket.Report.GoX509Curve`
+
+A NIST prime curve (y^2 = x^3 - 3x + b) with the affine point semantics of Go's crypto/elliptic, where (0, 0) stands for the point at infinity, and ECDSA signing.
+
+### Methods
+
+- `FromOid(ReadOnlySpan<int> oid)` - Returns the curve with a named-curve OID, as x509's namedCurveFromOID does.
+- `IsOnCurve(BigInteger x, BigInteger y)` - Returns whether an affine point is on the curve, as Go's Curve.IsOnCurve does.
+- `Marshal(BigInteger x, BigInteger y)` - Encodes an affine point in uncompressed form, as Go's elliptic.Marshal does.
+- `RandomScalar()` - Generates a private scalar uniformly in [1, N).
+- `ScalarBaseMult(BigInteger scalar)` - Multiplies the base point, returning (0, 0) for the point at infinity.
+- `SignAsn1(BigInteger d, ReadOnlySpan<byte> hash)` - Signs a digest with ECDSA and encodes the signature as Go's ecdsa.SignASN1 does.
+- `TryUnmarshal(ReadOnlySpan<byte> data, out BigInteger x, out BigInteger y)` - Decodes an uncompressed point, as Go's elliptic.Unmarshal does.
+- `WriteFixed(BigInteger value, Span<byte> destination)` - Writes a non-negative integer big-endian into a fixed-size buffer.
+
+### Properties
+
+- `B` - Gets the curve constant b.
+- `BitSize` - Gets the field size in bits.
+- `ByteLength` - Gets the byte length of a field element.
+- `Gx` - Gets the base point's x coordinate.
+- `Gy` - Gets the base point's y coordinate.
+- `N` - Gets the group order.
+- `Name` - Gets the curve name.
+- `Oid` - Gets the named-curve object identifier.
+- `OrderByteLength` - Gets the byte length of a scalar ((N.BitLen() + 7) / 8).
+- `P` - Gets the field prime.
+- `P224` - Gets NIST P-224.
+- `P256` - Gets NIST P-256.
+- `P384` - Gets NIST P-384.
+- `P521` - Gets NIST P-521.
+
+## GoX509Der
+
+`Picket.Report.GoX509Der`
+
+DER encoders that produce the bytes Go's encoding/asn1.Marshal produces for the values x509 marshals.
+
+### Methods
+
+- `BitString(ReadOnlySpan<byte> bytes, int bitLength)` - Encodes a BIT STRING as Go's asn1.BitString marshals.
+- `Boolean(bool value)` - Encodes a BOOLEAN as Go does (0xff for true).
+- `Concat(ReadOnlySpan<byte[]> elements)` - Concatenates encoded elements.
+- `ContextExplicit(int tag, ReadOnlySpan<byte> content)` - Encodes an explicit context-specific tag around encoded contents.
+- `ContextPrimitive(int tag, ReadOnlySpan<byte> content)` - Encodes an implicit context-specific primitive element.
+- `Integer(BigInteger value)` - Encodes an INTEGER in minimal two's complement.
+- `Integer(long value)` - Encodes an INTEGER in minimal two's complement.
+- `Null()` - Encodes a NULL.
+- `ObjectIdentifier(ReadOnlySpan<int> oid)` - Encodes an OBJECT IDENTIFIER.
+- `OctetString(ReadOnlySpan<byte> value)` - Encodes an OCTET STRING.
+- `Sequence(ReadOnlySpan<byte[]> elements)` - Encodes a SEQUENCE of already-encoded elements.
+- `Time(long unixSeconds)` - Encodes a UTC time with second precision as Go's asn1.Marshal does: UTCTime for years 1950 through 2049, otherwise GeneralizedTime.
+- `Tlv(byte tag, ReadOnlySpan<byte> content)` - Encodes a tag, length, and contents.
+
+### Fields
+
+- `BitStringTag` - The universal tag for BIT STRING.
+- `BooleanTag` - The universal tag for BOOLEAN.
+- `GeneralizedTimeTag` - The universal tag for GeneralizedTime.
+- `IntegerTag` - The universal tag for INTEGER.
+- `NullTag` - The universal tag for NULL.
+- `ObjectIdentifierTag` - The universal tag for OBJECT IDENTIFIER.
+- `OctetStringTag` - The universal tag for OCTET STRING.
+- `PrintableStringTag` - The universal tag for PrintableString.
+- `SequenceTag` - The constructed universal tag for SEQUENCE.
+- `SetTag` - The constructed universal tag for SET.
+- `UtcTimeTag` - The universal tag for UTCTime.
+- `Utf8StringTag` - The universal tag for UTF8String.
+
+## GoX509Ed25519
+
+`Picket.Report.GoX509Ed25519`
+
+Ed25519 (RFC 8032) key derivation and signing, matching Go's crypto/ed25519 byte for byte.
+
+### Methods
+
+- `PublicKeyFromSeed(ReadOnlySpan<byte> seed)` - Derives the public key from a seed, as Go's ed25519.NewKeyFromSeed does.
+- `Sign(ReadOnlySpan<byte> seed, ReadOnlySpan<byte> message)` - Signs a message, as Go's ed25519.Sign does.
+
+### Fields
+
+- `PublicKeySize` - The public key size.
+- `SeedSize` - The seed (private key) size.
+
+## GoX509EdwardsPoint
+
+`Picket.Report.GoX509EdwardsPoint`
+
+A point on edwards25519 in extended coordinates (x = X/Z, y = Y/Z, T = XY/Z).
+
+### Constructors
+
+- `GoX509EdwardsPoint(BigInteger X, BigInteger Y, BigInteger Z, BigInteger T)` - A point on edwards25519 in extended coordinates (x = X/Z, y = Y/Z, T = XY/Z).
+
+### Properties
+
+- `T` - The T coordinate.
+- `X` - The X coordinate.
+- `Y` - The Y coordinate.
+- `Z` - The Z coordinate.
+
+## GoX509Exception
+
+`Picket.Report.GoX509Exception`
+
+An error value returned by an emulated Go crypto, encoding/asn1, or encoding/pem function.
+
+### Constructors
+
+- `GoX509Exception(byte[] message)` - Creates an error with raw text bytes.
+- `GoX509Exception(string message)` - Creates an error with ASCII text.
+
+### Methods
+
+- `Wrap(string prefix, GoX509Exception inner)` - Creates an error whose text is followed by another error's text.
+
+### Properties
+
+- `GoMessage` - Gets the Go error text bytes.
+
+## GoX509JacobianPoint
+
+`Picket.Report.GoX509JacobianPoint`
+
+A point in Jacobian coordinates on a ; Z = 0 is infinity.
+
+### Constructors
+
+- `GoX509JacobianPoint(BigInteger X, BigInteger Y, BigInteger Z)` - A point in Jacobian coordinates on a ; Z = 0 is infinity.
+
+### Properties
+
+- `X` - The X coordinate.
+- `Y` - The Y coordinate.
+- `Z` - The Z coordinate.
+
+## GoX509KeyGenerator
+
+`Picket.Report.GoX509KeyGenerator`
+
+The key generation Sprig's genPrivateKey and certificate functions perform: RSA, DSA with L = 2048 and N = 256 parameters, ECDSA on P-256, and Ed25519, following the Go generators' structure.
+
+### Methods
+
+- `Dsa()` - Generates DSA parameters and a key as dsa.GenerateParameters with dsa.L2048N256 and dsa.GenerateKey do. The arithmetic is portable, so DSA works on every platform, including those whose cryptography libraries no longer provide DSA.
+- `EcdsaP256()` - Generates an ECDSA key on P-256, as ecdsa.GenerateKey does.
+- `Ed25519()` - Generates an Ed25519 key from a random seed, as ed25519.GenerateKey does.
+- `Rsa(int bits)` - Generates an RSA key, as rsa.GenerateKey does.
+
+## GoX509KeyKind
+
+`Picket.Report.GoX509KeyKind`
+
+The Go key types Sprig's crypto functions can produce or parse.
+
+### Fields
+
+- `Dsa` - *dsa.PrivateKey or *dsa.PublicKey.
+- `Ecdsa` - *ecdsa.PrivateKey or *ecdsa.PublicKey.
+- `Ed25519` - ed25519.PrivateKey or ed25519.PublicKey.
+- `Rsa` - *rsa.PrivateKey or *rsa.PublicKey.
+- `X25519` - *ecdh.PrivateKey or *ecdh.PublicKey on X25519.
+
+## GoX509KeyParser
+
+`Picket.Report.GoX509KeyParser`
+
+Go's x509.ParsePKCS1PrivateKey, x509.ParseECPrivateKey, and x509.ParsePKCS8PrivateKey, plus Sprig's DSA key decoding, with Go's error text.
+
+### Methods
+
+- `ParseDsaKeyFormat(ReadOnlySpan<byte> der)` - Parses Sprig's DSAKeyFormat; Go ignores trailing data and does not validate the values.
+- `ParseEcPrivateKey(ReadOnlySpan<byte> der)` - Parses a SEC 1 EC private key, as x509.ParseECPrivateKey does.
+- `ParsePkcs1PrivateKey(ReadOnlySpan<byte> der)` - Parses a PKCS #1 RSA private key.
+- `ParsePkcs8PrivateKey(ReadOnlySpan<byte> der)` - Parses a PKCS #8 private key, as x509.ParsePKCS8PrivateKey does.
+
+## GoX509NetIP
+
+`Picket.Report.GoX509NetIP`
+
+Go's netip.ParseAddr and net.ParseIP, with netip's error text.
+
+### Methods
+
+- `ParseAddr(ReadOnlySpan<byte> text, out byte[] address, out bool is4, out bool hasZone)` - Parses an address as Go's netip.ParseAddr does.
+- `ParseIP(ReadOnlySpan<byte> text)` - Parses an IP address as Go's net.ParseIP does.
+- `To4OrSelf(byte[] address)` - Returns Go's net.IP.To4 form for SAN encoding: 4 bytes for IPv4 and IPv4-mapped addresses.
+
+## GoX509PrivateKey
+
+`Picket.Report.GoX509PrivateKey`
+
+A private key of one of the Go types Sprig handles, with the operations x509.CreateCertificate and Sprig's pemBlockForKey perform on it.
+
+### Methods
+
+- `FromDsa(BigInteger p, BigInteger q, BigInteger g, BigInteger y, BigInteger x)` - Creates a DSA key.
+- `FromEcdsa(GoX509Curve curve, BigInteger d)` - Creates an ECDSA key whose public point Go derived with ScalarBaseMult.
+- `FromEd25519Seed(byte[] seed)` - Creates an Ed25519 key from its seed.
+- `FromRsa(GoX509RsaPrivateKey key)` - Wraps an RSA key.
+- `FromX25519(byte[] scalar)` - Creates an X25519 key.
+- `PemBlock()` - Returns the PEM block type and DER bytes Sprig's pemBlockForKey produces.
+- `Public()` - Returns the public key, as Sprig's getPublicKey does.
+- `Sign(byte[] tbs)` - Signs certificate contents as Go's signTBS does.
+- `SignatureAlgorithmIdentifier()` - Returns the DER AlgorithmIdentifier of the signature algorithm signingParamsForKey picks.
+
+### Properties
+
+- `Curve` - Gets the ECDSA curve.
+- `D` - Gets the ECDSA private scalar, or the DSA private value.
+- `G` - Gets the DSA generator G.
+- `IsSigner` - Gets whether the Go type implements crypto.Signer.
+- `Kind` - Gets the key type.
+- `P` - Gets the DSA prime P.
+- `Q` - Gets the DSA subgroup order Q.
+- `Rsa` - Gets the RSA key.
+- `Seed` - Gets the Ed25519 seed or the X25519 scalar.
+- `X` - Gets the ECDSA public x coordinate.
+- `Y` - Gets the ECDSA public y coordinate, or the DSA public value.
+
+## GoX509PublicKey
+
+`Picket.Report.GoX509PublicKey`
+
+A public key as Go's crypto/x509 represents it after parsing or deriving it from a private key.
+
+### Methods
+
+- `Dsa(BigInteger y)` - Creates a DSA public key.
+- `Ecdsa(GoX509Curve curve, BigInteger x, BigInteger y)` - Creates an ECDSA public key.
+- `Ed25519(byte[] bytes)` - Creates an Ed25519 public key.
+- `GoEquals(GoX509PublicKey other)` - Returns what Go's Equal method of this key type returns for another key.
+- `Rsa(BigInteger n, long e)` - Creates an RSA public key.
+- `X25519()` - Creates an X25519 public key placeholder; Sprig never uses its value.
+
+### Properties
+
+- `Bytes` - Gets the Ed25519 or X25519 key bytes.
+- `Curve` - Gets the ECDSA curve.
+- `E` - Gets the RSA public exponent.
+- `GoTypeName` - Gets the Go type name that %T prints for the key.
+- `Kind` - Gets the key type.
+- `N` - Gets the RSA modulus.
+- `X` - Gets the ECDSA point's x coordinate.
+- `Y` - Gets the ECDSA point's y coordinate, or the DSA public value.
+
+## GoX509RsaPrivateKey
+
+`Picket.Report.GoX509RsaPrivateKey`
+
+An RSA private key with the validation, PKCS #1 marshaling, and PKCS #1 v1.5 signing of Go 1.24's crypto/rsa (including its FIPS 140-3 key checks).
+
+### Methods
+
+#### `Create(...)`
+
+```csharp
+Create(
+    BigInteger n,
+    long e,
+    BigInteger d,
+    BigInteger[] primes,
+    BigInteger? dp,
+    BigInteger? dq,
+    BigInteger? qinv
+)
+```
+
+Builds a key the way x509.ParsePKCS1PrivateKey does after decoding, running Go's Precompute and Validate.
+
+- `Generate(int bits)` - Generates a two-prime key with exponent 65537 and D = E^-1 mod lcm(P - 1, Q - 1), as Go 1.24's rsa.GenerateKey does. The primes come from the platform's RSA key generator.
+- `MarshalPkcs1()` - Marshals the key as x509.MarshalPKCS1PrivateKey does.
+- `SignSha256(ReadOnlySpan<byte> digest)` - Signs a SHA-256 digest with PKCS #1 v1.5, as Go's rsa.SignPKCS1v15 does.
+
+### Properties
+
+- `CrtCoefficients` - Gets the CRT coefficients of the additional primes.
+- `CrtExponents` - Gets the CRT exponents of the additional primes.
+- `D` - Gets the private exponent.
+- `Dp` - Gets D mod (P - 1), as Go stores it.
+- `Dq` - Gets D mod (Q - 1), as Go stores it.
+- `E` - Gets the public exponent.
+- `N` - Gets the modulus.
+- `Primes` - Gets the prime factors.
+- `Public` - Gets the public key.
+- `Qinv` - Gets Q^-1 mod P, as Go stores it.
+
+## GoX509Time
+
+`Picket.Report.GoX509Time`
+
+The UTCTime and GeneralizedTime contents cryptobyte's ReadASN1UTCTime and ReadASN1GeneralizedTime accept.
+
+### Methods
+
+- `IsValidGeneralizedTime(ReadOnlySpan<byte> value)` - Returns whether cryptobyte accepts GeneralizedTime contents.
+- `IsValidUtcTime(ReadOnlySpan<byte> value)` - Returns whether cryptobyte accepts UTCTime contents.
+
+## GoX509UriParser
+
+`Picket.Report.GoX509UriParser`
+
+The parts of Go's net/url.Parse that decide whether a URI is accepted and what its host is, with net/url's error text. crypto/x509 uses it for URI subject alternative names.
+
+### Methods
+
+- `Parse(ReadOnlySpan<byte> raw, out byte[] host)` - Parses a URI as Go's url.Parse does.
+
+## GoX509UriParserMode
+
+`Picket.Report.GoX509UriParserMode`
+
+The part of a URI the X.509 URI parser unescapes, as in the encoding modes of Go's net/url package.
+
+### Fields
+
+- `Fragment` - The fragment.
+- `Host` - The host.
+- `Path` - The path.
+- `UserPassword` - The user name or password.
+- `Zone` - An IPv6 zone identifier.
 
 ## PicketCsvReportWriter
 
@@ -258,3 +2612,752 @@ Reads non-secret summaries from Picket, Gitleaks, and SARIF report files.
 ### Methods
 
 - `Read(string path)` - Reads a non-secret summary from a report file.
+
+## SprigCrypto
+
+`Picket.Report.SprigCrypto`
+
+Sprig v3.3.0's crypto template functions (crypto.go) as Gitleaks 8.30.1 runs them: the same output bytes for deterministic functions, the same structures for random ones, and the same error and panic text.
+
+### Methods
+
+- `Adler32Sum(ReadOnlySpan<byte> input)` - Implements adler32sum: the Adler-32 checksum in decimal.
+- `Bcrypt(ReadOnlySpan<byte> input)` - Implements bcrypt: a $2a$10$ hash with a random salt, or Sprig's failure text (returned as the result, not as an error) for passwords longer than 72 bytes.
+- `BuildCustomCert(ReadOnlySpan<byte> base64Cert, ReadOnlySpan<byte> base64Key)` - Implements buildCustomCert: decodes base64 PEM certificate and key text, checks that Go can parse both, and returns the decoded text.
+- `DecryptAes(ReadOnlySpan<byte> password, ReadOnlySpan<byte> crypt64)` - Implements decryptAES, including Go's failures: base64 errors are returned as errors, and short, misaligned, or badly padded input panics with Go's runtime text. Padding bytes are not validated.
+#### `DerivePassword(...)`
+
+```csharp
+DerivePassword(
+    uint counter,
+    ReadOnlySpan<byte> passwordType,
+    ReadOnlySpan<byte> password,
+    ReadOnlySpan<byte> user,
+    ReadOnlySpan<byte> site
+)
+```
+
+Implements derivePassword (the Master Password algorithm).
+
+- `EncryptAes(ReadOnlySpan<byte> password, ReadOnlySpan<byte> plaintext)` - Implements encryptAES: AES-256-CBC with PKCS #7 padding and a random IV prefix, base64-encoded.
+- `GenCA(ReadOnlySpan<byte> commonName, long daysValid)` - Implements genCA: a self-signed CA certificate with a new 2048-bit RSA key.
+- `GenCAWithKey(ReadOnlySpan<byte> commonName, long daysValid, ReadOnlySpan<byte> privateKeyPem)` - Implements genCAWithKey: a self-signed CA certificate with a PEM private key.
+- `GenPrivateKey(ReadOnlySpan<byte> type)` - Implements genPrivateKey: a PEM key for rsa (or empty; 4096 bits, PKCS #1), dsa (L = 2048, N = 256), ecdsa (P-256, SEC 1), or ed25519 (PKCS #8), and otherwise Unknown type TYPE.
+#### `GenSelfSignedCert(...)`
+
+```csharp
+GenSelfSignedCert(
+    ReadOnlySpan<byte> commonName,
+    IReadOnlyList<SprigCryptoListItem> ips,
+    IReadOnlyList<SprigCryptoListItem> alternateDns,
+    long daysValid
+)
+```
+
+Implements genSelfSignedCert with a new 2048-bit RSA key.
+
+#### `GenSelfSignedCertWithKey(...)`
+
+```csharp
+GenSelfSignedCertWithKey(
+    ReadOnlySpan<byte> commonName,
+    IReadOnlyList<SprigCryptoListItem> ips,
+    IReadOnlyList<SprigCryptoListItem> alternateDns,
+    long daysValid,
+    ReadOnlySpan<byte> privateKeyPem
+)
+```
+
+Implements genSelfSignedCertWithKey with a PEM private key.
+
+#### `GenSignedCert(...)`
+
+```csharp
+GenSignedCert(
+    ReadOnlySpan<byte> commonName,
+    IReadOnlyList<SprigCryptoListItem> ips,
+    IReadOnlyList<SprigCryptoListItem> alternateDns,
+    long daysValid,
+    SprigCryptoCertificate ca
+)
+```
+
+Implements genSignedCert: a certificate for a new 2048-bit RSA key, signed by a CA value.
+
+#### `GenSignedCertWithKey(...)`
+
+```csharp
+GenSignedCertWithKey(
+    ReadOnlySpan<byte> commonName,
+    IReadOnlyList<SprigCryptoListItem> ips,
+    IReadOnlyList<SprigCryptoListItem> alternateDns,
+    long daysValid,
+    SprigCryptoCertificate ca,
+    ReadOnlySpan<byte> privateKeyPem
+)
+```
+
+Implements genSignedCertWithKey: a certificate for a PEM private key, signed by a CA value.
+
+- `Htpasswd(ReadOnlySpan<byte> username, ReadOnlySpan<byte> password)` - Implements htpasswd: USER:BCRYPT, or invalid username: USER when it contains a colon.
+- `NotAfterUnixSeconds(long nowUnixNanoseconds, long daysValid)` - Returns the Unix second Go writes for time.Now().Add(time.Hour * 24 * time.Duration(daysValid)), where the duration product wraps like Go's int64.
+- `RandBytes(long count)` - Implements randBytes: base64 of random bytes.
+- `Sha1Sum(ReadOnlySpan<byte> input)` - Implements sha1sum: the lowercase hexadecimal SHA-1 digest.
+- `Sha256Sum(ReadOnlySpan<byte> input)` - Implements sha256sum: the lowercase hexadecimal SHA-256 digest.
+- `Sha512Sum(ReadOnlySpan<byte> input)` - Implements sha512sum: the lowercase hexadecimal SHA-512 digest.
+
+## SprigCryptoBase64
+
+`Picket.Report.SprigCryptoBase64`
+
+Go's encoding/base64 standard encoding (with padding), decoded the way Encoding.Decode does it: \r and \n are skipped, unused trailing bits are ignored, and an error reports the offset of the first offending input byte as illegal base64 data at input byte N.
+
+### Methods
+
+- `Encode(ReadOnlySpan<byte> source)` - Encodes bytes with Go's base64.StdEncoding.EncodeToString.
+- `FormatError(long offset)` - Formats Go's CorruptInputError text.
+- `TryDecode(ReadOnlySpan<byte> source, out byte[] buffer, out int written, out long errorOffset)` - Decodes like Go's base64.StdEncoding.DecodeString, which returns a slice of length whose capacity is len(source) / 4 * 3.
+
+## SprigCryptoBcrypt
+
+`Picket.Report.SprigCryptoBcrypt`
+
+bcrypt hashing as golang.org/x/crypto/bcrypt.GenerateFromPassword performs it: version 2a, a random 16-byte salt, and bcrypt's own base64 alphabet without padding.
+
+### Methods
+
+- `Generate(ReadOnlySpan<byte> password, int cost)` - Hashes a password with a random salt.
+- `Generate(ReadOnlySpan<byte> password, int cost, ReadOnlySpan<byte> salt)` - Hashes a password with a given salt.
+
+### Fields
+
+- `DefaultCost` - The cost Sprig uses (bcrypt.DefaultCost).
+- `MaxPasswordLength` - The longest password bcrypt accepts.
+
+## SprigCryptoBlowfish
+
+`Picket.Report.SprigCryptoBlowfish`
+
+The Blowfish cipher state with the salted key schedule bcrypt uses, matching golang.org/x/crypto/blowfish.
+
+### Constructors
+
+- `SprigCryptoBlowfish(ReadOnlySpan<byte> key, ReadOnlySpan<byte> salt)` - Creates the cipher with Go's NewSaltedCipher for a non-empty key and a non-empty salt.
+
+### Methods
+
+- `Encrypt(Span<byte> block)` - Encrypts one 8-byte block in place.
+- `ExpandKey(ReadOnlySpan<byte> key)` - Mixes a key into the state, as Go's blowfish.ExpandKey does.
+
+## SprigCryptoBlowfishTables
+
+`Picket.Report.SprigCryptoBlowfishTables`
+
+The initial Blowfish state: the first 1042 32-bit words of the fractional part of pi in hexadecimal, as the 18-word P-array followed by the four 256-word S-boxes.
+
+### Properties
+
+- `Initial` - Gets the P-array words followed by the S-box words.
+
+### Fields
+
+- `PLength` - The number of P-array words.
+
+## SprigCryptoCertificate
+
+`Picket.Report.SprigCryptoCertificate`
+
+Sprig's certificate struct: a PEM-encoded certificate and its PEM-encoded private key.
+
+### Constructors
+
+- `SprigCryptoCertificate(byte[] cert, byte[] key)` - Creates a certificate value.
+
+### Properties
+
+- `Cert` - Gets the Cert field: the PEM-encoded certificate.
+- `Key` - Gets the Key field: the PEM-encoded private key.
+
+## SprigCryptoException
+
+`Picket.Report.SprigCryptoException`
+
+The failure of a Sprig crypto template function: either the error value the Go function returns or a Go panic raised inside it.
+
+### Constructors
+
+- `SprigCryptoException(byte[] message, bool isPanic)` - Creates a failure.
+
+### Methods
+
+- `Error(byte[] message)` - Creates a returned-error failure.
+- `Error(string message)` - Creates a returned-error failure with ASCII text.
+- `Panic(string message)` - Creates a panic failure.
+
+### Properties
+
+- `GoMessage` - Gets the Go error or panic text bytes.
+- `IsPanic` - Gets whether Go panics here instead of returning an error.
+
+## SprigCryptoFunctions
+
+`Picket.Report.SprigCryptoFunctions`
+
+Registers Sprig v3.3.0's crypto functions (crypto.go) and its certificate struct type.
+
+### Methods
+
+- `Register(Dictionary<string, GoFunction>)` - Adds the crypto functions to a function map.
+
+### Properties
+
+- `CertificateType` - Gets the type of Sprig's certificate struct.
+
+## SprigCryptoListItem
+
+`Picket.Report.SprigCryptoListItem`
+
+One element of the []interface{} list Sprig's certificate functions take for IP addresses and alternate DNS names.
+
+### Methods
+
+- `FromOther(byte[] formattedValue)` - Creates an element of any other dynamic type.
+- `FromString(byte[] value)` - Creates an element whose dynamic type is Go's string.
+
+### Properties
+
+- `IsString` - Gets whether the element is a Go string.
+- `Value` - Gets the string bytes, or the %v text of a non-string element.
+
+## SprigCryptoMasterPassword
+
+`Picket.Report.SprigCryptoMasterPassword`
+
+Sprig's derivePassword: the Master Password algorithm (scrypt over the user name, HMAC-SHA256 over the site name and counter, then a password template chosen by the HMAC seed).
+
+### Methods
+
+#### `Derive(...)`
+
+```csharp
+Derive(
+    uint counter,
+    ReadOnlySpan<byte> passwordType,
+    ReadOnlySpan<byte> password,
+    ReadOnlySpan<byte> user,
+    ReadOnlySpan<byte> site
+)
+```
+
+Derives a site password the way Sprig's derivePassword does.
+
+
+## SprigCryptoPrivateKeyPem
+
+`Picket.Report.SprigCryptoPrivateKeyPem`
+
+Sprig's parsePrivateKeyPEM: decodes the first PEM block and parses it by block type.
+
+### Methods
+
+- `Parse(ReadOnlySpan<byte> pem)` - Parses a PEM-encoded private key.
+
+## SprigCryptoScrypt
+
+`Picket.Report.SprigCryptoScrypt`
+
+The scrypt key derivation function (RFC 7914) as golang.org/x/crypto/scrypt.Key computes it.
+
+### Methods
+
+- `DeriveKey(ReadOnlySpan<byte> password, ReadOnlySpan<byte> salt, int n, int r, int p, int keyLength)` - Derives a key.
+
+## SprigCryptoText
+
+`Picket.Report.SprigCryptoText`
+
+Byte-string helpers for building the Go strings Sprig's crypto functions return.
+
+### Methods
+
+- `Ascii(string value)` - Returns the bytes of ASCII text.
+- `Concat(string prefix, ReadOnlySpan<byte> value)` - Concatenates ASCII text and Go string bytes.
+- `Concat(string prefix, ReadOnlySpan<byte> value, string suffix)` - Concatenates ASCII text, Go string bytes, and more ASCII text.
+- `Decimal(long value)` - Formats an integer as Go's %d does.
+- `FormatOid(ReadOnlySpan<int> oid)` - Formats an object identifier as Go's asn1.ObjectIdentifier.String does.
+
+## SprigDate
+
+`Picket.Report.SprigDate`
+
+The date functions of Sprig v3.3.0 (date.go) that Gitleaks report templates can call.
+
+### Methods
+
+- `Ago(GoTime time)` - Formats the time since a time rounded to seconds, as Sprig's ago does.
+- `Ago(long unixSeconds)` - Formats the time since Unix seconds, as Sprig's ago does for integer arguments.
+- `Date(ReadOnlySpan<byte> layout, GoTime time)` - Formats a time in the local zone, as Sprig's date does.
+- `Date(ReadOnlySpan<byte> layout, long unixSeconds)` - Formats Unix seconds in the local zone, as Sprig's date does for integer arguments.
+- `DateInZone(ReadOnlySpan<byte> layout, GoTime time, ReadOnlySpan<byte> zone)` - Formats a time in a zone, as Sprig's dateInZone and date_in_zone do.
+- `DateInZone(ReadOnlySpan<byte> layout, long unixSeconds, ReadOnlySpan<byte> zone)` - Formats Unix seconds in a zone, as Sprig's dateInZone does for integer arguments.
+- `DateModify(ReadOnlySpan<byte> duration, GoTime time)` - Adds a parsed duration, or returns the time unchanged when the duration is invalid, as dateModify does.
+- `Duration(ReadOnlySpan<byte> seconds)` - Formats decimal seconds as a duration, as Sprig's duration does for a string.
+- `Duration(long seconds)` - Formats seconds as a duration, as Sprig's duration does for an int64.
+- `DurationRound(GoTime time)` - Formats the time since a time in its largest unit, as Sprig's durationRound does for a time.Time.
+- `DurationRound(ReadOnlySpan<byte> duration)` - Formats a parsed duration in its largest unit, as Sprig's durationRound does for a string.
+- `DurationRound(long duration)` - Formats a nanosecond duration in its largest unit, as Sprig's durationRound does for an int64.
+- `HtmlDate(GoTime time)` - Formats a time as 2006-01-02 in the local zone, as Sprig's htmlDate does.
+- `HtmlDateInZone(GoTime time, ReadOnlySpan<byte> zone)` - Formats a time as 2006-01-02 in a zone, as Sprig's htmlDateInZone does.
+- `ToDate(ReadOnlySpan<byte> layout, ReadOnlySpan<byte> value)` - Parses a time in the local zone, ignoring errors, as Sprig's toDate does.
+- `TryMustDateModify(ReadOnlySpan<byte> duration, GoTime time, out GoTime result, out byte[] error)` - Adds a parsed duration or fails with the parse error, as mustDateModify does.
+#### `TryMustToDate(...)`
+
+```csharp
+TryMustToDate(
+    ReadOnlySpan<byte> layout,
+    ReadOnlySpan<byte> value,
+    out GoTime result,
+    out byte[] error
+)
+```
+
+Parses a time in the local zone, as Sprig's mustToDate does.
+
+- `UnixEpoch(GoTime time)` - Formats the Unix seconds of a time, as Sprig's unixEpoch does.
+
+## SprigDateFunctions
+
+`Picket.Report.SprigDateFunctions`
+
+Registers Sprig v3.3.0's date.go functions.
+
+### Methods
+
+- `Register(Dictionary<string, GoFunction>)` - Adds the date functions to a function map.
+
+## SprigDefaultFunctions
+
+`Picket.Report.SprigDefaultFunctions`
+
+Ports Sprig v3.3.0's defaults.go and reflect.go functions, plus fail and hello.
+
+### Methods
+
+- `Register(Dictionary<string, GoFunction>)` - Adds the functions to a function map.
+
+## SprigDictFunctions
+
+`Picket.Report.SprigDictFunctions`
+
+Ports Sprig v3.3.0's dict.go functions.
+
+### Methods
+
+- `Register(Dictionary<string, GoFunction>)` - Adds the dict functions to a function map.
+
+## SprigFunctions
+
+`Picket.Report.SprigFunctions`
+
+Builds Sprig v3.3.0's text function map.
+
+### Methods
+
+- `Add(Dictionary<string, GoFunction>, string, GoFuncSignature, GoFuncBody)` - Adds one function.
+- `Create()` - Creates the function map without env, expandenv, and getHostByName.
+
+## SprigGoPanicException
+
+`Picket.Report.SprigGoPanicException`
+
+A Go panic raised by a Go library or Sprig template function.
+
+### Constructors
+
+- `SprigGoPanicException(string message)` - Creates an exception for a panic with the given Go message.
+
+### Methods
+
+- `MakeSliceLengthOutOfRange()` - Creates the panic Go raises when an allocation is larger than the runtime allows.
+- `NilPointerDereference()` - Creates the panic Go raises for a method call through a nil pointer.
+- `SliceHighOutOfRange(long high, long length)` - Creates the panic Go raises for an out-of-range s[:high] string slice.
+- `SliceLowOutOfRange(long low, long high)` - Creates the panic Go raises when a string slice's low bound exceeds its high bound.
+
+### Properties
+
+- `IsRuntimeError` - Gets whether the panic value is a Go runtime.Error.
+
+### Fields
+
+- `RuntimeErrorPrefix` - The prefix Go's runtime.Error messages start with.
+
+## SprigGoutils
+
+`Picket.Report.SprigGoutils`
+
+String functions from github.com/Masterminds/goutils v1.1.1 that Sprig v3.3.0 calls.
+
+### Methods
+
+- `Abbreviate(ReadOnlySpan<byte> value, long maxWidth, out string error)` - Abbreviates a string with an ellipsis as goutils' Abbreviate does.
+- `AbbreviateFull(ReadOnlySpan<byte> value, long offset, long maxWidth, out string error)` - Abbreviates a string around a left offset as goutils' AbbreviateFull does.
+- `CryptoRandom(long count, int start, int end, bool letters, bool numbers, out string error)` - Creates a random string from a code point range as goutils' CryptoRandom does without a character list, drawing each candidate uniformly from a cryptographic source and keeping letters or digits as requested.
+- `CryptoRandomAlphaNumeric(long count, out string error)` - Creates a random string of ASCII letters and digits as goutils' CryptoRandomAlphaNumeric does.
+- `CryptoRandomAlphabetic(long count, out string error)` - Creates a random string of ASCII letters as goutils' CryptoRandomAlphabetic does.
+- `CryptoRandomAscii(long count, out string error)` - Creates a random string of printable ASCII (0x20 through 0x7E) as goutils' CryptoRandomAscii does.
+- `CryptoRandomNumeric(long count, out string error)` - Creates a random string of ASCII digits as goutils' CryptoRandomNumeric does.
+- `DeleteWhiteSpace(ReadOnlySpan<byte> value)` - Removes white space bytes as goutils' DeleteWhiteSpace does.
+- `Initials(ReadOnlySpan<byte> value)` - Returns the first byte of each white-space separated word as goutils' Initials does.
+- `SwapCase(ReadOnlySpan<byte> value)` - Swaps letter case as goutils' SwapCase does: upper and title case become lower case, and lower case becomes title case at the start of a word and upper case elsewhere.
+- `Uncapitalize(ReadOnlySpan<byte> value)` - Lower-cases the first rune of each white-space separated word as goutils' Uncapitalize does.
+- `Wrap(ReadOnlySpan<byte> value, long wrapLength)` - Wraps a line at spaces as goutils' Wrap does, leaving long words intact.
+#### `WrapCustom(...)`
+
+```csharp
+WrapCustom(
+    ReadOnlySpan<byte> value,
+    long wrapLength,
+    ReadOnlySpan<byte> newLine,
+    bool wrapLongWords
+)
+```
+
+Wraps a line at spaces as goutils' WrapCustom does.
+
+
+## SprigJsonEncodeState
+
+`Picket.Report.SprigJsonEncodeState`
+
+Tracks encoding/json's pointer depth and cycle set while building nodes.
+
+### Properties
+
+- `PointerLevel` - Gets or sets Go encodeState.ptrLevel.
+- `Seen` - Gets the containers on the current path once cycle checks start.
+
+## SprigJsonFunctions
+
+`Picket.Report.SprigJsonFunctions`
+
+Ports Sprig v3.3.0's JSON functions over encoding/json's reflection rules for the template value model.
+
+### Methods
+
+- `Register(Dictionary<string, GoFunction>)` - Adds the JSON functions to a function map.
+- `ToNode(GoValue)` - Converts a value to the node json.Marshal would encode.
+
+## SprigJsonStyle
+
+`Picket.Report.SprigJsonStyle`
+
+Selects which encoding/json entry point a Sprig JSON function uses.
+
+### Fields
+
+- `Compact` - json.Marshal.
+- `Pretty` - json.MarshalIndent with two-space indentation.
+- `Raw` - json.Encoder without HTML escaping.
+
+## SprigListFunctions
+
+`Picket.Report.SprigListFunctions`
+
+Ports Sprig v3.3.0's list.go functions.
+
+### Methods
+
+- `Register(Dictionary<string, GoFunction>)` - Adds the list functions to a function map.
+
+## SprigNumericFunctions
+
+`Picket.Report.SprigNumericFunctions`
+
+Ports Sprig v3.3.0's numeric functions.
+
+### Methods
+
+- `Register(Dictionary<string, GoFunction>)` - Adds the numeric functions to a function map.
+
+## SprigRegexFunctions
+
+`Picket.Report.SprigRegexFunctions`
+
+Registers Sprig v3.3.0's regex functions (regex.go), which call Go's regexp package through .
+
+### Methods
+
+- `Register(Dictionary<string, GoFunction>)` - Adds the regex functions to a function map.
+
+## SprigSemverConstraint
+
+`Picket.Report.SprigSemverConstraint`
+
+One comparison in a , matching Go semver's unexported constraint.
+
+### Constructors
+
+#### `SprigSemverConstraint(...)`
+
+```csharp
+SprigSemverConstraint(
+    SprigSemverVersion version,
+    byte[] original,
+    byte[] operatorText,
+    bool dirty,
+    bool minorDirty,
+    bool patchDirty
+)
+```
+
+One comparison in a , matching Go semver's unexported constraint.
+
+
+### Methods
+
+- `Check(SprigSemverVersion candidate)` - Reports whether a version satisfies this comparison as Go semver's constraint.check does.
+- `ToGoString()` - Gets the constraint as written, the operator followed by the version.
+
+## SprigSemverConstraints
+
+`Picket.Report.SprigSemverConstraints`
+
+Version constraints from github.com/Masterminds/semver/v3 v3.3.0, which Sprig's semverCompare parses with semver.NewConstraint and checks with Constraints.Check.
+
+### Methods
+
+- `Check(SprigSemverVersion version)` - Reports whether a version satisfies any alternative as Go's func (cs Constraints) Check(v *Version) bool does.
+- `NewConstraint(ReadOnlySpan<byte> value, out byte[] error)` - Parses constraints as Go's func NewConstraint(c string) (*Constraints, error) does: || separates alternatives, spaces or commas separate required comparisons, and A - B is a range.
+- `ToGoString()` - Formats the constraints as Go's func (cs Constraints) String() string does, which is also what MarshalText returns.
+
+## SprigSemverType
+
+`Picket.Report.SprigSemverType`
+
+Models Masterminds semver v3.3.0's Version as a Go struct with its methods, so templates can print and call it as Go does.
+
+### Methods
+
+- `FromVersion(SprigSemverVersion)` - Creates a semver.Version struct value.
+- `ToVersion(GoValue)` - Reads a semver.Version struct value.
+
+### Properties
+
+- `PointerType` - Gets the *semver.Version type.
+- `VersionType` - Gets the semver.Version struct type.
+
+## SprigSemverVersion
+
+`Picket.Report.SprigSemverVersion`
+
+A semantic version from github.com/Masterminds/semver/v3 v3.3.0, which Sprig's semver function returns as a *semver.Version.
+
+### Methods
+
+- `Compare(SprigSemverVersion other)` - Compares versions as Go's func (v *Version) Compare(o *Version) int does, ignoring metadata and ordering a pre-release before its release.
+- `ComparePrerelease(ReadOnlySpan<byte> left, ReadOnlySpan<byte> right)` - Compares pre-release strings as Go semver's comparePrerelease does: dot-separated parts in order, numeric parts below alphanumeric ones, and a missing part below any present one.
+- `Equal(SprigSemverVersion other)` - Reports whether versions are equal as Go's func (v *Version) Equal(o *Version) bool does; metadata is ignored and a nil version equals only another nil version.
+#### `FromFields(...)`
+
+```csharp
+FromFields(
+    ulong major,
+    ulong minor,
+    ulong patch,
+    byte[] prerelease,
+    byte[] metadata,
+    byte[] original
+)
+```
+
+Creates a version from the fields of a Go semver.Version value.
+
+- `GreaterThan(SprigSemverVersion other)` - Go's func (v *Version) GreaterThan(o *Version) bool.
+- `GreaterThanEqual(SprigSemverVersion other)` - Go's func (v *Version) GreaterThanEqual(o *Version) bool.
+- `IncMajor()` - Returns the next major version as Go's func (v Version) IncMajor() Version does.
+- `IncMinor()` - Returns the next minor version as Go's func (v Version) IncMinor() Version does.
+- `IncPatch()` - Returns the next patch version as Go's func (v Version) IncPatch() Version does: a pre-release version drops its pre-release and metadata and keeps its patch number.
+- `LessThan(SprigSemverVersion other)` - Go's func (v *Version) LessThan(o *Version) bool.
+- `LessThanEqual(SprigSemverVersion other)` - Go's func (v *Version) LessThanEqual(o *Version) bool.
+- `Major()` - Gets the major number as Go's func (v Version) Major() uint64 does.
+- `MarshalJSON()` - Encodes the version as Go's func (v Version) MarshalJSON() ([]byte, error) does; the error is always nil.
+- `MarshalText()` - Encodes the version as Go's func (v Version) MarshalText() ([]byte, error) does; the error is always nil.
+- `Metadata()` - Gets the build metadata as Go's func (v Version) Metadata() string does.
+- `Minor()` - Gets the minor number as Go's func (v Version) Minor() uint64 does.
+- `NewVersion(ReadOnlySpan<byte> value, out string error)` - Parses a version as Go's func NewVersion(v string) (*Version, error) does, accepting an optional leading v, missing minor and patch numbers, and leading zeros in numbers.
+- `Original()` - Gets the parsed input as Go's func (v *Version) Original() string does (pointer receiver).
+- `Patch()` - Gets the patch number as Go's func (v Version) Patch() uint64 does.
+- `Prerelease()` - Gets the pre-release as Go's func (v Version) Prerelease() string does.
+- `Scan(ReadOnlySpan<byte> value)` - Replaces this version in place as Go's func (v *Version) Scan(value interface{}) error does.
+- `SetMetadata(ReadOnlySpan<byte> metadata, out string error)` - Replaces the build metadata as Go's func (v Version) SetMetadata(metadata string) (Version, error) does.
+- `SetPrerelease(ReadOnlySpan<byte> prerelease, out string error)` - Replaces the pre-release as Go's func (v Version) SetPrerelease(prerelease string) (Version, error) does.
+- `ToGoString()` - Gets the version as Go's func (v Version) String() string does, without a v prefix.
+- `ToString()` - Returns as text.
+- `Value()` - Returns the SQL driver value as Go's func (v Version) Value() (driver.Value, error) does: the string, with a nil error.
+- `Zero()` - Creates the version Go's StrictNewVersion("0.0.0") returns.
+
+### Fields
+
+- `InvalidMetadataError` - Go's semver.ErrInvalidMetadata text.
+- `InvalidPrereleaseError` - Go's semver.ErrInvalidPrerelease text.
+- `InvalidSemVerError` - Go's semver.ErrInvalidSemVer text.
+- `SegmentStartsZeroError` - Go's semver.ErrSegmentStartsZero text.
+
+## SprigStringFunctions
+
+`Picket.Report.SprigStringFunctions`
+
+Registers Sprig v3.3.0's string, path, encoding, URL, uuid, and semver functions.
+
+### Methods
+
+- `Register(Dictionary<string, GoFunction>)` - Adds the functions to a function map.
+
+## SprigStrings
+
+`Picket.Report.SprigStrings`
+
+Sprig v3.3.0 string template functions, with Sprig's argument order, as Gitleaks 8.30.1 registers them from sprig.TxtFuncMap().
+
+### Methods
+
+- `Abbrev(long width, ReadOnlySpan<byte> value)` - Sprig abbrev WIDTH STRING: abbreviates with ...; widths below 4 return the input.
+- `AbbrevBoth(long left, long right, ReadOnlySpan<byte> value)` - Sprig abbrevboth LEFT RIGHT STRING: abbreviates both ends.
+- `CamelCase(ReadOnlySpan<byte> value)` - Sprig camelcase STRING: xstrings' ToPascalCase.
+- `Contains(ReadOnlySpan<byte> substring, ReadOnlySpan<byte> value)` - Sprig contains SUBSTRING STRING.
+- `HasPrefix(ReadOnlySpan<byte> prefix, ReadOnlySpan<byte> value)` - Sprig hasPrefix PREFIX STRING.
+- `HasSuffix(ReadOnlySpan<byte> suffix, ReadOnlySpan<byte> value)` - Sprig hasSuffix SUFFIX STRING.
+- `Indent(long spaces, ReadOnlySpan<byte> value)` - Sprig indent SPACES STRING: prefixes every line with SPACES spaces.
+- `Initials(ReadOnlySpan<byte> value)` - Sprig initials STRING: goutils' Initials with white space delimiters.
+- `KebabCase(ReadOnlySpan<byte> value)` - Sprig kebabcase STRING: xstrings' ToKebabCase.
+- `Lower(ReadOnlySpan<byte> value)` - Sprig lower STRING: Go's strings.ToLower.
+- `Nindent(long spaces, ReadOnlySpan<byte> value)` - Sprig nindent SPACES STRING: a newline followed by .
+- `Nospace(ReadOnlySpan<byte> value)` - Sprig nospace STRING: goutils' DeleteWhiteSpace.
+- `Plural(ReadOnlySpan<byte> one, ReadOnlySpan<byte> many, long count)` - Sprig plural ONE MANY COUNT: ONE when COUNT is 1, otherwise MANY.
+- `RandAlpha(long count)` - Sprig randAlpha COUNT: random ASCII letters; empty for a negative count.
+- `RandAlphaNum(long count)` - Sprig randAlphaNum COUNT: random ASCII letters and digits; empty for a negative count.
+- `RandAscii(long count)` - Sprig randAscii COUNT: random printable ASCII; empty for a negative count.
+- `RandNumeric(long count)` - Sprig randNumeric COUNT: random ASCII digits; empty for a negative count.
+- `Repeat(long count, ReadOnlySpan<byte> value)` - Sprig repeat COUNT STRING: Go's strings.Repeat.
+- `Replace(ReadOnlySpan<byte> oldValue, ReadOnlySpan<byte> newValue, ReadOnlySpan<byte> value)` - Sprig replace OLD NEW STRING: Go's strings.Replace with no limit.
+- `Semver(ReadOnlySpan<byte> version, out string error)` - Sprig semver VERSION: Go's semver.NewVersion, returning a *semver.Version or an error.
+- `SemverCompare(ReadOnlySpan<byte> constraint, ReadOnlySpan<byte> version, out byte[] error)` - Sprig semverCompare CONSTRAINT VERSION: parses the constraint, then the version, and checks one against the other, returning the first error.
+- `Shuffle(ReadOnlySpan<byte> value)` - Sprig shuffle STRING: xstrings' Shuffle.
+- `SnakeCase(ReadOnlySpan<byte> value)` - Sprig snakecase STRING: xstrings' ToSnakeCase.
+- `Split(ReadOnlySpan<byte> separator, ReadOnlySpan<byte> value)` - The parts of Sprig split SEPARATOR STRING and splitList SEPARATOR STRING: Go's strings.Split. Sprig's split returns them as a map[string]string keyed _0, _1, and so on; splitList returns the []string.
+- `SplitN(ReadOnlySpan<byte> separator, long count, ReadOnlySpan<byte> value)` - The parts of Sprig splitn SEPARATOR COUNT STRING: Go's strings.SplitN, which Sprig returns as a map[string]string keyed _0, _1, and so on.
+- `Substr(long start, long end, ReadOnlySpan<byte> value)` - Sprig substr START END STRING: s[:END] when START is negative, s[START:] when END is negative or past the end, and s[START:END] otherwise.
+- `SwapCase(ReadOnlySpan<byte> value)` - Sprig swapcase STRING: goutils' SwapCase.
+- `Title(ReadOnlySpan<byte> value)` - Sprig title STRING: Go's deprecated strings.Title.
+- `Trim(ReadOnlySpan<byte> value)` - Sprig trim STRING: Go's strings.TrimSpace.
+- `TrimAll(ReadOnlySpan<byte> cutset, ReadOnlySpan<byte> value)` - Sprig trimAll CUTSET STRING (and the deprecated trimall): Go's strings.Trim.
+- `TrimPrefix(ReadOnlySpan<byte> prefix, ReadOnlySpan<byte> value)` - Sprig trimPrefix PREFIX STRING.
+- `TrimSuffix(ReadOnlySpan<byte> suffix, ReadOnlySpan<byte> value)` - Sprig trimSuffix SUFFIX STRING.
+- `Trunc(long count, ReadOnlySpan<byte> value)` - Sprig trunc COUNT STRING: keeps the first COUNT bytes, or the last -COUNT bytes for a negative count.
+- `Untitle(ReadOnlySpan<byte> value)` - Sprig untitle STRING: goutils' Uncapitalize.
+- `Upper(ReadOnlySpan<byte> value)` - Sprig upper STRING: Go's strings.ToUpper.
+- `Uuidv4()` - Sprig uuidv4: a random version 4 UUID.
+- `Wrap(long length, ReadOnlySpan<byte> value)` - Sprig wrap LENGTH STRING: goutils' Wrap.
+- `WrapWith(long length, ReadOnlySpan<byte> separator, ReadOnlySpan<byte> value)` - Sprig wrapWith LENGTH SEPARATOR STRING: goutils' WrapCustom breaking long words.
+
+## SprigTimeType
+
+`Picket.Report.SprigTimeType`
+
+Models Go's time.Time, time.Duration, time.Month, time.Weekday, and *time.Location as Go values with their template-callable methods.
+
+### Methods
+
+- `Duration(long)` - Creates a time.Duration value.
+- `FromTime(GoTime)` - Creates a time.Time value.
+- `LocationPointer(GoLocation)` - Gets the one *time.Location value for a location, so pointer comparisons behave as in Go. The pointer lives only as long as the location, as a Go pointer does.
+- `ToTime(GoValue)` - Reads a time.Time value.
+
+### Properties
+
+- `DurationType` - Gets the time.Duration type.
+- `LocationPointerType` - Gets the *time.Location type.
+- `LocationType` - Gets the time.Location struct type.
+- `MonthType` - Gets the time.Month type.
+- `TimeType` - Gets the time.Time struct type.
+- `WeekdayType` - Gets the time.Weekday type.
+
+## SprigUrlFunctions
+
+`Picket.Report.SprigUrlFunctions`
+
+Ports Sprig v3.3.0's url.go functions.
+
+### Methods
+
+- `Join(GoValue)` - Mirrors urlJoin.
+- `Parse(byte[])` - Mirrors urlParse.
+
+## SprigUuid
+
+`Picket.Report.SprigUuid`
+
+Random UUIDs from github.com/google/uuid v1.6.0, which Sprig's uuidv4 function formats with uuid.New().String().
+
+### Methods
+
+- `Format(ReadOnlySpan<byte> uuid)` - Formats 16 bytes as Go's UUID.String does.
+- `NewRandomString()` - Creates a version 4, RFC 4122 variant UUID from a cryptographic source, as Go's uuid.NewRandom does, and formats it in lower-case xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx form.
+
+## SprigValues
+
+`Picket.Report.SprigValues`
+
+Shared value helpers for the Sprig functions: types, strval, and the spf13/cast conversions Sprig uses.
+
+### Methods
+
+- `AnyList(IReadOnlyList<GoValue>)` - Creates a []interface{} from dynamic values.
+- `AssertDict(GoValue)` - Asserts an interface{} value is map[string]interface{} as Go's type assertion does.
+- `AssertString(GoValue)` - Asserts an interface{} value is string as Go's type assertion does.
+- `Bool(bool)` - Creates a Go bool value.
+- `ByteSlice(GoValue)` - Reads a []byte value.
+- `CastIndirect(GoValue)` - Mirrors cast's indirect: follows non-nil pointers.
+- `Empty(GoValue)` - Mirrors Sprig's empty.
+- `Float(double)` - Creates a Go float64 value.
+- `Int(long)` - Creates a Go int value.
+- `Int64(long)` - Creates a Go int64 value.
+- `KindOrPanic(GoValue)` - Gets reflect.TypeOf(v).Kind() for an interface{} argument, panicking with Go's nil dereference error for nil as Sprig's list functions do.
+- `ReadStrings(GoValue)` - Reads the elements of a []string value.
+- `Sig(GoType[], GoType[])` - Creates a function signature.
+- `Str(byte[])` - Creates a Go string value from bytes.
+- `Str(string)` - Creates a Go string value from text in the GitleaksText convention.
+- `StrSlice(GoValue)` - Mirrors Sprig's strslice. A []string argument is returned as is, so callers that sort it change the caller's slice, as Sprig does.
+- `StringList(IReadOnlyList<byte[]>)` - Creates a []string from byte strings.
+- `Strval(GoValue)` - Mirrors Sprig's strval.
+- `ToFloat64(GoValue)` - Mirrors cast.ToFloat64.
+- `ToInt(GoValue)` - Mirrors cast.ToInt.
+- `ToInt64(GoValue)` - Mirrors cast.ToInt64.
+- `Variadic(GoType[], GoType[])` - Creates a variadic function signature; the last parameter is the slice type.
+
+### Properties
+
+- `Any` - Gets interface{}.
+- `Anys` - Gets []interface{}.
+- `AnysList` - Gets [][]interface{}.
+- `Bytes` - Gets []byte.
+- `Dict` - Gets map[string]interface{}.
+- `Dicts` - Gets []map[string]interface{}.
+- `Float64s` - Gets []float64.
+- `Ints` - Gets []int.
+- `StringMap` - Gets map[string]string.
+- `Strings` - Gets []string.
+
+## SprigXstrings
+
+`Picket.Report.SprigXstrings`
+
+String functions from github.com/huandu/xstrings v1.5.0 that Sprig v3.3.0 maps to shuffle, snakecase, camelcase, and kebabcase.
+
+### Methods
+
+- `Shuffle(ReadOnlySpan<byte> value)` - Randomizes the order of the runes in a string as xstrings' Shuffle does.
+- `ToCamelCase(ReadOnlySpan<byte> value, bool upperFirst)` - Converts words to camel case as xstrings' toCamelCase does.
+- `ToKebabCase(ReadOnlySpan<byte> value)` - Converts a string to kebab case as xstrings' ToKebabCase does.
+- `ToPascalCase(ReadOnlySpan<byte> value)` - Converts words separated by spaces, underscores, and hyphens to upper camel case as xstrings' ToPascalCase (Sprig's camelcase) does.
+- `ToSnakeCase(ReadOnlySpan<byte> value)` - Converts a string to snake case as xstrings' ToSnakeCase does.

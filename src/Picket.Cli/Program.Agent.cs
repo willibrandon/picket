@@ -487,6 +487,7 @@ internal static partial class Program
                 cancellationToken: cancellationToken)
             {
                 EnableNativeDetectors = true,
+                EnableNativeDecoding = true,
                 EnableNativePredicates = true,
                 EnableRandomnessScoring = true,
                 PositionKind = FindingPositionKind.UnicodeCodePointsExclusive,

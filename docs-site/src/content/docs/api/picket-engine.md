@@ -13,8 +13,66 @@ Generated from XML documentation for `Picket.Engine`.
 - [CompiledRuleSet](#compiledruleset) - Represents a rule set with precompiled Scout regexes and keyword prefilters.
 - [Finding](#finding) - Represents a detected secret finding using the Gitleaks-compatible field model.
 - [FindingPositionKind](#findingpositionkind) - Identifies the coordinate system used by a finding's source positions.
+- [FindingSecretLocation](#findingsecretlocation) - Describes where a finding's secret starts and ends in the scanned source.
+- [GitleaksDecoder](#gitleaksdecoder) - Reproduces the pinned Gitleaks decoder for strict compatibility scans.
+- [GitleaksEncodingCandidate](#gitleaksencodingcandidate) - An encoded value found by the Gitleaks-compatible decoder before it is decoded.
+- [GitleaksLog](#gitleakslog) - The log of a strict scan, which writes the lines Gitleaks writes at or above the selected level.
+- [GitleaksLogLevel](#gitleaksloglevel) - Names the zerolog levels of the log lines a strict scan writes as Gitleaks does.
+- [GitleaksLogWriter](#gitleakslogwriter) - Writes one zerolog line for a strict scan.
+- [GitleaksSourceLocation](#gitleakssourcelocation) - The position and reported line of a match, computed the way Gitleaks computes them.
+- [GitleaksText](#gitleakstext) - Converts between source bytes and report strings the way Gitleaks' Go strings carry them.
+- [GoByteBuilder](#gobytebuilder) - A growable byte buffer for building Go strings, which are byte sequences that need not be valid UTF-8.
+- [GoDecimal](#godecimal) - An exact decimal digit string with a decimal point position, as Go's strconv uses to format floats.
+- [GoDeepStack](#godeepstack) - Runs work that recurses as deeply as a Go goroutine can, on a thread with a large stack, and returns Go's stack-overflow result without waiting for that thread to unwind.
+- [GoEiselLemire](#goeisellemire) - The Eisel-Lemire decimal-to-binary conversion of Go 1.24's strconv/eisel_lemire.go.
+- [GoErrnoText](#goerrnotext) - Returns the text Go's syscall.Errno.Error gives a Unix error number, such as too many levels of symbolic links for ELOOP.
+- [GoFileErrorText](#gofileerrortext) - Describes a failed file operation with the text Go's os package reports, such as open x.toml: no such file or directory.
+- [GoJsonBase64](#gojsonbase64) - Decodes base64 as Go's base64.StdEncoding.Decode does when encoding/json fills a []byte.
+- [GoJsonCommitInfo](#gojsoncommitinfo) - A Gitleaks 8.30.1 sources.CommitInfo as Go's json.Unmarshal fills it.
+- [GoJsonDecoder](#gojsondecoder) - Decodes JSON as Go's json.Unmarshal(data, &v) does when v is an interface{}.
+- [GoJsonEncoder](#gojsonencoder) - Encodes trees as Go's encoding/json does: json.Marshal, json.MarshalIndent, and json.Encoder.Encode, plus the Compact and Indent helpers.
+- [GoJsonError](#gojsonerror) - An error from Go's encoding/json, with the text its Error method returns.
+- [GoJsonErrorKind](#gojsonerrorkind) - The Go error type behind a .
+- [GoJsonFinding](#gojsonfinding) - A Gitleaks 8.30.1 report.Finding as Go's json.Unmarshal fills it from a baseline report.
+- [GoJsonFindingDecoder](#gojsonfindingdecoder) - Decodes a Gitleaks baseline as json.Unmarshal(bytes, &previousFindings) does in Gitleaks 8.30.1, where previousFindings is a []report.Finding.
+- [GoJsonFragment](#gojsonfragment) - A Gitleaks 8.30.1 sources.Fragment as Go's json.Unmarshal fills it; WindowsFilePath is tagged json:"-" and never decoded.
+- [GoJsonKind](#gojsonkind) - The kind of a , named for the Go value it stands for.
+- [GoJsonMember](#gojsonmember) - One key and value of a node.
+- [GoJsonNode](#gojsonnode) - An immutable Go value as encoding/json sees it: the result of json.Unmarshal into an interface{}, and the input of .
+- [GoJsonReader](#gojsonreader) - A cursor over a JSON document that has already accepted, for the second pass Go's decoder makes to build values. It does no syntax checking of its own.
+- [GoJsonRemoteInfo](#gojsonremoteinfo) - A Gitleaks 8.30.1 sources.RemoteInfo as Go's json.Unmarshal fills it.
+- [GoJsonScanOp](#gojsonscanop) - The result of feeding one byte to a , matching the opcodes of Go's JSON scanner.
+- [GoJsonScanState](#gojsonscanstate) - The states of , one for each state function of Go's JSON scanner.
+- [GoJsonScanner](#gojsonscanner) - The JSON syntax state machine of Go's encoding/json, fed one byte at a time.
+- [GoNumError](#gonumerror) - A failed Go strconv conversion, with Go's *strconv.NumError message.
+- [GoRegexp](#goregexp) - A compiled regular expression with the methods and semantics of Go's regexp.Regexp, matched by Scout.
+- [GoRegexpErrorCode](#goregexperrorcode) - The error codes Go's regexp/syntax parser reports, with Go's text.
+- [GoRegexpFlags](#goregexpflags) - The parser flags of Go's regexp/syntax, which also record context on parse tree nodes.
+- [GoRegexpGroupMap](#goregexpgroupmap) - Maps Go's capture groups onto the Scout groups of a translated pattern that writes some Go groups more than once.
+- [GoRegexpLoopBody](#goregexploopbody) - Models the program Go compiles for one loop body, to decide whether the loop's later iterations can be written as a copy of the body.
+- [GoRegexpNode](#goregexpnode) - A node of a Go regexp/syntax parse tree, which the parser builds only to reproduce Go's limits and errors.
+- [GoRegexpOp](#goregexpop) - The operators of a Go regexp/syntax parse tree, in Go's order.
+- [GoRegexpParseException](#goregexpparseexception) - Carries a parse error out of , as Go's parser returns errors and panics on limits.
+- [GoRegexpParser](#goregexpparser) - Parses a pattern as Go 1.24's regexp/syntax.Parse(expr, syntax.Perl) does, the parse that regexp.Compile runs, so that Picket accepts exactly the patterns Go accepts and reports Go's errors.
+- [GoRegexpSyntax](#goregexpsyntax) - Validates patterns the way Go's regexp.Compile does.
+- [GoRegexpSyntaxError](#goregexpsyntaxerror) - A pattern Go's regexp.Compile rejects, with the error text Go reports.
+- [GoRegexpTranslator](#goregexptranslator) - Writes a Go parse tree as a Scout pattern that matches what Go's compiled program matches.
+- [GoRegexpUnicodeClasses](#goregexpunicodeclasses) - Resolves the names Go 1.24's regexp/syntax accepts in \p{...} to range pairs.
+- [GoRegexpUnicodeTables](#goregexpunicodetables) - The Unicode categories and scripts that Go 1.24's regexp/syntax accepts in \p{...}, from Unicode 15.0.0.
+- [GoStrconv](#gostrconv) - Conversions that follow Go 1.24's strconv package byte for byte: quoting, unquoting, integer, boolean, and floating-point parsing with Go's error text, and floating-point formatting.
+- [GoStringsFilepath](#gostringsfilepath) - Functions from Go 1.24's path/filepath package, which Sprig exposes as osBase, osClean, osDir, osExt, and osIsAbs, and which viper uses to build its config search path.
+- [GoUnicode](#gounicode) - Unicode predicates and case mappings that follow Go's unicode and strconv packages.
+- [GoUnicodeTables](#gounicodetables) - Unicode range tables generated from Go 1.24 (Unicode 15.0.0) for Go-compatible text behavior.
+- [GoUtf8](#goutf8) - UTF-8 helpers that follow Go's unicode/utf8 package.
+- [NativeAssignmentSyntax](#nativeassignmentsyntax) - Describes how a source file writes assignment values.
+- [NativeAssignmentSyntaxClassifier](#nativeassignmentsyntaxclassifier) - Classifies source paths by how their assignment values are written.
+- [NativeCredentialSyntax](#nativecredentialsyntax) - Provides bounded byte-level parsing shared by credential assignment detectors.
+- [NativeCredentialValueFilter](#nativecredentialvaluefilter) - Decides whether a literal assigned to a credential key can be a credential.
 - [NativeDetectorMatch](#nativedetectormatch) - Describes a structured detector match in the current scan-pass input.
 - [NativeDetectorScanContext](#nativedetectorscancontext) - Caches structured parsing products for one scanner pass.
+- [NativeFindingPrecedence](#nativefindingprecedence) - Keeps one native finding for each secret, reported by the most specific rule.
+- [NativeFindingPrecedenceCandidate](#nativefindingprecedencecandidate) - Holds a native finding with the values the duplicate check compares.
+- [NativeFindingPrecedenceGroup](#nativefindingprecedencegroup) - Holds the native findings whose secrets share one location, in the order the duplicate check reached them.
 - [NativeJsonCredentialDetector](#nativejsoncredentialdetector) - Produces credential spans from a shared streaming JSON index.
 - [NativeJsonIndex](#nativejsonindex) - Indexes JSON string properties in one bounded streaming parse.
 - [NativeJsonStringProperty](#nativejsonstringproperty) - Represents an indexed JSON string property and its source span.
@@ -22,11 +80,14 @@ Generated from XML documentation for `Picket.Engine`.
 - [NativeNpmCredentialDetector](#nativenpmcredentialdetector) - Produces credential spans from parsed npm configuration assignments.
 - [NativeNpmrcIndex](#nativenpmrcindex) - Parses bounded npm configuration assignments without interpolation.
 - [NativeNpmrcProperty](#nativenpmrcproperty) - Represents one bounded npm configuration assignment.
+- [NativeObfuscatedCredentialDetector](#nativeobfuscatedcredentialdetector) - Finds credential literals passed through decode, decrypt, or deobfuscation helpers.
 - [NativePasswordAssignmentDetector](#nativepasswordassignmentdetector) - Finds bounded password assignments without constraining the password alphabet.
+- [NativePasswordLiteralDetector](#nativepasswordliteraldetector) - Finds password literals assigned in code and configuration.
 - [NativeYamlContainerFrame](#nativeyamlcontainerframe) - Tracks one YAML mapping or sequence while consuming parser events.
 - [NativeYamlIndex](#nativeyamlindex) - Indexes YAML mappings through the low-level event API without alias expansion.
 - [NativeYamlMapping](#nativeyamlmapping) - Represents one YAML mapping in the event index.
 - [NativeYamlScalarValue](#nativeyamlscalarvalue) - Represents one scalar mapping value and its UTF-8 source span.
+- [ReportedMatch](#reportedmatch) - Where a match is reported in the original source, and the lines that suppression checks read.
 - [RequiredFinding](#requiredfinding) - Represents supporting evidence that satisfied a composite rule requirement.
 - [ScanRequest](#scanrequest) - Describes a byte-buffer scan request.
 - [SecretRandomnessAssessment](#secretrandomnessassessment) - Represents a deterministic estimate that secret material resembles a uniformly generated token.
@@ -37,6 +98,7 @@ Generated from XML documentation for `Picket.Engine`.
 - [ShannonEntropy](#shannonentropy) - Computes Shannon entropy over byte data.
 - [SourcePosition](#sourceposition) - Represents a Gitleaks-compatible source line and column.
 - [StableFindingFingerprint](#stablefindingfingerprint) - Creates stable Picket-native finding fingerprints.
+- [UnixPathAccess](#unixpathaccess) - Calls the Unix access and realpath functions to learn how the kernel resolves a path.
 - [Utf16BomBuffer](#utf16bombuffer) - Owns a pooled UTF-8 buffer produced from BOM-marked UTF-16 input.
 - [Utf16BomTranscoder](#utf16bomtranscoder) - Transcodes BOM-marked UTF-16 input into pooled UTF-8 storage.
 - [Utf8OffsetTracker](#utf8offsettracker) - Converts monotonically increasing UTF-16 indices to UTF-8 byte offsets without a per-character map.
@@ -136,6 +198,7 @@ Represents a detected secret finding using the Gitleaks-compatible field model.
 - `RequiredFindings` - Gets the supporting findings that satisfied composite rule requirements.
 - `RuleID` - Gets the rule identifier.
 - `Secret` - Gets the secret text.
+- `SecretLocation` - Gets where the secret starts and ends in the scanned source, or when the scanner did not record it.
 - `SecretSha256` - Gets the original secret SHA-256 hash for native reports, or an empty string.
 - `StartColumn` - Gets the one-based start column.
 - `StartLine` - Gets the one-based start line.
@@ -153,6 +216,1237 @@ Identifies the coordinate system used by a finding's source positions.
 
 - `GitleaksUtf8BytesInclusive` - Uses Gitleaks-compatible UTF-8 byte columns and inclusive end positions.
 - `UnicodeCodePointsExclusive` - Uses Unicode code-point columns and exclusive end positions.
+
+## FindingSecretLocation
+
+`Picket.Engine.FindingSecretLocation`
+
+Describes where a finding's secret starts and ends in the scanned source.
+
+### Constructors
+
+- `FindingSecretLocation(SourcePosition start, SourcePosition end, bool isExact)` - Describes where a finding's secret starts and ends in the scanned source.
+
+## GitleaksDecoder
+
+`Picket.Engine.GitleaksDecoder`
+
+Reproduces the pinned Gitleaks decoder for strict compatibility scans.
+
+### Methods
+
+- `CreateTags(List<DecodedSegment>)` - Returns the Gitleaks decoded: and decode-depth: tags for the segments a match touches.
+- `Decode(DecodedInput input, GitleaksLog log)` - Decodes the text of a decoded pass for the next pass.
+- `DecodeOriginal(ReadOnlySpan<byte> input, GitleaksLog log)` - Decodes the original text for the first decoding pass.
+- `FindCurrentLine(List<DecodedSegment>, ReadOnlySpan<byte>, out int, out int)` - Finds the text Gitleaks checks with line allowlists for a decoded match: from the line feed before the decoded values the match touches through the end of the line they end on (detect/codec/segment.goCurrentLine).
+- `FindTouchingSegments(DecodedInput, int, int)` - Returns the segments of a pass whose decoded value overlaps or touches a match.
+- `MapToOriginal(IReadOnlyList<DecodedSegment> segments, out int start, out int end)` - Maps a range in the text of a pass to the original text, the way Gitleaks maps a match or an encoded value.
+- `WriteSegmentFound(GitleaksLog, GitleaksEncodingCandidate, int, int, ReadOnlySpan<byte>, byte[])` - Writes Gitleaks' debug line for a decoded value (detect/codec/decoder.go findEncodedSegments).
+
+## GitleaksEncodingCandidate
+
+`Picket.Engine.GitleaksEncodingCandidate`
+
+An encoded value found by the Gitleaks-compatible decoder before it is decoded.
+
+### Constructors
+
+- `GitleaksEncodingCandidate(int, int, DecodedEncoding)` - An encoded value found by the Gitleaks-compatible decoder before it is decoded.
+
+### Methods
+
+- `Touches(GitleaksEncodingCandidate)` - Returns whether two candidates overlap or touch, using Gitleaks' inclusive range comparison.
+
+### Properties
+
+- `Precedence` - Gets the Gitleaks precedence that decides which of two touching candidates waits for the next pass.
+
+## GitleaksLog
+
+`Picket.Engine.GitleaksLog`
+
+The log of a strict scan, which writes the lines Gitleaks writes at or above the selected level.
+
+### Constructors
+
+- `GitleaksLog(GitleaksLogLevel minimumLevel, GitleaksLogWriter writer)` - The log of a strict scan, which writes the lines Gitleaks writes at or above the selected level.
+
+### Methods
+
+- `Debug(string, ReadOnlySpan<ValueTuple<string, string>>)` - Writes a debug line when debug lines are enabled.
+- `Secret(string)` - Returns scanned text as a log field shows it.
+- `Trace(string, ReadOnlySpan<ValueTuple<string, string>>)` - Writes a trace line when trace lines are enabled.
+- `Write(GitleaksLogLevel, string, ReadOnlySpan<ValueTuple<string, string>>)` - Writes a line when its level is enabled.
+
+### Properties
+
+- `IsDebugEnabled` - Gets a value indicating whether debug lines are written.
+- `IsTraceEnabled` - Gets a value indicating whether trace lines are written.
+- `SecretRedactor` - Gets the function that redacts scanned text in a field, or to write it as found.
+
+## GitleaksLogLevel
+
+`Picket.Engine.GitleaksLogLevel`
+
+Names the zerolog levels of the log lines a strict scan writes as Gitleaks does.
+
+### Fields
+
+- `Debug` - A DBG line.
+- `Error` - An ERR line.
+- `Fatal` - An FTL line.
+- `Info` - An INF line.
+- `Trace` - A TRC line.
+- `Warn` - A WRN line.
+
+## GitleaksLogWriter
+
+`Picket.Engine.GitleaksLogWriter`
+
+Writes one zerolog line for a strict scan.
+
+## GitleaksSourceLocation
+
+`Picket.Engine.GitleaksSourceLocation`
+
+The position and reported line of a match, computed the way Gitleaks computes them.
+
+### Constructors
+
+- `GitleaksSourceLocation(SourcePosition, SourcePosition, int, int)` - The position and reported line of a match, computed the way Gitleaks computes them.
+
+### Properties
+
+- `LineEnd` - Gets the exclusive offset where the reported line ends.
+- `LineStart` - Gets the offset where the reported line starts; for a line after the first, that is the line feed before it.
+
+## GitleaksText
+
+`Picket.Engine.GitleaksText`
+
+Converts between source bytes and report strings the way Gitleaks' Go strings carry them.
+
+### Methods
+
+- `ContainsEscapedBytes(string)` - Returns whether a string holds an escaped source byte.
+- `Decode(ReadOnlySpan<byte>)` - Decodes UTF-8 as Go ranges over a string: each byte that does not start a valid sequence is kept on its own.
+- `GetByteCount(string)` - Returns the length of a string in the bytes Gitleaks counts.
+- `GetBytes(string)` - Encodes a string as UTF-8, writing each escaped source byte as the original byte.
+- `TryGetEscapedByte(char, out byte)` - Returns whether a character is an escaped source byte, and the byte.
+
+## GoByteBuilder
+
+`Picket.Engine.GoByteBuilder`
+
+A growable byte buffer for building Go strings, which are byte sequences that need not be valid UTF-8.
+
+### Constructors
+
+- `GoByteBuilder(int capacity)` - Creates an empty buffer.
+
+### Methods
+
+- `Append(ReadOnlySpan<byte> value)` - Appends a byte span.
+- `Append(byte value)` - Appends one byte.
+- `Append(byte value, int count)` - Appends a byte repeated times.
+- `AppendAscii(string value)` - Appends ASCII text.
+- `AppendRune(int rune)` - Appends a rune encoded as UTF-8; an invalid rune is written as U+FFFD.
+- `AppendText(string value)` - Appends text encoded as UTF-8, keeping escaped bytes as written (see ).
+- `AsSpan()` - Returns the written bytes without copying.
+- `Clear()` - Removes all bytes.
+- `ToArray()` - Copies the written bytes.
+- `ToString()` - Returns the bytes as text, keeping invalid UTF-8 bytes as escaped characters.
+- `Truncate(int length)` - Shortens the buffer.
+
+### Properties
+
+- `Item` - Gets a byte by index.
+- `Length` - Gets the number of bytes written.
+
+## GoDecimal
+
+`Picket.Engine.GoDecimal`
+
+An exact decimal digit string with a decimal point position, as Go's strconv uses to format floats.
+
+### Methods
+
+- `FromBinary(ulong mantissa, int exponent)` - Creates the exact decimal value of mantissa * 2^exponent.
+- `Round(int count)` - Rounds to digits, halves to even.
+- `RoundDown(int count)` - Truncates to digits.
+- `RoundUp(int count)` - Rounds up to digits.
+- `ShouldRoundUp(int count)` - Reports whether rounding to digits rounds up, rounding exact halves to even.
+
+### Properties
+
+- `Count` - Gets the number of digits in use.
+- `Digits` - Gets the digits in use as ASCII bytes.
+- `Point` - Gets the decimal point position: the value is 0.d1d2... times 10 to this power.
+
+## GoDeepStack
+
+`Picket.Engine.GoDeepStack`
+
+Runs work that recurses as deeply as a Go goroutine can, on a thread with a large stack, and returns Go's stack-overflow result without waiting for that thread to unwind.
+
+### Methods
+
+- `ReportExhausted()` - Hands the caller of the stack-overflow result of the work on the current thread. Does nothing on other threads, or when the result was already handed over.
+- `Run\`\`1(Func<> work, Func<> exhaustedResult, int maxStackSize)` - Runs work on a new thread with the given stack size and waits for its result.
+
+## GoEiselLemire
+
+`Picket.Engine.GoEiselLemire`
+
+The Eisel-Lemire decimal-to-binary conversion of Go 1.24's strconv/eisel_lemire.go.
+
+### Methods
+
+- `TryConvert32(ulong mantissa, int exp10, bool negative, out float value)` - Converts mantissa * 10^exp10 to a , as Go's eiselLemire32 does.
+- `TryConvert64(ulong mantissa, int exp10, bool negative, out double value)` - Converts mantissa * 10^exp10 to a , as Go's eiselLemire64 does.
+
+## GoErrnoText
+
+`Picket.Engine.GoErrnoText`
+
+Returns the text Go's syscall.Errno.Error gives a Unix error number, such as too many levels of symbolic links for ELOOP.
+
+### Methods
+
+- `Describe(int errno)` - Returns Go's text for a Unix error number on this operating system.
+
+### Properties
+
+- `NameTooLong` - Gets the ENAMETOOLONG error number on this operating system.
+
+### Fields
+
+- `NoSuchFileOrDirectory` - The Unix ENOENT error number.
+- `OperationNotPermitted` - The Unix EPERM error number.
+- `PermissionDenied` - The Unix EACCES error number.
+
+## GoFileErrorText
+
+`Picket.Engine.GoFileErrorText`
+
+Describes a failed file operation with the text Go's os package reports, such as open x.toml: no such file or directory.
+
+### Methods
+
+- `Describe(string path, Exception exception, bool creating)` - Describes a failure to open or read as os.ReadFile, or to create it as os.Create, reports it.
+- `TryStat(string path, out bool isDirectory, out string error, out bool notExist)` - Reads a path's type as os.Stat does, following symbolic links, and describes a failure with Go's text.
+
+## GoJsonBase64
+
+`Picket.Engine.GoJsonBase64`
+
+Decodes base64 as Go's base64.StdEncoding.Decode does when encoding/json fills a []byte.
+
+### Methods
+
+- `TryDecode(ReadOnlySpan<byte> source, out byte[] decoded, out GoJsonError error)` - Decodes standard base64.
+
+## GoJsonCommitInfo
+
+`Picket.Engine.GoJsonCommitInfo`
+
+A Gitleaks 8.30.1 sources.CommitInfo as Go's json.Unmarshal fills it.
+
+### Properties
+
+- `AuthorEmail` - Gets or sets AuthorEmail.
+- `AuthorName` - Gets or sets AuthorName.
+- `Date` - Gets or sets Date.
+- `Message` - Gets or sets Message.
+- `Remote` - Gets or sets Remote; for a nil pointer.
+- `Sha` - Gets or sets SHA.
+
+## GoJsonDecoder
+
+`Picket.Engine.GoJsonDecoder`
+
+Decodes JSON as Go's json.Unmarshal(data, &v) does when v is an interface{}.
+
+### Methods
+
+- `TryUnmarshal(ReadOnlySpan<byte> data, out GoJsonNode value, out GoJsonError error)` - Decodes a document into a Go interface{} value.
+- `Unquote(ReadOnlySpan<byte> literal)` - Unquotes a JSON string literal that accepted, as Go's unquoteBytes does.
+- `Valid(ReadOnlySpan<byte> data)` - Reports whether the bytes are one valid JSON value, as json.Valid does.
+
+## GoJsonEncoder
+
+`Picket.Engine.GoJsonEncoder`
+
+Encodes trees as Go's encoding/json does: json.Marshal, json.MarshalIndent, and json.Encoder.Encode, plus the Compact and Indent helpers.
+
+### Methods
+
+- `AppendFloat(GoByteBuilder destination, double value, int bitSize)` - Appends a float as Go's encoder does, or returns the error Go reports for NaN and infinities.
+- `AppendString(GoByteBuilder destination, ReadOnlySpan<byte> value, bool escapeHtml)` - Appends a quoted JSON string as Go's appendString does.
+#### `TryAppendCompact(...)`
+
+```csharp
+TryAppendCompact(
+    GoByteBuilder destination,
+    ReadOnlySpan<byte> source,
+    bool escapeHtml,
+    out GoJsonError error
+)
+```
+
+Appends JSON with insignificant white space removed, as Go's appendCompact does.
+
+#### `TryAppendIndent(...)`
+
+```csharp
+TryAppendIndent(
+    GoByteBuilder destination,
+    ReadOnlySpan<byte> source,
+    ReadOnlySpan<byte> prefix,
+    ReadOnlySpan<byte> indent,
+    out GoJsonError error
+)
+```
+
+Appends an indented form of JSON, as Go's json.Indent does: empty arrays and objects stay [] and {}, leading white space is dropped, and trailing white space is kept.
+
+#### `TryEncode(...)`
+
+```csharp
+TryEncode(
+    GoJsonNode value,
+    bool escapeHtml,
+    ReadOnlySpan<byte> prefix,
+    ReadOnlySpan<byte> indent,
+    out byte[] json,
+    out GoJsonError error
+)
+```
+
+Encodes a value as a json.Encoder does, including the newline it writes after each value.
+
+- `TryMarshal(GoJsonNode value, out byte[] json, out GoJsonError error)` - Encodes a value as json.Marshal does, with HTML escaping.
+#### `TryMarshalIndent(...)`
+
+```csharp
+TryMarshalIndent(
+    GoJsonNode value,
+    ReadOnlySpan<byte> prefix,
+    ReadOnlySpan<byte> indent,
+    out byte[] json,
+    out GoJsonError error
+)
+```
+
+Encodes a value as json.MarshalIndent(v, prefix, indent) does.
+
+
+## GoJsonError
+
+`Picket.Engine.GoJsonError`
+
+An error from Go's encoding/json, with the text its Error method returns.
+
+### Constructors
+
+- `GoJsonError(GoJsonErrorKind Kind, string Message, long Offset)` - An error from Go's encoding/json, with the text its Error method returns.
+
+### Methods
+
+- `ToString()` - Returns .
+
+### Properties
+
+- `Kind` - The Go error type.
+- `Message` - The text of Go's err.Error().
+- `Offset` - The Offset field of a syntax or unmarshal type error: the number of input bytes Go had read; 0 for other kinds.
+
+## GoJsonErrorKind
+
+`Picket.Engine.GoJsonErrorKind`
+
+The Go error type behind a .
+
+### Fields
+
+- `InvalidBase64` - A base64.CorruptInputError from decoding a []byte field.
+- `Marshaler` - A *json.MarshalerError.
+- `Syntax` - A *json.SyntaxError.
+- `UnmarshalType` - A *json.UnmarshalTypeError.
+- `UnsupportedType` - A *json.UnsupportedTypeError.
+- `UnsupportedValue` - A *json.UnsupportedValueError.
+
+## GoJsonFinding
+
+`Picket.Engine.GoJsonFinding`
+
+A Gitleaks 8.30.1 report.Finding as Go's json.Unmarshal fills it from a baseline report.
+
+### Properties
+
+- `Author` - Gets or sets Author.
+- `Commit` - Gets or sets Commit.
+- `Date` - Gets or sets Date.
+- `Description` - Gets or sets Description.
+- `Email` - Gets or sets Email.
+- `EndColumn` - Gets or sets EndColumn.
+- `EndLine` - Gets or sets EndLine.
+- `Entropy` - Gets or sets Entropy, a Go float32.
+- `File` - Gets or sets File.
+- `Fingerprint` - Gets or sets Fingerprint.
+- `Fragment` - Gets or sets Fragment; for a nil pointer.
+- `Link` - Gets or sets Link.
+- `Match` - Gets or sets Match.
+- `Message` - Gets or sets Message.
+- `RuleId` - Gets or sets RuleID.
+- `Secret` - Gets or sets Secret.
+- `StartColumn` - Gets or sets StartColumn.
+- `StartLine` - Gets or sets StartLine.
+- `SymlinkFile` - Gets or sets SymlinkFile.
+- `Tags` - Gets or sets Tags; for a nil slice.
+
+## GoJsonFindingDecoder
+
+`Picket.Engine.GoJsonFindingDecoder`
+
+Decodes a Gitleaks baseline as json.Unmarshal(bytes, &previousFindings) does in Gitleaks 8.30.1, where previousFindings is a []report.Finding.
+
+### Methods
+
+- `FoldName(ReadOnlySpan<byte> key)` - Folds a key as Go's foldName does, so that two keys fold equally exactly when bytes.EqualFold reports them equal.
+#### `TryUnmarshalFindings(...)`
+
+```csharp
+TryUnmarshalFindings(
+    ReadOnlySpan<byte> data,
+    out List<GoJsonFinding> findings,
+    out GoJsonError error
+)
+```
+
+Decodes a baseline document into []report.Finding.
+
+
+## GoJsonFragment
+
+`Picket.Engine.GoJsonFragment`
+
+A Gitleaks 8.30.1 sources.Fragment as Go's json.Unmarshal fills it; WindowsFilePath is tagged json:"-" and never decoded.
+
+### Properties
+
+- `Bytes` - Gets or sets Bytes, decoded from base64 or a number array; for a nil slice.
+- `CommitInfo` - Gets or sets CommitInfo; for a nil pointer.
+- `CommitSha` - Gets or sets CommitSHA.
+- `FilePath` - Gets or sets FilePath.
+- `InheritedFromFinding` - Gets or sets InheritedFromFinding.
+- `Raw` - Gets or sets Raw.
+- `StartLine` - Gets or sets StartLine.
+- `SymlinkFile` - Gets or sets SymlinkFile.
+
+## GoJsonKind
+
+`Picket.Engine.GoJsonKind`
+
+The kind of a , named for the Go value it stands for.
+
+### Fields
+
+- `Array` - A slice or array; JSON arrays decode to this kind.
+- `Bool` - A bool.
+- `Bytes` - A []byte, encoded as base64.
+- `Float32` - A float32.
+- `Float64` - A float64; JSON numbers decode to this kind.
+- `Int64` - A signed integer such as int or int64.
+- `MarshalJson` - A value whose MarshalJSON method supplied its encoding or an error.
+- `Null` - A nil interface or pointer, encoded as null.
+- `Object` - A map or struct; JSON objects decode to this kind.
+- `String` - A string, held as its bytes.
+- `UInt64` - An unsigned integer such as uint or uint64.
+- `Unsupported` - A value of a type Go cannot encode, such as a channel or function.
+- `UnsupportedValue` - A value Go's encoder rejects, such as a cycle; the type name holds the description.
+
+## GoJsonMember
+
+`Picket.Engine.GoJsonMember`
+
+One key and value of a node.
+
+### Constructors
+
+- `GoJsonMember(byte[] Key, GoJsonNode Value)` - One key and value of a node.
+
+### Properties
+
+- `Key` - The key bytes, which need not be valid UTF-8 when encoding.
+- `Value` - The value.
+
+## GoJsonNode
+
+`Picket.Engine.GoJsonNode`
+
+An immutable Go value as encoding/json sees it: the result of json.Unmarshal into an interface{}, and the input of .
+
+### Methods
+
+- `FromArray(IReadOnlyList<GoJsonNode> elements)` - Creates a slice or array.
+- `FromBool(bool value)` - Creates a bool.
+- `FromBytes(byte[] value)` - Creates a []byte.
+- `FromFloat32(float value)` - Creates a float32.
+- `FromFloat64(double value)` - Creates a float64.
+- `FromInt64(long value)` - Creates a signed integer.
+- `FromMarshalJson(string typeName, byte[] json)` - Creates a value whose MarshalJSON method returned .
+- `FromMarshalJsonError(string typeName, string message)` - Creates a value whose MarshalJSON method returned an error.
+- `FromObject(IReadOnlyList<GoJsonMember> members)` - Creates a map or struct whose members encode in the given order.
+- `FromString(byte[] value)` - Creates a string from its bytes, which need not be valid UTF-8.
+- `FromString(string value)` - Creates a string from text, keeping escaped source bytes (see ).
+- `FromUInt64(ulong value)` - Creates an unsigned integer.
+- `FromUnsupportedType(string typeName)` - Creates a value of a type Go cannot encode.
+- `FromUnsupportedValue(string description)` - Creates a node Go's encoder rejects with UnsupportedValueError, such as a cycle.
+- `TryGetMember(ReadOnlySpan<byte> key, out GoJsonNode value)` - Finds an object member by key; with repeated keys the last one wins, as in a Go map.
+
+### Properties
+
+- `BoolValue` - Gets the value of a node.
+- `Data` - Gets the bytes of a node, the value of a node ( when nil), or the output of a node.
+- `Elements` - Gets the elements of an node, or when nil.
+- `False` - Gets false.
+- `FloatValue` - Gets the value of a or node.
+- `Int64Value` - Gets the value of an node.
+- `IsNil` - Gets whether the node encodes as null: a nil value, or a nil []byte, slice, or map.
+- `Kind` - Gets the kind of value.
+- `MarshalError` - Gets the error a node's method returned, if any.
+- `Members` - Gets the members of an node, or when nil.
+- `Null` - Gets the nil value.
+- `True` - Gets true.
+- `TypeName` - Gets the Go type name of a or node, as reflect.Type.String writes it, such as main.T or chan int.
+- `UInt64Value` - Gets the value of a node.
+
+## GoJsonReader
+
+`Picket.Engine.GoJsonReader`
+
+A cursor over a JSON document that has already accepted, for the second pass Go's decoder makes to build values. It does no syntax checking of its own.
+
+### Constructors
+
+- `GoJsonReader(ReadOnlySpan<byte> data)` - Creates a reader at the start of a valid document.
+
+### Methods
+
+- `Advance()` - Moves past the next byte.
+- `ReadKey()` - Reads an object key and the colon after it, leaving the reader at the start of the member value.
+- `ReadLiteral()` - Reads the string, number, or literal name that starts at the next byte.
+- `SkipSpace()` - Moves past white space.
+- `SkipValue()` - Moves past the value that starts at the next byte, without recursion.
+
+### Properties
+
+- `Current` - Gets the next byte.
+- `Position` - Gets the index of the next byte.
+
+## GoJsonRemoteInfo
+
+`Picket.Engine.GoJsonRemoteInfo`
+
+A Gitleaks 8.30.1 sources.RemoteInfo as Go's json.Unmarshal fills it.
+
+### Properties
+
+- `Platform` - Gets or sets Platform, an scm.Platform, which is a Go int.
+- `Url` - Gets or sets Url.
+
+## GoJsonScanOp
+
+`Picket.Engine.GoJsonScanOp`
+
+The result of feeding one byte to a , matching the opcodes of Go's JSON scanner.
+
+### Fields
+
+- `ArrayValue` - The comma after an array element.
+- `BeginArray` - The opening bracket of an array.
+- `BeginLiteral` - The first byte of a string, number, or literal name.
+- `BeginObject` - The opening brace of an object.
+- `Continue` - An uninteresting byte.
+- `End` - The top-level value ended before this byte.
+- `EndArray` - The closing bracket of an array.
+- `EndObject` - The closing brace of an object.
+- `Error` - A syntax error; see .
+- `ObjectKey` - The colon after an object key.
+- `ObjectValue` - The comma after an object value.
+- `SkipSpace` - Insignificant white space.
+
+## GoJsonScanState
+
+`Picket.Engine.GoJsonScanState`
+
+The states of , one for each state function of Go's JSON scanner.
+
+### Fields
+
+- `BeginString` - After a comma in an object.
+- `BeginStringOrEmpty` - After {.
+- `BeginValue` - At the start of a value.
+- `BeginValueOrEmpty` - After [.
+- `Digit0` - After a leading zero.
+- `Digit1` - After a non-zero integer digit.
+- `Dot` - After a decimal point.
+- `Dot0` - After a decimal point and a digit.
+- `E` - After an exponent mark.
+- `E0` - After an exponent digit.
+- `ESign` - After an exponent sign.
+- `EndTop` - After the top-level value.
+- `EndValue` - After a complete value.
+- `Error` - After a syntax error.
+- `F` - After f.
+- `Fa` - After fa.
+- `Fal` - After fal.
+- `Fals` - After fals.
+- `InString` - Inside a string.
+- `InStringEsc` - After a backslash in a string.
+- `InStringEscU` - After \u.
+- `InStringEscU1` - After \u and one hex digit.
+- `InStringEscU12` - After \u and two hex digits.
+- `InStringEscU123` - After \u and three hex digits.
+- `N` - After n.
+- `Neg` - After a leading minus sign.
+- `Nu` - After nu.
+- `Nul` - After nul.
+- `T` - After t.
+- `Tr` - After tr.
+- `Tru` - After tru.
+
+## GoJsonScanner
+
+`Picket.Engine.GoJsonScanner`
+
+The JSON syntax state machine of Go's encoding/json, fed one byte at a time.
+
+### Constructors
+
+- `GoJsonScanner()` - Creates a scanner ready for the start of a value.
+
+### Methods
+
+- `CheckValid(ReadOnlySpan<byte> data)` - Validates a document as Go does before unmarshaling it.
+- `Eof()` - Tells the scanner the input has ended.
+- `IsSpace(byte value)` - Reports whether a byte is JSON white space.
+- `QuoteChar(byte value)` - Formats a byte the way Go's scanner quotes it in error messages: as the rune with the byte's value.
+- `Reset()` - Prepares the scanner for a new value without resetting .
+- `Step(byte value)` - Feeds one byte to the scanner.
+- `Valid(ReadOnlySpan<byte> data)` - Reports whether the bytes are one valid JSON value, as Go's json.Valid does.
+
+### Properties
+
+- `Bytes` - Gets or sets the byte count reported as the offset of a syntax error. Callers advance it themselves, as Go does.
+- `Error` - Gets the syntax error, once a step has returned .
+
+### Fields
+
+- `MaxNestingDepth` - The deepest nesting of arrays and objects Go accepts.
+
+## GoNumError
+
+`Picket.Engine.GoNumError`
+
+A failed Go strconv conversion, with Go's *strconv.NumError message.
+
+### Constructors
+
+- `GoNumError(string Function, byte[] Input, string Reason)` - A failed Go strconv conversion, with Go's *strconv.NumError message.
+
+### Methods
+
+- `ToString()` - Returns .
+
+### Properties
+
+- `Function` - The Go function name, such as ParseInt.
+- `Input` - The input bytes.
+- `IsRange` - Gets whether the input was out of range rather than malformed.
+- `IsSyntax` - Gets whether the input was malformed.
+- `Message` - Gets the message Go's NumError.Error returns.
+- `Reason` - The reason text, such as invalid syntax or value out of range.
+
+### Fields
+
+- `RangeReason` - Go's strconv.ErrRange text.
+- `SyntaxReason` - Go's strconv.ErrSyntax text.
+
+## GoRegexp
+
+`Picket.Engine.GoRegexp`
+
+A compiled regular expression with the methods and semantics of Go's regexp.Regexp, matched by Scout.
+
+### Methods
+
+- `Compile(ReadOnlySpan<byte> pattern, out GoRegexpSyntaxError error)` - Compiles a pattern as regexp.Compile does.
+- `Compile(string pattern, out GoRegexpSyntaxError error)` - Compiles a pattern as regexp.Compile does.
+- `FindAllString(ReadOnlySpan<byte> s, int n)` - Returns successive non-overlapping matches, as Regexp.FindAllString does: at most when it is not negative, and an empty match that abuts the previous match is skipped.
+- `FindAllString(string s, int n)` - Returns successive non-overlapping matches, as Regexp.FindAllString does.
+- `FindAllStringIndex(ReadOnlySpan<byte> s, int n)` - Returns the offsets of successive non-overlapping matches, as Regexp.FindAllStringIndex does.
+- `FindAllStringSubmatchIndex(ReadOnlySpan<byte> s, int n)` - Returns the offsets of successive non-overlapping matches and their groups, as Regexp.FindAllStringSubmatchIndex does.
+- `FindString(ReadOnlySpan<byte> s)` - Returns the leftmost match, or an empty result when there is none, as Regexp.FindString does.
+- `FindString(string s)` - Returns the leftmost match, or an empty string when there is none, as Regexp.FindString does.
+- `FindStringIndex(ReadOnlySpan<byte> s)` - Returns the start and end of the leftmost match, as Regexp.FindStringIndex does.
+- `FindStringSubmatch(ReadOnlySpan<byte> s)` - Returns the leftmost match and its groups, as Regexp.FindStringSubmatch does: a group that did not participate is empty.
+- `FindStringSubmatch(string s)` - Returns the leftmost match and its groups, as Regexp.FindStringSubmatch does: a group that did not participate is empty.
+- `FindStringSubmatchIndex(ReadOnlySpan<byte> s)` - Returns the offsets of the leftmost match and its groups, as Regexp.FindStringSubmatchIndex does: a group that did not participate has offsets of -1.
+- `MatchString(ReadOnlySpan<byte> pattern, ReadOnlySpan<byte> s, out GoRegexpSyntaxError error)` - Reports whether a pattern matches anywhere in the input, as regexp.MatchString does.
+- `MatchString(ReadOnlySpan<byte> s)` - Reports whether the regex matches anywhere in the input, as Regexp.MatchString does.
+- `MatchString(string pattern, string s, out GoRegexpSyntaxError error)` - Reports whether a pattern matches anywhere in the input, as regexp.MatchString does.
+- `MatchString(string s)` - Reports whether the regex matches anywhere in the input, as Regexp.MatchString does.
+- `QuoteMeta(ReadOnlySpan<byte> s)` - Escapes every regular expression metacharacter, as regexp.QuoteMeta does.
+- `QuoteMeta(string s)` - Escapes every regular expression metacharacter, as regexp.QuoteMeta does.
+- `ReplaceAllLiteralString(ReadOnlySpan<byte> src, ReadOnlySpan<byte> repl)` - Replaces every match with literal bytes, as Regexp.ReplaceAllLiteralString does.
+- `ReplaceAllLiteralString(string src, string repl)` - Replaces every match with literal text, as Regexp.ReplaceAllLiteralString does.
+- `ReplaceAllString(ReadOnlySpan<byte> src, ReadOnlySpan<byte> repl)` - Replaces every match with a template, as Regexp.ReplaceAllString does: $1, ${1}, $name, and ${name} expand to groups, $$ to a dollar sign, and unknown or unmatched groups to nothing.
+- `ReplaceAllString(string src, string repl)` - Replaces every match with a template, as Regexp.ReplaceAllString does.
+- `Split(ReadOnlySpan<byte> s, int n)` - Splits the input around the matches, as Regexp.Split does: of 0 returns , a positive returns at most that many pieces with the last holding the rest, and a negative returns every piece.
+- `Split(string s, int n)` - Splits the input around the matches, as Regexp.Split does.
+
+### Properties
+
+- `Expression` - Gets the source pattern bytes.
+- `NumSubexp` - Gets the number of capturing groups, as Regexp.NumSubexp does.
+- `SubexpNames` - Gets the capturing group names, as Regexp.SubexpNames does: element 0 is the whole match.
+
+## GoRegexpErrorCode
+
+`Picket.Engine.GoRegexpErrorCode`
+
+The error codes Go's regexp/syntax parser reports, with Go's text.
+
+### Fields
+
+- `InvalidCharRange` - A bad character class range or an unknown class name.
+- `InvalidEscape` - An unsupported escape sequence.
+- `InvalidNamedCapture` - A named capture without a valid name.
+- `InvalidPerlOp` - An unsupported (? construct or flag.
+- `InvalidRepeatOp` - A repetition operator applied to another repetition.
+- `InvalidRepeatSize` - A repeat count above 1000, a minimum above the maximum, or nested counts above 1000.
+- `InvalidUtf8` - A pattern that is not valid UTF-8.
+- `Large` - A pattern that would compile to too many instructions or class ranges.
+- `MissingBracket` - A character class without its closing bracket.
+- `MissingParen` - A group without its closing parenthesis.
+- `MissingRepeatArgument` - A repetition operator with nothing to repeat.
+- `NestingDepth` - A parse tree deeper than 1000 nodes.
+- `TrailingBackslash` - A backslash at the end of the pattern.
+- `UnexpectedParen` - A closing parenthesis without an opening one.
+
+## GoRegexpFlags
+
+`Picket.Engine.GoRegexpFlags`
+
+The parser flags of Go's regexp/syntax, which also record context on parse tree nodes.
+
+### Fields
+
+- `ClassNL` - Lets negated classes and POSIX classes match a newline.
+- `DotNL` - Lets . match a newline.
+- `FoldCase` - Case-insensitive matching.
+- `Literal` - Treats the pattern as a literal string.
+- `NonGreedy` - Makes repetition operators non-greedy by default.
+- `None` - No flags.
+- `OneLine` - Makes ^ and $ match only at the beginning and end of the text.
+- `Perl` - The flags regexp.Compile parses with: as close to Perl as possible.
+- `PerlX` - Allows Perl extensions.
+- `Simple` - Records that a node has no counted repetition.
+- `UnicodeGroups` - Allows \p{Han} and \P{Han} Unicode groups.
+- `WasDollar` - Records that an end-of-text node was written as $.
+
+## GoRegexpGroupMap
+
+`Picket.Engine.GoRegexpGroupMap`
+
+Maps Go's capture groups onto the Scout groups of a translated pattern that writes some Go groups more than once.
+
+### Constructors
+
+- `GoRegexpGroupMap(int[] goGroupOfScoutGroup, int goGroupCount)` - Initializes a new instance of the class.
+
+### Methods
+
+- `GetGroup(GoRegexpGroupMap map, ByteRegexCaptures captures, int goGroup)` - Gets a Go group of a match.
+- `GetGroupCount(GoRegexpGroupMap map, ByteRegexCaptures captures)` - Gets the number of Go groups in a match, counting the whole match as group 0.
+
+### Properties
+
+- `GroupCount` - Gets the number of Go groups, counting the whole match as group 0.
+
+## GoRegexpLoopBody
+
+`Picket.Engine.GoRegexpLoopBody`
+
+Models the program Go compiles for one loop body, to decide whether the loop's later iterations can be written as a copy of the body.
+
+### Methods
+
+- `CanCopy(GoRegexpNode body)` - Reports whether a greedy loop over the body matches as Go's does when its later iterations are a copy of the body's consuming paths.
+
+## GoRegexpNode
+
+`Picket.Engine.GoRegexpNode`
+
+A node of a Go regexp/syntax parse tree, which the parser builds only to reproduce Go's limits and errors.
+
+### Methods
+
+- `AreEqual(GoRegexpNode x, GoRegexpNode y)` - Reports whether two trees have identical structure, as Go's Regexp.Equal does.
+- `Reset()` - Clears the node for reuse, as Go's parser zeroes a recycled node.
+
+### Properties
+
+- `Cap` - Gets or sets the capture index of a capturing group or of the parenthesis that opened it.
+- `Flags` - Gets or sets the flags in effect when the node was parsed.
+- `Max` - Gets or sets the maximum count of a counted repetition, or -1 for no limit.
+- `Min` - Gets or sets the minimum count of a counted repetition.
+- `Name` - Gets or sets the name of a capturing group.
+- `NextFree` - Gets or sets the next node on the parser's free list.
+- `Op` - Gets or sets the operator.
+- `Rune` - Gets or sets the runes of a literal, or the range pairs of a character class.
+- `Sub` - Gets or sets the subexpressions.
+
+## GoRegexpOp
+
+`Picket.Engine.GoRegexpOp`
+
+The operators of a Go regexp/syntax parse tree, in Go's order.
+
+### Fields
+
+- `Alternate` - An alternation.
+- `AnyChar` - Matches any rune.
+- `AnyCharNotNL` - Matches any rune except a newline.
+- `BeginLine` - Matches the empty string at the beginning of a line.
+- `BeginText` - Matches the empty string at the beginning of the text.
+- `Capture` - A capturing group.
+- `CharClass` - Matches a rune in a set of ranges.
+- `Concat` - A concatenation.
+- `EmptyMatch` - Matches the empty string.
+- `EndLine` - Matches the empty string at the end of a line.
+- `EndText` - Matches the empty string at the end of the text.
+- `LeftParen` - An open parenthesis on the parse stack.
+- `Literal` - Matches a sequence of runes.
+- `NoMatch` - Matches no strings.
+- `NoWordBoundary` - Matches anywhere but an ASCII word boundary.
+- `Plus` - One or more repetitions.
+- `Quest` - Zero or one repetition.
+- `Repeat` - A counted repetition.
+- `Star` - Zero or more repetitions.
+- `VerticalBar` - A vertical bar on the parse stack.
+- `WordBoundary` - Matches an ASCII word boundary.
+
+## GoRegexpParseException
+
+`Picket.Engine.GoRegexpParseException`
+
+Carries a parse error out of , as Go's parser returns errors and panics on limits.
+
+### Constructors
+
+- `GoRegexpParseException(string code, byte[] expression)` - Carries a parse error out of , as Go's parser returns errors and panics on limits.
+
+### Properties
+
+- `Code` - Gets the error code.
+- `Expression` - Gets the part of the pattern the error names.
+
+## GoRegexpParser
+
+`Picket.Engine.GoRegexpParser`
+
+Parses a pattern as Go 1.24's regexp/syntax.Parse(expr, syntax.Perl) does, the parse that regexp.Compile runs, so that Picket accepts exactly the patterns Go accepts and reports Go's errors.
+
+### Methods
+
+#### `TryParse(...)`
+
+```csharp
+TryParse(
+    ReadOnlySpan<byte> pattern,
+    out GoRegexpNode root,
+    out string[] subexpNames,
+    out GoRegexpSyntaxError error
+)
+```
+
+Parses a pattern as regexp.Compile does and returns Go's parse tree.
+
+- `TryParse(ReadOnlySpan<byte> pattern, out string[] subexpNames, out GoRegexpSyntaxError error)` - Parses a pattern as regexp.Compile does.
+
+## GoRegexpSyntax
+
+`Picket.Engine.GoRegexpSyntax`
+
+Validates patterns the way Go's regexp.Compile does.
+
+### Methods
+
+- `Validate(ReadOnlySpan<byte> pattern)` - Returns the error regexp.Compile reports for a pattern, or when Go accepts it.
+- `Validate(string pattern)` - Returns the error regexp.Compile reports for a pattern, or when Go accepts it.
+
+## GoRegexpSyntaxError
+
+`Picket.Engine.GoRegexpSyntaxError`
+
+A pattern Go's regexp.Compile rejects, with the error text Go reports.
+
+### Constructors
+
+- `GoRegexpSyntaxError(string code, byte[] expression, byte[] pattern)` - Creates an error.
+
+### Methods
+
+- `GetMessageBytes()` - Returns err.Error(): error parsing regexp: , the code, and the backquoted expression.
+- `GetPanicMessageBytes()` - Returns the text regexp.MustCompile panics with: regexp: Compile(, the pattern quoted as Go's regexp package quotes it, ): , and the message.
+- `ToString()`
+
+### Properties
+
+- `Code` - Gets the error code, one of .
+- `Expression` - Gets the part of the pattern the error names, which need not be valid UTF-8.
+- `Message` - Gets err.Error(), with bytes that are not valid UTF-8 escaped as does.
+- `PanicMessage` - Gets the text regexp.MustCompile panics with, escaped as is.
+- `Pattern` - Gets the whole pattern.
+
+## GoRegexpTranslator
+
+`Picket.Engine.GoRegexpTranslator`
+
+Writes a Go parse tree as a Scout pattern that matches what Go's compiled program matches.
+
+### Methods
+
+- `Translate(GoRegexpNode root)` - Writes the Scout pattern for a Go parse tree.
+- `Translate(GoRegexpNode root, out GoRegexpGroupMap groups)` - Writes the Scout pattern for a Go parse tree and reports how its groups map to Go's.
+
+## GoRegexpUnicodeClasses
+
+`Picket.Engine.GoRegexpUnicodeClasses`
+
+Resolves the names Go 1.24's regexp/syntax accepts in \p{...} to range pairs.
+
+### Methods
+
+- `GetFoldedTable(string name)` - Returns the clean range pairs of a name with their case-folded equivalents added.
+- `GetTable(string name)` - Returns the clean range pairs of a name, or when Go does not know the name.
+- `HasFoldTable(string name)` - Reports whether Go adds case-folded equivalents of the name's runes under (?i).
+
+## GoRegexpUnicodeTables
+
+`Picket.Engine.GoRegexpUnicodeTables`
+
+The Unicode categories and scripts that Go 1.24's regexp/syntax accepts in \p{...}, from Unicode 15.0.0.
+
+### Methods
+
+- `HasFoldTable(string name)` - Reports whether Go has a case-folding table for the category or script.
+- `TryGetRanges(string name, out int offset, out int length)` - Finds the ranges of a two-letter category or a script.
+
+### Properties
+
+- `Ranges` - Gets the range pairs of every two-letter category and script.
+
+## GoStrconv
+
+`Picket.Engine.GoStrconv`
+
+Conversions that follow Go 1.24's strconv package byte for byte: quoting, unquoting, integer, boolean, and floating-point parsing with Go's error text, and floating-point formatting.
+
+### Methods
+
+#### `AppendQuote(...)`
+
+```csharp
+AppendQuote(
+    GoByteBuilder builder,
+    ReadOnlySpan<byte> value,
+    byte quote,
+    bool asciiOnly,
+    bool graphicOnly
+)
+```
+
+Appends a quoted string with the given quote character and escaping mode.
+
+- `CanBackquote(ReadOnlySpan<byte> value)` - Reports whether a string can be written as a Go raw string literal, as strconv.CanBackquote does.
+- `FormatFloat(double value, char format, int precision, int bitSize)` - Formats a floating-point number as strconv.FormatFloat does.
+- `FormatInt(long value, int numberBase)` - Formats a signed integer in the given base, as strconv.FormatInt does.
+- `FormatUint(ulong value, int numberBase)` - Formats an unsigned integer in the given base, as strconv.FormatUint does.
+- `IsGraphic(int rune)` - Reports whether a rune is graphic as strconv.IsGraphic defines it.
+- `IsPrint(int rune)` - Reports whether a rune is printable as strconv.IsPrint defines it.
+- `Quote(ReadOnlySpan<byte> value)` - Quotes a string with double quotes and Go escapes, as strconv.Quote does.
+- `QuoteRune(int rune)` - Quotes a rune with single quotes, as strconv.QuoteRune does.
+- `QuoteRune(int rune, bool asciiOnly, bool graphicOnly)` - Quotes a rune with single quotes and the given escaping mode.
+- `QuoteToAscii(ReadOnlySpan<byte> value)` - Quotes a string, escaping every non-ASCII rune, as strconv.QuoteToASCII does.
+- `QuoteToGraphic(ReadOnlySpan<byte> value)` - Quotes a string, keeping graphic runes, as strconv.QuoteToGraphic does.
+- `RoundShortest(GoDecimal digits, ulong mantissa, int exponent, int mantissaBits, int bias)` - Rounds the exact decimal value of a binary float to the shortest digits that parse back to the same float, as Go's roundShortest does.
+- `TryAtoi(ReadOnlySpan<byte> value, out long result, out GoNumError error)` - Parses a decimal integer as strconv.Atoi does.
+- `TryParseBool(ReadOnlySpan<byte> value, out bool result, out GoNumError error)` - Parses a boolean as strconv.ParseBool does.
+- `TryParseFloat(ReadOnlySpan<byte> value, int bitSize, out double result, out GoNumError error)` - Parses a floating-point number as strconv.ParseFloat does.
+#### `TryParseInt(...)`
+
+```csharp
+TryParseInt(
+    ReadOnlySpan<byte> value,
+    int numberBase,
+    int bitSize,
+    out long result,
+    out GoNumError error
+)
+```
+
+Parses a signed integer as strconv.ParseInt does.
+
+#### `TryParseUint(...)`
+
+```csharp
+TryParseUint(
+    ReadOnlySpan<byte> value,
+    int numberBase,
+    int bitSize,
+    out ulong result,
+    out GoNumError error
+)
+```
+
+Parses an unsigned integer as strconv.ParseUint does.
+
+- `TryUnquote(ReadOnlySpan<byte> value, out byte[] result)` - Interprets a Go double-quoted, single-quoted, or backquoted literal, as strconv.Unquote does.
+#### `TryUnquoteChar(...)`
+
+```csharp
+TryUnquoteChar(
+    ReadOnlySpan<byte> value,
+    byte quote,
+    out int rune,
+    out bool multibyte,
+    out int consumed
+)
+```
+
+Decodes the first character or escape of a quoted string's body, as strconv.UnquoteChar does.
+
+
+## GoStringsFilepath
+
+`Picket.Engine.GoStringsFilepath`
+
+Functions from Go 1.24's path/filepath package, which Sprig exposes as osBase, osClean, osDir, osExt, and osIsAbs, and which viper uses to build its config search path.
+
+### Methods
+
+- `Base(ReadOnlySpan<byte> path)` - Returns the last element of a path as Go's filepath.Base does on this OS.
+- `Base(ReadOnlySpan<byte> path, bool windows)` - Returns the last element of a path as Go's filepath.Base does.
+- `Clean(ReadOnlySpan<byte> path)` - Returns the cleaned path as Go's filepath.Clean does on this OS.
+- `Clean(ReadOnlySpan<byte> path, bool windows)` - Returns the shortest equivalent path as Go's filepath.Clean does.
+- `Clean(string path)` - Returns the shortest equivalent path as Go's filepath.Clean does on this operating system.
+- `Dir(ReadOnlySpan<byte> path)` - Returns the directory of a path as Go's filepath.Dir does on this OS.
+- `Dir(ReadOnlySpan<byte> path, bool windows)` - Returns all but the last element of a path, cleaned, as Go's filepath.Dir does.
+- `Ext(ReadOnlySpan<byte> path)` - Returns the extension as Go's filepath.Ext does on this OS.
+- `Ext(ReadOnlySpan<byte> path, bool windows)` - Returns the extension of the last element as Go's filepath.Ext does.
+- `IsAbs(ReadOnlySpan<byte> path)` - Reports whether a path is absolute as Go's filepath.IsAbs does on this OS.
+- `IsAbs(ReadOnlySpan<byte> path, bool windows)` - Reports whether a path is absolute as Go's filepath.IsAbs does.
+- `Join(string first, string second)` - Joins two path elements as Go's filepath.Join does on this operating system: empty elements are dropped, and the result is cleaned.
+- `VolumeNameLength(ReadOnlySpan<byte> path, bool windows)` - Returns the length of the leading volume name as Go's filepathlite.volumeNameLen does.
+
+### Properties
+
+- `UsesWindowsSemantics` - Gets whether the current operating system uses Go's Windows path semantics.
+
+## GoUnicode
+
+`Picket.Engine.GoUnicode`
+
+Unicode predicates and case mappings that follow Go's unicode and strconv packages.
+
+### Methods
+
+- `IsControl(int rune)` - Reports whether the rune is a control character.
+- `IsDigit(int rune)` - Reports whether the rune is a decimal digit (category Nd).
+- `IsGraphic(int rune)` - Reports whether the rune is graphic as Go's unicode.IsGraphic defines it.
+- `IsLetter(int rune)` - Reports whether the rune is a letter (category L).
+- `IsLower(int rune)` - Reports whether the rune is a lower case letter.
+- `IsMark(int rune)` - Reports whether the rune is a mark (category M).
+- `IsNumber(int rune)` - Reports whether the rune is a number (category N).
+- `IsPrint(int rune)` - Reports whether the rune is printable as Go's unicode.IsPrint defines it.
+- `IsPunct(int rune)` - Reports whether the rune is punctuation (category P).
+- `IsSpace(int rune)` - Reports whether the rune is white space as Go defines it.
+- `IsStrconvGraphic(int rune)` - Reports whether the rune is graphic as Go's strconv.IsGraphic defines it.
+- `IsStrconvPrint(int rune)` - Reports whether the rune is printable as Go's strconv.IsPrint defines it.
+- `IsSymbol(int rune)` - Reports whether the rune is a symbol (category S).
+- `IsTitle(int rune)` - Reports whether the rune is a title case letter.
+- `IsUpper(int rune)` - Reports whether the rune is an upper case letter.
+- `SimpleFold(int rune)` - Returns the next rune in the rune's case-folding orbit, as Go's unicode.SimpleFold does.
+- `ToLower(int rune)` - Maps a rune to lower case as Go's unicode.ToLower does.
+- `ToTitle(int rune)` - Maps a rune to title case as Go's unicode.ToTitle does.
+- `ToUpper(int rune)` - Maps a rune to upper case as Go's unicode.ToUpper does.
+
+### Fields
+
+- `MaxAscii` - The maximum ASCII value.
+- `MaxLatin1` - The maximum Latin-1 value.
+- `MaxRune` - The maximum valid Unicode code point.
+- `ReplacementChar` - The Unicode replacement character.
+
+## GoUnicodeTables
+
+`Picket.Engine.GoUnicodeTables`
+
+Unicode range tables generated from Go 1.24 (Unicode 15.0.0) for Go-compatible text behavior.
+
+## GoUtf8
+
+`Picket.Engine.GoUtf8`
+
+UTF-8 helpers that follow Go's unicode/utf8 package.
+
+### Methods
+
+- `DecodeLastRune(ReadOnlySpan<byte> source, out int size)` - Decodes the last rune in as Go's utf8.DecodeLastRune does.
+- `DecodeRune(ReadOnlySpan<byte> source, out int size)` - Decodes the first rune in as Go's utf8.DecodeRune does.
+- `EncodeRune(Span<byte> destination, int rune)` - Encodes a rune as Go's utf8.EncodeRune does; an invalid rune encodes as .
+- `FullRune(ReadOnlySpan<byte> source)` - Reports whether the bytes begin with a full encoding of a rune, as Go's utf8.FullRune does.
+- `IsRuneStart(byte value)` - Reports whether a byte could be the first byte of an encoded rune.
+- `RuneCount(ReadOnlySpan<byte> source)` - Counts runes as Go's utf8.RuneCount does; each invalid byte counts as one rune.
+- `RuneLen(int rune)` - Returns the number of bytes needed to encode a rune, or -1 when it is not a valid rune.
+- `Valid(ReadOnlySpan<byte> source)` - Reports whether the bytes are entirely valid UTF-8.
+- `ValidRune(int rune)` - Reports whether a rune can be encoded in UTF-8.
+
+### Fields
+
+- `MaxRune` - The maximum valid Unicode code point.
+- `RuneError` - The replacement rune Go returns for invalid UTF-8.
+- `RuneSelf` - Runes below this value are a single byte.
+- `UtfMax` - The maximum number of bytes in a UTF-8 encoded rune.
+
+## NativeAssignmentSyntax
+
+`Picket.Engine.NativeAssignmentSyntax`
+
+Describes how a source file writes assignment values.
+
+### Fields
+
+- `Code` - Program source, where unquoted assignment values are expressions.
+- `Configuration` - Configuration, environment, build, and shell files, where unquoted assignment values are literal text.
+- `Sql` - SQL scripts, where password clauses can take a string literal without an assignment operator.
+
+## NativeAssignmentSyntaxClassifier
+
+`Picket.Engine.NativeAssignmentSyntaxClassifier`
+
+Classifies source paths by how their assignment values are written.
+
+### Methods
+
+- `Classify(string fileName)` - Classifies a source path.
+
+## NativeCredentialSyntax
+
+`Picket.Engine.NativeCredentialSyntax`
+
+Provides bounded byte-level parsing shared by credential assignment detectors.
+
+### Methods
+
+- `CrossesEnclosingLiteral(ReadOnlySpan<byte> input, int valueOffset, int valueStart, int valueEnd)` - Returns whether a value read after an assignment operator crosses the string literal that encloses the key.
+- `EqualsAsciiIgnoreCase(ReadOnlySpan<byte> left, ReadOnlySpan<byte> lowercase)` - Compares ASCII text without regard to case.
+- `GetEnclosingQuote(ReadOnlySpan<byte> input, int offset)` - Returns the quote of a string literal that is still open at an offset.
+- `IsAsciiDigit(byte value)` - Returns whether a byte is an ASCII digit.
+- `IsAsciiLetter(byte value)` - Returns whether a byte is an ASCII letter.
+- `IsAsciiLower(byte value)` - Returns whether a byte is an ASCII lowercase letter.
+- `IsAsciiUpper(byte value)` - Returns whether a byte is an ASCII uppercase letter.
+- `IsConversionName(ReadOnlySpan<byte> name)` - Returns whether a method name converts its argument between strings and bytes.
+- `IsCredentialKey(ReadOnlySpan<byte> key)` - Returns whether a key names a password, secret, token, key, or other credential.
+- `IsDecodeHelperName(ReadOnlySpan<byte> name)` - Returns whether a method name decodes, decrypts, or deobfuscates its argument.
+- `IsExpansionParameter(ReadOnlySpan<byte> input, int keyStart)` - Returns whether a key is the parameter name of a ${name} or ${name:-default} expansion.
+- `IsKeyEcho(ReadOnlySpan<byte> key, ReadOnlySpan<byte> value)` - Returns whether a value repeats its key, ignoring case and separators.
+- `IsKeyStart(byte value)` - Returns whether a byte can start an assignment key.
+- `IsLiteralTerminated(ReadOnlySpan<byte> input, int offset)` - Returns whether a quoted literal ends the assigned expression.
+- `IsLookupName(ReadOnlySpan<byte> name)` - Returns whether a method name looks a value up by the name passed to it.
+- `IsPasswordKey(ReadOnlySpan<byte> key)` - Returns whether a key names a password.
+- `LineStartsWith(ReadOnlySpan<byte> input, int offset, ReadOnlySpan<byte> directive)` - Returns whether the line containing an offset starts with the given directive before the offset.
+- `ReadKeyEnd(ReadOnlySpan<byte> input, int offset)` - Returns the exclusive end of an assignment key or identifier run.
+- `ReadUnquotedValueEnd(ReadOnlySpan<byte> input, int offset, int maxLength)` - Finds where an unquoted configuration value ends.
+- `SkipHorizontalWhitespace(ReadOnlySpan<byte> input, int offset)` - Skips spaces and tabs.
+- `SkipIdentifierContinuation(ReadOnlySpan<byte> input, int offset)` - Returns the exclusive end of a run that starts with a digit and cannot be a key.
+- `SkipKeyword(ReadOnlySpan<byte> input, int offset, ReadOnlySpan<byte> keyword)` - Skips a keyword, such as new or await, and the whitespace after it.
+- `StartsWithMemberAccess(ReadOnlySpan<byte> value)` - Returns whether a value starts with an identifier followed by a member access.
+- `ToLowerAscii(byte value)` - Converts an ASCII uppercase letter to lowercase.
+#### `TryFindOpeningQuote(...)`
+
+```csharp
+TryFindOpeningQuote(
+    ReadOnlySpan<byte> input,
+    int offset,
+    out int quoteOffset,
+    out bool interpolated
+)
+```
+
+Finds the opening quote of a string literal, after a string prefix such as C# @ or $, Python r, b, or f, or SQL N.
+
+#### `TryReadAssignmentOperator(...)`
+
+```csharp
+TryReadAssignmentOperator(
+    ReadOnlySpan<byte> input,
+    int keyEnd,
+    NativeAssignmentSyntax syntax,
+    out int valueOffset
+)
+```
+
+Reads the assignment operator after a key and returns where its value starts.
+
+#### `TryReadCallee(...)`
+
+```csharp
+TryReadCallee(
+    ReadOnlySpan<byte> input,
+    int offset,
+    out int nameStart,
+    out int nameEnd,
+    out int argumentsStart
+)
+```
+
+Reads a called method name, such as Obfuscator.Decode( or Base64.getDecoder().decode(.
+
+#### `TryReadQuotedLiteral(...)`
+
+```csharp
+TryReadQuotedLiteral(
+    ReadOnlySpan<byte> input,
+    int offset,
+    int maxLength,
+    out int valueStart,
+    out int valueEnd,
+    out bool interpolated
+)
+```
+
+Reads a single-line quoted string literal.
+
+- `TryReadUnquotedValue(ReadOnlySpan<byte> input, int offset, int maxLength, out int valueEnd)` - Reads an unquoted configuration value that runs to whitespace, a delimiter, an escaped line break, or a comma that starts another key= pair.
+
+### Fields
+
+- `MaxKeyLength` - The longest assignment key considered by credential detectors.
+
+## NativeCredentialValueFilter
+
+`Picket.Engine.NativeCredentialValueFilter`
+
+Decides whether a literal assigned to a credential key can be a credential.
+
+### Methods
+
+- `IsCandidate(ReadOnlySpan<byte> value, int minimumLength, bool interpolated, bool unquoted)` - Returns whether a literal can be a credential value.
 
 ## NativeDetectorMatch
 
@@ -185,6 +1479,72 @@ Describes a structured detector match in the current scan-pass input.
 `Picket.Engine.NativeDetectorScanContext`
 
 Caches structured parsing products for one scanner pass.
+
+## NativeFindingPrecedence
+
+`Picket.Engine.NativeFindingPrecedence`
+
+Keeps one native finding for each secret, reported by the most specific rule.
+
+### Methods
+
+- `Apply(List<Finding> findings, CompiledRuleSet ruleSet, int indexThreshold)` - Keeps one native finding for each secret, indexing the findings at one location once there are more than of them.
+
+## NativeFindingPrecedenceCandidate
+
+`Picket.Engine.NativeFindingPrecedenceCandidate`
+
+Holds a native finding with the values the duplicate check compares.
+
+### Constructors
+
+#### `NativeFindingPrecedenceCandidate(...)`
+
+```csharp
+NativeFindingPrecedenceCandidate(
+    int index,
+    Finding finding,
+    FindingSecretLocation location,
+    int rank
+)
+```
+
+Holds a native finding with the values the duplicate check compares.
+
+
+### Properties
+
+- `NormalizedSecret` - Gets the secret with escaped newlines turned into real ones, so a private key read from a JSON string compares equal to the same key read from the raw text.
+- `TrimmedSecret` - Gets the normalized secret without surrounding whitespace.
+
+## NativeFindingPrecedenceGroup
+
+`Picket.Engine.NativeFindingPrecedenceGroup`
+
+Holds the native findings whose secrets share one location, in the order the duplicate check reached them.
+
+### Constructors
+
+- `NativeFindingPrecedenceGroup(NativeFindingPrecedenceCandidate first)` - Holds the native findings whose secrets share one location, in the order the duplicate check reached them.
+
+### Methods
+
+#### `GetRelatedMembers(...)`
+
+```csharp
+GetRelatedMembers(
+    NativeFindingPrecedenceCandidate candidate,
+    int threshold,
+    List<NativeFindingPrecedenceCandidate> related
+)
+```
+
+Lists the members that could drop a finding or be dropped by it, in the order they joined the group.
+
+
+### Fields
+
+- `IndexThreshold` - The member count above which a group indexes its members' secrets.
 
 ## NativeJsonCredentialDetector
 
@@ -236,11 +1596,23 @@ Represents one bounded npm configuration assignment.
 
 - `NativeNpmrcProperty(string, string, string, int, int)` - Represents one bounded npm configuration assignment.
 
+## NativeObfuscatedCredentialDetector
+
+`Picket.Engine.NativeObfuscatedCredentialDetector`
+
+Finds credential literals passed through decode, decrypt, or deobfuscation helpers.
+
 ## NativePasswordAssignmentDetector
 
 `Picket.Engine.NativePasswordAssignmentDetector`
 
 Finds bounded password assignments without constraining the password alphabet.
+
+## NativePasswordLiteralDetector
+
+`Picket.Engine.NativePasswordLiteralDetector`
+
+Finds password literals assigned in code and configuration.
 
 ## NativeYamlContainerFrame
 
@@ -277,6 +1649,43 @@ Represents one scalar mapping value and its UTF-8 source span.
 ### Constructors
 
 - `NativeYamlScalarValue(string, string, int, int, bool)` - Represents one scalar mapping value and its UTF-8 source span.
+
+## ReportedMatch
+
+`Picket.Engine.ReportedMatch`
+
+Where a match is reported in the original source, and the lines that suppression checks read.
+
+### Constructors
+
+#### `ReportedMatch(...)`
+
+```csharp
+ReportedMatch(
+    int,
+    int,
+    SourcePosition,
+    SourcePosition,
+    int,
+    int,
+    int,
+    int,
+    IReadOnlyList<string>,
+    IReadOnlyList<string>
+)
+```
+
+Where a match is reported in the original source, and the lines that suppression checks read.
+
+
+### Properties
+
+- `AllowlistLineEnd` - Gets the exclusive end of the line that line allowlists read, in the scanned pass.
+- `AllowlistLineStart` - Gets the start of the line that line allowlists read, in the scanned pass.
+- `LineEnd` - Gets the exclusive end of the reported line in the original source.
+- `LineStart` - Gets the start of the reported line, which gitleaks:allow is checked against, in the original source.
+- `ReportEnd` - Gets the reported exclusive end offset in the original source.
+- `ReportStart` - Gets the reported start offset in the original source.
 
 ## RequiredFinding
 
@@ -351,13 +1760,16 @@ Initializes a new scan request and compiles the supplied source rules.
 - `CancellationToken` - Gets the cancellation token that stops scanning when cancellation is requested.
 - `Commit` - Gets the git commit SHA used for commit allowlists and fingerprints, or an empty string.
 - `EnableCSharpStringConcatenation` - Gets a value indicating whether native scans evaluate deterministic C# string-literal concatenations as derived input.
+- `EnableNativeDecoding` - Gets a value indicating whether decoding passes use Picket's native decoder instead of reproducing Gitleaks'.
 - `EnableNativeDetectors` - Gets a value indicating whether rules may execute built-in native structured detectors.
 - `EnableNativePredicates` - Gets a value indicating whether native prefilter and post-match predicates are evaluated.
 - `EnableRandomnessScoring` - Gets a value indicating whether native scans calculate and apply deterministic randomness scores.
+- `EvaluateContentRules` - Gets a value indicating whether rules with content patterns inspect .
 - `FileName` - Gets the logical file name used in reports and fingerprints, or an empty string for stdin compatibility.
 - `IgnoreGitleaksAllow` - Gets a value indicating whether inline gitleaks:allow suppression comments are ignored.
 - `Input` - Gets the input bytes to scan.
 - `IsCancellationRequested` - Gets an optional predicate that stops scanning when it returns .
+- `Log` - Gets the log a strict scan writes Gitleaks' debug and trace lines to, or when those lines are not written.
 - `MaxDecodeDepth` - Gets the maximum recursive decode depth.
 - `MaxTargetBytes` - Gets the maximum content size to scan with content rules, or for no cap.
 - `PositionKind` - Gets the coordinate system used by findings produced by this request.
@@ -468,6 +1880,7 @@ Scores whether byte-oriented secret material resembles a uniformly generated tok
 - `Assess(ReadOnlySpan<byte> value)` - Assesses byte-oriented secret material.
 - `Assess(string value)` - Assesses UTF-16 secret text after deterministic UTF-8 encoding.
 - `ExtractFeatures(ReadOnlySpan<byte> value)` - Extracts the non-secret feature vector used by the randomness model.
+- `IsCredentialPair(ReadOnlySpan<byte>)` - Recognizes decoded identity:secret pairs, the HTTP Basic credential shape.
 
 ### Fields
 
@@ -483,7 +1896,128 @@ Byte-oriented secret scanner.
 
 ### Methods
 
+- `ApplyGitleaksGenericRulePrecedence(List<Finding> findings, GitleaksLog log)` - Drops generic-rule findings whose secret is reported on the same line by a non-generic rule.
+- `ApplyNativeFindingPrecedence(List<Finding> findings, CompiledRuleSet ruleSet)` - Keeps one finding for each secret, reported by the most specific rule.
+#### `CompletePass(...)`
+
+```csharp
+CompletePass(
+    List<Finding>,
+    List<Finding>,
+    CompiledRuleSet,
+    Dictionary<string, List<Finding>>,
+    FindingPositionKind,
+    GitleaksLog
+)
+```
+
+Correlates the composite-rule findings of one decoding pass with the evidence found in that pass.
+
+- `FindFirstStopWord(SecretAllowlist, string)` - Returns the stop word Gitleaks' Aho-Corasick trie reports first: the longest stop word that ends earliest in the lowercased secret (config/allowlist.go ContainsStopWord).
+- `GoReplaceAll(string, string, string)` - Replaces every as Go's strings.ReplaceAll does, which inserts before each rune and at the end when is empty.
+- `IsWithinProximity(Finding, Finding, SecretRequiredRule, FindingPositionKind)` - Returns whether required evidence is close enough to a composite-rule finding.
+#### `ReachesRequiredRules(...)`
+
+```csharp
+ReachesRequiredRules(
+    CompiledRule,
+    ReadOnlySpan<byte>,
+    ReadOnlySpan<byte>,
+    ReadOnlySpan<byte>,
+    long?,
+    bool
+)
+```
+
+Returns whether Gitleaks' detectRule reaches processRequiredRules for a composite rule: the rule matches the path, has a content regex, and the pass is not too large.
+
 - `Scan(ScanRequest)` - Scans a byte buffer and returns findings in rule evaluation order.
+#### `TryReportMatch(...)`
+
+```csharp
+TryReportMatch(
+    ReadOnlySpan<byte> input,
+    ReadOnlySpan<byte> originalInput,
+    SourceLineIndex originalLineIndex,
+    DecodedInput decodedInput,
+    int matchStart,
+    int matchEnd,
+    int trimmedMatchEnd,
+    out ReportedMatch reportedMatch
+)
+```
+
+Maps a match in the scanned pass to its reported source position, reported line, and allowlist line.
+
+#### `WriteCommitOrPathAllowed(...)`
+
+```csharp
+WriteCommitOrPathAllowed(
+    GitleaksLog,
+    string,
+    List<CompiledAllowlist>,
+    ReadOnlySpan<byte>,
+    ReadOnlySpan<byte>,
+    string,
+    string,
+    string
+)
+```
+
+Writes Gitleaks' trace line for a fragment that a commit or path allowlist skips, naming the first allowlist that allows it (detect/detect.go checkCommitOrPathAllowed).
+
+#### `WriteFindingAllowed(...)`
+
+```csharp
+WriteFindingAllowed(
+    GitleaksLog,
+    string,
+    List<CompiledAllowlist>,
+    ReadOnlySpan<byte>,
+    ReadOnlySpan<byte>,
+    ReadOnlySpan<byte>,
+    ReadOnlySpan<byte>,
+    ReadOnlySpan<byte>,
+    string,
+    string,
+    string,
+    string
+)
+```
+
+Writes Gitleaks' trace line for a finding that an allowlist skips, naming the first allowlist that allows it (detect/detect.go checkFindingAllowed).
+
+#### `WriteRequiredRuleCollection(...)`
+
+```csharp
+WriteRequiredRuleCollection(
+    GitleaksLog,
+    List<ValueTuple<CompiledRule, int>>,
+    CompiledRuleSet,
+    Dictionary<string, List<Finding>>,
+    string,
+    string
+)
+```
+
+Writes Gitleaks' debug lines for the required evidence each composite rule of a pass collects (detect/detect.go processRequiredRules).
+
+#### `WriteRuleLog(...)`
+
+```csharp
+WriteRuleLog(
+    GitleaksLog,
+    GitleaksLogLevel,
+    string,
+    string,
+    string,
+    string,
+    ReadOnlySpan<ValueTuple<string, string>>
+)
+```
+
+Writes a line with the fields of Gitleaks' detectRule logger: the rule ID, the path, and the commit when there is one.
+
 
 ### Fields
 
@@ -532,6 +2066,22 @@ Creates stable Picket-native finding fingerprints.
 ### Methods
 
 - `Create(Finding finding)` - Creates a versioned stable fingerprint for a finding.
+
+## UnixPathAccess
+
+`Picket.Engine.UnixPathAccess`
+
+Calls the Unix access and realpath functions to learn how the kernel resolves a path.
+
+### Methods
+
+- `GetError(string path, int mode)` - Returns the errno of access(path, mode), or 0 when the call succeeds.
+- `GetRealPath(string path)` - Returns the absolute path with no symbolic links, ., or .. that names the same file.
+
+### Fields
+
+- `Exists` - The F_OK mode, which tests only that the path resolves.
+- `Read` - The R_OK mode, which also tests read permission.
 
 ## Utf16BomBuffer
 

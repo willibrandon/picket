@@ -835,8 +835,10 @@ public sealed class CliGiteaScanTests
         }
 
         process.Start();
-        string stdout = await process.StandardOutput.ReadToEndAsync(TestContext.CancellationToken).ConfigureAwait(false);
-        string stderr = await process.StandardError.ReadToEndAsync(TestContext.CancellationToken).ConfigureAwait(false);
+        Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync(TestContext.CancellationToken);
+        Task<string> stderrTask = process.StandardError.ReadToEndAsync(TestContext.CancellationToken);
+        string stdout = await stdoutTask.ConfigureAwait(false);
+        string stderr = await stderrTask.ConfigureAwait(false);
         await process.WaitForExitAsync(TestContext.CancellationToken).ConfigureAwait(false);
         return new CliResult(process.ExitCode, stdout, stderr);
     }

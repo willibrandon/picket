@@ -6,15 +6,21 @@ internal static class CSharpStringLiteralConcatenationDecoder
 {
     private const int MinimumDecodedLength = 8;
 
-    internal static bool TryDecode(ReadOnlySpan<byte> input, int start, out EncodingMatch match)
+    // The decoded text is one string literal, as the compiler folds a constant concatenation, so rules read the joined
+    // value with quotes around it: Key = ("a" + "b") decodes to Key = ("ab"). A binary concatenation replaces only the
+    // text between the first literal's opening quote and the last literal's closing quote, which keeps the joined value
+    // at the source text it came from. A string.Concat call is replaced whole by the quoted value. The end offset is
+    // where scanning resumes, after the whole expression.
+    internal static bool TryDecode(ReadOnlySpan<byte> input, int start, out EncodingMatch match, out int end)
     {
-        return TryDecodeStringConcatCall(input, start, out match)
-            || TryDecodeBinaryStringConcatenation(input, start, out match);
+        return TryDecodeStringConcatCall(input, start, out match, out end)
+            || TryDecodeBinaryStringConcatenation(input, start, out match, out end);
     }
 
-    private static bool TryDecodeStringConcatCall(ReadOnlySpan<byte> input, int start, out EncodingMatch match)
+    private static bool TryDecodeStringConcatCall(ReadOnlySpan<byte> input, int start, out EncodingMatch match, out int end)
     {
         match = default;
+        end = 0;
         if (!IsIdentifierAt(input, start, "string"u8))
         {
             return false;
@@ -65,12 +71,22 @@ internal static class CSharpStringLiteralConcatenationDecoder
             return false;
         }
 
-        return TryCreateMatch(start, position, decoded, literalCount, out match);
+        if (!IsJoinedValue(decoded, literalCount))
+        {
+            return false;
+        }
+
+        decoded.Insert(0, (byte)'"');
+        decoded.Add((byte)'"');
+        match = new EncodingMatch(start, position, [.. decoded], DecodedEncoding.CSharpStringConcat);
+        end = position;
+        return true;
     }
 
-    private static bool TryDecodeBinaryStringConcatenation(ReadOnlySpan<byte> input, int start, out EncodingMatch match)
+    private static bool TryDecodeBinaryStringConcatenation(ReadOnlySpan<byte> input, int start, out EncodingMatch match, out int end)
     {
         match = default;
+        end = 0;
         var decoded = new List<byte>();
         int position = start;
         if (!TryReadStringLiteral(input, position, decoded, out position))
@@ -78,6 +94,7 @@ internal static class CSharpStringLiteralConcatenationDecoder
             return false;
         }
 
+        int contentStart = input[start] == (byte)'@' ? start + 2 : start + 1;
         int literalCount = 1;
         while (true)
         {
@@ -96,19 +113,19 @@ internal static class CSharpStringLiteralConcatenationDecoder
             literalCount++;
         }
 
-        return TryCreateMatch(start, position, decoded, literalCount, out match);
-    }
-
-    private static bool TryCreateMatch(int start, int end, List<byte> decoded, int literalCount, out EncodingMatch match)
-    {
-        if (literalCount < 2 || decoded.Count < MinimumDecodedLength)
+        if (!IsJoinedValue(decoded, literalCount))
         {
-            match = default;
             return false;
         }
 
-        match = new EncodingMatch(start, end, [.. decoded], DecodedEncoding.CSharpStringConcat);
+        match = new EncodingMatch(contentStart, position - 1, [.. decoded], DecodedEncoding.CSharpStringConcat);
+        end = position;
         return true;
+    }
+
+    private static bool IsJoinedValue(List<byte> decoded, int literalCount)
+    {
+        return literalCount >= 2 && decoded.Count >= MinimumDecodedLength;
     }
 
     private static bool TryReadStringLiteral(ReadOnlySpan<byte> input, int start, List<byte> output, out int end)

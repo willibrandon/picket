@@ -104,7 +104,7 @@ internal static partial class Program
 
             if (IsEnableRuleFlag(arg))
             {
-                if (!TryReadRuleIdFlag(args, ref i, enabledRuleIds))
+                if (!TryReadRuleIdFlag(args, ref i, enabledRuleIds, splitValues: nativeMode))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -181,7 +181,7 @@ internal static partial class Program
 
             if (IsRedactFlag(arg))
             {
-                if (!TryReadRedactionPercent(args, ref i, out redactionPercent))
+                if (!TryReadRedactionPercent(args, ref i, allowSeparateValue: nativeMode, out redactionPercent))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -191,7 +191,7 @@ internal static partial class Program
 
             if (IsMaxDecodeDepthFlag(arg))
             {
-                if (!TryReadNonNegativeIntFlag(args, ref i, "--max-decode-depth", out maxDecodeDepth))
+                if (!TryReadScanLimitFlag(args, ref i, "--max-decode-depth", nativeMode, out maxDecodeDepth))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -201,7 +201,7 @@ internal static partial class Program
 
             if (IsMaxArchiveDepthFlag(arg))
             {
-                if (!TryReadNonNegativeIntFlag(args, ref i, "--max-archive-depth", out _))
+                if (!TryReadScanLimitFlag(args, ref i, "--max-archive-depth", nativeMode, out _))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -211,7 +211,7 @@ internal static partial class Program
 
             if (IsMaxTargetMegabytesFlag(arg))
             {
-                if (!TryReadMegabytesFlag(args, ref i, out maxTargetBytes))
+                if (!TryReadMaxTargetMegabytesFlag(args, ref i, nativeMode, out maxTargetBytes))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -221,7 +221,7 @@ internal static partial class Program
 
             if (IsTimeoutFlag(arg))
             {
-                if (!TryReadNonNegativeIntFlag(args, ref i, "--timeout", out timeoutSeconds))
+                if (!TryReadScanLimitFlag(args, ref i, "--timeout", nativeMode, out timeoutSeconds))
                 {
                     return GetOperationalExitCode(nativeMode);
                 }
@@ -263,6 +263,19 @@ internal static partial class Program
                 continue;
             }
 
+            if (!arg.StartsWith('-'))
+            {
+                // Gitleaks stdin declares no argument validator and ignores positional arguments
+                // (gitleaks cmd/stdin.go); native stdin rejects them.
+                if (!nativeMode)
+                {
+                    continue;
+                }
+
+                Console.Error.WriteLine($"unexpected argument: {arg}");
+                return GetOperationalExitCode(nativeMode);
+            }
+
             Console.Error.WriteLine($"unknown flag: {arg}");
             return UnknownFlagExitCode;
         }
@@ -284,17 +297,43 @@ internal static partial class Program
         }
 
         long timeoutTimestamp = CreateTimeoutTimestamp(timeoutSeconds);
-        if (!TryLoadRules(configPath, configSource, enabledRuleIds, additionalRulePacks, nativeConfig: nativeMode, out CompiledRuleSet? rules))
+        // Strict scans load the baseline where Gitleaks does: after the config and before --enable-rule.
+        GitleaksBaseline? strictBaseline = null;
+        GitleaksIgnore? strictGitleaksIgnore = null;
+        Action? loadStrictBaseline = nativeMode
+            ? null
+            : () =>
+            {
+                strictGitleaksIgnore = LoadStrictGitleaksIgnore(gitleaksIgnorePath, configSource, consoleOptions);
+                TryLoadBaseline(baselinePath, baselineComparisonMode, out GitleaksBaseline? loaded, consoleOptions);
+                strictBaseline = loaded;
+            };
+        consoleOptions.LogRedactionPercent = redactionPercent;
+        if (!TryLoadRules(
+            configPath,
+            configSource,
+            enabledRuleIds,
+            additionalRulePacks,
+            nativeConfig: nativeMode,
+            out CompiledRuleSet? rules,
+            nativeMode ? null : consoleOptions,
+            loadStrictBaseline))
         {
             return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
         }
 
-        if (!TryLoadBaseline(baselinePath, baselineComparisonMode, out GitleaksBaseline? baseline))
+        if (!nativeMode && !TryValidateGitleaksReportOptions(consoleOptions, reportPath, reportFormat, reportTemplatePath))
         {
             return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
         }
 
-        GitleaksIgnore gitleaksIgnore = LoadGitleaksIgnore(gitleaksIgnorePath, configSource);
+        GitleaksBaseline? baseline = strictBaseline;
+        if (baseline is null && !TryLoadBaseline(baselinePath, baselineComparisonMode, out baseline))
+        {
+            return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
+        }
+
+        GitleaksIgnore gitleaksIgnore = strictGitleaksIgnore ?? LoadGitleaksIgnore(gitleaksIgnorePath, configSource);
         if (IsTimedOut(timeoutTimestamp))
         {
             Console.Error.WriteLine(TimeoutErrorMessage);
@@ -330,7 +369,9 @@ internal static partial class Program
             return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
         }
 
-        IReadOnlyList<Finding> findings = baseline.Filter(gitleaksIgnore.Filter(scannedFindings), redactionPercent);
+        IReadOnlyList<Finding> findings = nativeMode
+            ? baseline.Filter(gitleaksIgnore.Filter(scannedFindings), redactionPercent)
+            : FilterGitleaksFindings(scannedFindings, gitleaksIgnore, baseline, redactionPercent, s_gitleaksDebugLog);
         if (nativeMode)
         {
             findings = OfflineSecretValidator.AnnotateAll(findings);

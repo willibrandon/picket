@@ -378,7 +378,7 @@ public sealed class PicketScanCacheTests
         Assert.AreEqual(SecretRandomnessScorer.ModelVersion, assessment.Model);
         Assert.AreEqual(SecretRandomnessScorer.Assess("token-12345").Score, assessment.Score);
         Assert.AreEqual("likely-structured", assessment.Classification);
-        Assert.AreEqual("alphanumeric", assessment.Features.Alphabet);
+        Assert.AreEqual("base32", assessment.Features.Alphabet);
         Assert.DoesNotContain(Convert.ToBase64String(Encoding.UTF8.GetBytes(SecretRandomnessScorer.ModelVersion)), entryText);
         Assert.DoesNotContain(Convert.ToBase64String(Encoding.UTF8.GetBytes("alphanumeric")), entryText);
         Assert.DoesNotContain(Convert.ToBase64String(Encoding.UTF8.GetBytes("likely-structured")), entryText);

@@ -170,8 +170,10 @@ internal sealed partial class DocumentationGenerator(string repositoryRoot)
 
             XDocument document = XDocument.Load(xmlPath);
             List<XElement> members = [.. document.Descendants("member")];
+            // The regex source generator's types document themselves but are not part of the library.
             List<XElement> types = [.. members
-                .Where(member => GetMemberId(member).StartsWith("T:", StringComparison.Ordinal))
+                .Where(member => GetMemberId(member).StartsWith("T:", StringComparison.Ordinal)
+                    && !GetMemberId(member).StartsWith("T:System.Text.RegularExpressions.Generated.", StringComparison.Ordinal))
                 .OrderBy(member => GetMemberId(member), StringComparer.Ordinal)];
 
             var builder = new StringBuilder();

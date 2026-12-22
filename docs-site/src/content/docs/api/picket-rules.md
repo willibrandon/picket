@@ -61,7 +61,9 @@ Defines the stable names of Picket's built-in structured detectors.
 - `KubernetesSecret` - Gets the detector for Kubernetes Secret YAML documents.
 - `McpServerCredentials` - Gets the detector for credentials in Model Context Protocol server configurations.
 - `NpmCredentials` - Gets the detector for npm configuration credentials.
+- `ObfuscatedCredential` - Gets the detector for credential literals passed through decode, decrypt, or deobfuscation helpers.
 - `PasswordAssignment` - Gets the detector for generated password assignments.
+- `PasswordLiteral` - Gets the detector for password literals assigned in code or configuration.
 
 ## PicketRulePackNames
 
@@ -133,7 +135,7 @@ SecretAllowlist(
 )
 ```
 
-Describes Gitleaks-compatible allowlist checks for suppressing findings.
+Creates an allowlist. Empty commits and stopwords are dropped.
 
 
 ### Methods
@@ -154,6 +156,22 @@ Create(
 
 Creates an allowlist and validates that it has at least one check.
 
+#### `CreateGitleaks(...)`
+
+```csharp
+CreateGitleaks(
+    string description,
+    AllowlistCondition condition,
+    IReadOnlyList<string> commits,
+    IReadOnlyList<string> pathPatterns,
+    AllowlistRegexTarget regexTarget,
+    IReadOnlyList<string> regexPatterns,
+    IReadOnlyList<string> stopWords
+)
+```
+
+Creates an allowlist with the values a Gitleaks config gave it, normalized as Gitleaks' Allowlist.Validate does: commits are trimmed and lowercased, stopwords are lowercased, and both are deduplicated.
+
 
 ### Properties
 
@@ -163,7 +181,7 @@ Creates an allowlist and validates that it has at least one check.
 - `PathPatterns` - Gets path regex patterns that are allowed.
 - `RegexPatterns` - Gets content regex patterns that are allowed.
 - `RegexTarget` - Gets the finding field tested by regex patterns.
-- `StopWords` - Gets case-insensitive stopwords matched against the secret.
+- `StopWords` - Gets case-insensitive stopwords matched against the secret. An empty stopword matches nothing.
 
 ## SecretRequiredRule
 
@@ -173,7 +191,11 @@ Describes a Gitleaks-compatible supporting rule required by a primary rule.
 
 ### Constructors
 
-- `SecretRequiredRule(string id, int? withinLines, int? withinColumns)` - Describes a Gitleaks-compatible supporting rule required by a primary rule.
+- `SecretRequiredRule(string id, int? withinLines, int? withinColumns)` - Creates a supporting rule requirement.
+
+### Methods
+
+- `CreateGitleaks(string id, int? withinLines, int? withinColumns)` - Creates a requirement with the values a Gitleaks config gave it, which Gitleaks does not validate.
 
 ### Properties
 
@@ -217,7 +239,8 @@ SecretRule(
     double randomnessThreshold,
     string detector,
     string prefilter,
-    string filter
+    string filter,
+    bool? generic
 )
 ```
 
@@ -254,12 +277,14 @@ Create(
     double randomnessThreshold,
     string detector,
     string prefilter,
-    string filter
+    string filter,
+    bool? generic
 )
 ```
 
 Creates a rule and normalizes optional collection arguments.
 
+- `IsGitleaksGenericRuleId(string id)` - Determines whether a rule ID marks a catch-all rule under the Gitleaks convention.
 
 ### Properties
 
@@ -272,6 +297,7 @@ Creates a rule and normalizes optional collection arguments.
 - `Entropy` - Gets the minimum Shannon entropy required for the secret. Zero disables entropy filtering.
 - `Examples` - Gets positive examples that must produce findings for this rule during rule QA.
 - `Filter` - Gets the optional native finding predicate that suppresses this rule's candidate when it evaluates to .
+- `Generic` - Gets a value indicating whether the rule is a catch-all whose findings defer to more specific rules in native scans.
 - `Id` - Gets the stable rule identifier.
 - `Keywords` - Gets case-insensitive keywords used for candidate prefiltering.
 - `NegativeExamples` - Gets negative examples that must not produce findings for this rule during rule QA.
@@ -281,6 +307,7 @@ Creates a rule and normalizes optional collection arguments.
 - `Provider` - Gets the owning provider or credential family.
 - `RandomnessThreshold` - Gets the minimum native randomness score required for a finding. Zero disables score filtering.
 - `RequiredRules` - Gets supporting rules required before a primary finding is reported.
+- `RequiresKeywordMatch` - Gets a value indicating whether the rule runs only after one of its non-empty keywords matches, even when every keyword is empty.
 - `Revocation` - Gets stable revocation template identifiers supported by the rule.
 - `RulePack` - Gets the native rule pack that supplied the rule.
 - `SecretGroup` - Gets the capture group that contains the secret. Zero means the whole match.

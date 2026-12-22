@@ -169,10 +169,21 @@ internal static partial class Program
 
         stopped = false;
         byte[] input = file.ReadAllBytes();
-        if (picketIgnore.TryIgnoreContentHash(input)
-            || ShouldSkipFileContent(input, nativeMode))
+        if (picketIgnore.TryIgnoreContentHash(input))
         {
             return [];
+        }
+
+        if (ShouldSkipFileContent(input, nativeMode, file.DisplayPath))
+        {
+            return ScanSkippedSourceContent(
+                file,
+                input,
+                rules,
+                ignoreGitleaksAllow,
+                nativeMode,
+                timeoutTimestamp,
+                cancellationToken);
         }
 
         metrics?.AddBytes(input.LongLength);
@@ -202,7 +213,9 @@ internal static partial class Program
             isCancellationRequested: () => IsScanStopped(timeoutTimestamp, cancellationToken),
             cancellationToken: cancellationToken)
         {
+            Log = nativeMode ? null : s_gitleaksDebugLog,
             EnableNativeDetectors = nativeMode,
+            EnableNativeDecoding = nativeMode,
             EnableNativePredicates = nativeMode,
             EnableRandomnessScoring = nativeMode,
             PositionKind = nativeMode

@@ -331,7 +331,7 @@ internal static partial class Program
 
             if (IsRedactFlag(arg))
             {
-                if (!TryReadRedactionPercent(args, ref i, out redactionPercent))
+                if (!TryReadRedactionPercent(args, ref i, allowSeparateValue: true, out redactionPercent))
                 {
                     return UnknownFlagExitCode;
                 }
@@ -387,6 +387,7 @@ internal static partial class Program
                 enableCSharpStringConcatenation: nativeMode)
             {
                 EnableNativeDetectors = nativeMode,
+                EnableNativeDecoding = nativeMode,
                 EnableNativePredicates = nativeMode,
                 EnableRandomnessScoring = nativeMode,
                 PositionKind = nativeMode
@@ -720,6 +721,7 @@ internal static partial class Program
             compiledRuleSet)
         {
             EnableNativeDetectors = true,
+            EnableNativeDecoding = true,
             EnableNativePredicates = true,
             EnableRandomnessScoring = true,
             PositionKind = FindingPositionKind.UnicodeCodePointsExclusive,
