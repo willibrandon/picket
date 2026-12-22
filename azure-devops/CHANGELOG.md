@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- Match Gitleaks 8.30.1 byte for byte in strict `git`, `dir`, and `stdin` scans, including commit messages, decoded positions, report templates, flag parsing, debug and trace lines, and error text.
+- Report the native-pack secrets that Gitleaks and Betterleaks catch, stop reporting code expressions as passwords, and build with ILCompiler 10.0.16 with a workaround for the .NET 10 Native AOT tail-call crash on Linux and macOS x64.
+
 ## 0.2.12
 
 - Add mutually exclusive Docker archive, OCI archive, and registry image task inputs with registry authentication, platform, download-limit, and endpoint-policy controls.
