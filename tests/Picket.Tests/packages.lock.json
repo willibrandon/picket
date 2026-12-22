@@ -162,29 +162,29 @@
       "picket.analyze": {
         "type": "Project",
         "dependencies": {
-          "Picket.Engine": "[0.2.12, )"
+          "Picket.Engine": "[0.3.0, )"
         }
       },
       "picket.compat": {
         "type": "Project",
         "dependencies": {
-          "Picket.Engine": "[0.2.12, )",
-          "Picket.Rules": "[0.2.12, )"
+          "Picket.Engine": "[0.3.0, )",
+          "Picket.Rules": "[0.3.0, )"
         }
       },
       "picket.docs": {
         "type": "Project",
         "dependencies": {
-          "Picket.Analyze": "[0.2.12, )",
-          "Picket.Compat": "[0.2.12, )",
-          "Picket.Report": "[0.2.12, )",
-          "Picket.Verify": "[0.2.12, )"
+          "Picket.Analyze": "[0.3.0, )",
+          "Picket.Compat": "[0.3.0, )",
+          "Picket.Report": "[0.3.0, )",
+          "Picket.Verify": "[0.3.0, )"
         }
       },
       "picket.engine": {
         "type": "Project",
         "dependencies": {
-          "Picket.Rules": "[0.2.12, )",
+          "Picket.Rules": "[0.3.0, )",
           "Scout.Text.Regex": "[0.6.1, )",
           "SharpYaml": "[3.13.0, )"
         }
@@ -192,8 +192,8 @@
       "picket.report": {
         "type": "Project",
         "dependencies": {
-          "Picket.Engine": "[0.2.12, )",
-          "Picket.Rules": "[0.2.12, )"
+          "Picket.Engine": "[0.3.0, )",
+          "Picket.Rules": "[0.3.0, )"
         }
       },
       "picket.rules": {
@@ -208,7 +208,7 @@
       "picket.sources": {
         "type": "Project",
         "dependencies": {
-          "Picket.Engine": "[0.2.12, )",
+          "Picket.Engine": "[0.3.0, )",
           "Scout.IO.Globbing": "[0.4.8, )",
           "Scout.IO.Ignore": "[0.4.8, )",
           "System.IO.Hashing": "[10.0.16, )",
@@ -218,22 +218,22 @@
       "picket.store": {
         "type": "Project",
         "dependencies": {
-          "Picket.Engine": "[0.2.12, )",
-          "Picket.Security": "[0.2.12, )"
+          "Picket.Engine": "[0.3.0, )",
+          "Picket.Security": "[0.3.0, )"
         }
       },
       "picket.tui": {
         "type": "Project",
         "dependencies": {
           "Hex1b": "[0.165.0, )",
-          "Picket.Report": "[0.2.12, )"
+          "Picket.Report": "[0.3.0, )"
         }
       },
       "picket.verify": {
         "type": "Project",
         "dependencies": {
-          "Picket.Engine": "[0.2.12, )",
-          "Picket.Security": "[0.2.12, )"
+          "Picket.Engine": "[0.3.0, )",
+          "Picket.Security": "[0.3.0, )"
         }
       },
       "Scout.IO.Globbing": {
