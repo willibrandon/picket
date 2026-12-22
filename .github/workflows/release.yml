@@ -480,9 +480,11 @@ jobs:
       - build-packages
       - publish-release
     runs-on: ubuntu-latest
+    environment: release
     permissions:
       actions: read
       contents: read
+      id-token: write
     steps:
       - name: Download NuGet artifacts
         shell: pwsh
@@ -622,13 +624,20 @@ jobs:
             throw "Picket did not launch the installed TUI companion:`n$companionText"
           }
 
+      # Trusted publishing: nuget.org exchanges the job's OIDC token for an API key that expires after an hour.
+      - name: Sign in to nuget.org
+        id: nuget-login
+        uses: NuGet/login@v1.2.0
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
       - name: Publish packages to NuGet
         shell: pwsh
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:NUGET_API_KEY)) {
-            throw 'NUGET_API_KEY is required to publish NuGet packages.'
+            throw 'nuget.org trusted publishing did not return an API key.'
           }
 
           $packageOutput = $env:PICKET_NUGET_PACKAGE_OUTPUT

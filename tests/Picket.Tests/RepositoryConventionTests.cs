@@ -682,7 +682,8 @@ public sealed partial class RepositoryConventionTests
         Assert.Contains("Release Workflow", documentation);
         Assert.Contains("actions/attest@v4.2.0", documentation);
         Assert.Contains("gh attestation verify", documentation);
-        Assert.Contains("NUGET_API_KEY", documentation);
+        Assert.Contains("trusted publishing", documentation);
+        Assert.DoesNotContain("NUGET_API_KEY", documentation);
     }
 
     /// <summary>
@@ -1482,7 +1483,12 @@ public sealed partial class RepositoryConventionTests
         Assert.Contains("picket-release-assets/*.msi", workflow);
         Assert.Contains("- build-azure-devops-extension", workflow);
         Assert.Contains("- build-msi", workflow);
-        Assert.Contains("NUGET_API_KEY", workflow);
+        Assert.Contains("environment: release", workflow);
+        Assert.Contains("id-token: write", workflow);
+        Assert.Contains("uses: NuGet/login@v1.2.0", workflow);
+        Assert.Contains("user: ${{ secrets.NUGET_USER }}", workflow);
+        Assert.Contains("NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}", workflow);
+        Assert.DoesNotContain("secrets.NUGET_API_KEY", workflow);
         Assert.Contains("dotnet nuget push", workflow);
         Assert.Contains("--skip-duplicate", workflow);
         Assert.Contains("*.snupkg", workflow);
@@ -2111,7 +2117,7 @@ public sealed partial class RepositoryConventionTests
         Assert.Contains("release-minsize", release);
         Assert.Contains("release-diagnostics", release);
         Assert.Contains("Native AOT", release);
-        Assert.Contains("NUGET_API_KEY", release);
+        Assert.Contains("NuGet/login", release);
         Assert.Contains("wslc run", release);
         Assert.Contains("Picket.Compat", embedding);
         Assert.Contains("Picket.Engine", embedding);
