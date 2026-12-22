@@ -14,7 +14,12 @@ namespace Picket.Report;
 /// </remarks>
 public sealed class GitleaksTemplateReportWriter
 {
-    private const int ExecutionStackBytes = 1 << 30;
+    // A goroutine stack doubles as it grows, and runtime.newstack stops it with a fatal stack overflow when the next
+    // size would pass the 1,000,000,000-byte limit, so Go recursion gets at most 512 MiB. With the same 512 MiB the
+    // linux-x64 Native AOT build stops a template that calls itself inside nested actions at the same nesting as
+    // Gitleaks 8.30.1. Its frames for nested values are smaller than Go's, so it prints about 900,000 nested lists
+    // where Gitleaks prints about 559,000.
+    private const int ExecutionStackBytes = 512 << 20;
 
     private readonly GoTemplate _template;
 
@@ -70,28 +75,50 @@ public sealed class GitleaksTemplateReportWriter
     /// <returns>The output written before any error, and the error.</returns>
     public GitleaksTemplateResult Execute(IReadOnlyList<Finding> findings)
     {
+        return Execute(findings, ExecutionStackBytes);
+    }
+
+    /// <summary>
+    /// Executes the template over findings on a thread with the given stack size.
+    /// </summary>
+    /// <param name="findings">The findings Gitleaks would pass to the reporter.</param>
+    /// <param name="maxStackSize">The stack size of the thread that executes the template, in bytes.</param>
+    /// <returns>The output written before any error, and the error.</returns>
+    internal GitleaksTemplateResult Execute(IReadOnlyList<Finding> findings, int maxStackSize)
+    {
         ArgumentNullException.ThrowIfNull(findings);
         var output = new GoByteBuilder();
-        string? error = null;
-        bool fatal = false;
-        RunWithLargeStack(() =>
+        try
         {
-            try
-            {
-                _template.Execute(output, GitleaksTemplateData.Create(findings));
-            }
-            catch (GoTemplateException exception)
-            {
-                error = GitleaksText.Decode(exception.GoMessage);
-            }
-            catch (GoFatalException exception)
-            {
-                error = exception.Message;
-                fatal = true;
-            }
-        });
-
-        return new GitleaksTemplateResult(GitleaksText.Decode(output.AsSpan()), error, fatal);
+            // Go's fatal error ends the process with the output written so far, so the stack-overflow result is taken
+            // where the stack ran out rather than after the thread unwinds.
+            return GoDeepStack.Run(
+                () =>
+                {
+                    try
+                    {
+                        _template.Execute(output, GitleaksTemplateData.Create(findings));
+                        return new GitleaksTemplateResult(GitleaksText.Decode(output.AsSpan()), null, false);
+                    }
+                    catch (GoTemplateException exception)
+                    {
+                        return new GitleaksTemplateResult(
+                            GitleaksText.Decode(output.AsSpan()),
+                            GitleaksText.Decode(exception.GoMessage),
+                            false);
+                    }
+                    catch (GoFatalException exception)
+                    {
+                        return new GitleaksTemplateResult(GitleaksText.Decode(output.AsSpan()), exception.Message, true);
+                    }
+                },
+                () => new GitleaksTemplateResult(GitleaksText.Decode(output.AsSpan()), GoStackGuard.StackOverflowMessage, true),
+                maxStackSize);
+        }
+        catch (Exception exception)
+        {
+            throw new InvalidOperationException("template execution failed", exception);
+        }
     }
 
     /// <summary>

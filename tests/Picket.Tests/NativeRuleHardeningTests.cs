@@ -404,6 +404,55 @@ public sealed class NativeRuleHardeningTests
     }
 
     /// <summary>
+    /// Verifies that the generated-password rule reads the value the strict password rule reads: an unquoted
+    /// configuration value runs past a comma that does not start another <c>key=</c> pair and past a closing bracket
+    /// outside a flow collection, and a string prefix or the call that receives the literal is not part of it.
+    /// </summary>
+    /// <param name="fileName">The source file name.</param>
+    /// <param name="input">The line to scan.</param>
+    /// <param name="expectedSecret">The expected password.</param>
+    /// <remarks>
+    /// The first row is from the review of https://github.com/willibrandon/picket/pull/70, where the rule reported
+    /// <c>Xk9mQ2pLm4zR7aBq</c>.
+    /// </remarks>
+    [TestMethod]
+    [DataRow("prod.env", "DB_PASSWORD=Xk9mQ2pLm4zR7aBq,Wv3", "Xk9mQ2pLm4zR7aBq,Wv3")]
+    [DataRow("redis.yml", "connection: db=0,password=Xk9mQ2pLm4zR7aBq,host=redis-server.local,port=6380", "Xk9mQ2pLm4zR7aBq")]
+    [DataRow("prod.env", "DB_PASSWORD=Xk9mQ2pLm4zR7aBq}Wv3", "Xk9mQ2pLm4zR7aBq}Wv3")]
+    [DataRow("vars.yml", "db: {user: app, password: Xk9mQ2pLm4zR7aBq}", "Xk9mQ2pLm4zR7aBq")]
+    [DataRow("vars.yml", "users: [{name: app, password: Xk9mQ2pLm4zR7aBq}, {name: ci}]", "Xk9mQ2pLm4zR7aBq")]
+    [DataRow("deploy.sh", "PASSWORD=Xk9mQ2pLm4zR7aBq\\nUSER=app", "Xk9mQ2pLm4zR7aBq")]
+    [DataRow("Program.cs", "var password = @\"Xk9mQ2pLm4zR7aBq\";", "Xk9mQ2pLm4zR7aBq")]
+    [DataRow("settings.py", "password = rb'Xk9mQ2pLm4zR7aBq'", "Xk9mQ2pLm4zR7aBq")]
+    [DataRow("settings.py", "password = SecretStr(\"Xk9mQ2pLm4zR7aBq\")", "Xk9mQ2pLm4zR7aBq")]
+    [DataRow("Db.cs", "string destPassword = Xk9.4mQ2pLm4zR7,", "Xk9.4mQ2pLm4zR7")]
+    public void NativeGeneratedPasswordRuleReadsValueAsPasswordLiteralRuleDoes(
+        string fileName,
+        string input,
+        string expectedSecret)
+    {
+        IReadOnlyList<Finding> findings = ScanNativeRule("picket-generated-password", input, fileName);
+
+        Assert.HasCount(1, findings, string.Join('\n', findings.Select(static finding => finding.Secret)));
+        Assert.AreEqual(expectedSecret, findings[0].Secret);
+    }
+
+    /// <summary>
+    /// Verifies that an interpolated string with a hole is a template, not a generated password.
+    /// </summary>
+    /// <param name="fileName">The source file name.</param>
+    /// <param name="input">The line to scan.</param>
+    [TestMethod]
+    [DataRow("Program.cs", "var password = $\"{prefix}Xk9mQ2pLm4zR7aBq\";")]
+    [DataRow("settings.py", "password = f\"{prefix}Xk9mQ2pLm4zR7aBq\"")]
+    public void NativeGeneratedPasswordRuleRejectsInterpolatedTemplate(string fileName, string input)
+    {
+        IReadOnlyList<Finding> findings = ScanNativeRule("picket-generated-password", input, fileName);
+
+        Assert.IsEmpty(findings, string.Join('\n', findings.Select(static finding => finding.Secret)));
+    }
+
+    /// <summary>
     /// Verifies that native default scans report a Google API key once, under the native rule, while strict
     /// compatibility keeps the Gitleaks rule.
     /// </summary>

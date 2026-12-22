@@ -1,5 +1,6 @@
 using Picket.Compat;
 using Picket.Engine;
+using Picket.Report;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -45,6 +46,10 @@ internal static class CompatibilityConsoleWriter
             options,
             CompatibilityLogLevel.Info,
             $"{commitCount.ToString(CultureInfo.InvariantCulture)} commits scanned.");
+        WriteLog(
+            options,
+            CompatibilityLogLevel.Debug,
+            "Note: this number might be smaller than expected due to commits with no additions");
     }
 
     internal static void WriteSummary(
@@ -92,9 +97,31 @@ internal static class CompatibilityConsoleWriter
         WriteLog(options, CompatibilityLogLevel.Info, message);
     }
 
+    /// <summary>
+    /// Writes an info line with zerolog fields, as Gitleaks does.
+    /// </summary>
+    internal static void WriteInfo(
+        CompatibilityConsoleOptions options,
+        string message,
+        params ReadOnlySpan<(string Name, string Value)> fields)
+    {
+        WriteLog(options, CompatibilityLogLevel.Info, message, fields);
+    }
+
     internal static void WriteError(CompatibilityConsoleOptions options, string message)
     {
         WriteLog(options, CompatibilityLogLevel.Error, message);
+    }
+
+    /// <summary>
+    /// Writes an error line with zerolog fields, as Gitleaks does.
+    /// </summary>
+    internal static void WriteError(
+        CompatibilityConsoleOptions options,
+        string message,
+        params ReadOnlySpan<(string Name, string Value)> fields)
+    {
+        WriteLog(options, CompatibilityLogLevel.Error, message, fields);
     }
 
     internal static void WriteWarning(CompatibilityConsoleOptions options, string message)
@@ -111,6 +138,62 @@ internal static class CompatibilityConsoleWriter
         params ReadOnlySpan<(string Name, string Value)> fields)
     {
         WriteLog(options, CompatibilityLogLevel.Warn, message, fields);
+    }
+
+    /// <summary>
+    /// Writes a debug line with zerolog fields, as Gitleaks does.
+    /// </summary>
+    internal static void WriteDebug(
+        CompatibilityConsoleOptions options,
+        string message,
+        params ReadOnlySpan<(string Name, string Value)> fields)
+    {
+        WriteLog(options, CompatibilityLogLevel.Debug, message, fields);
+    }
+
+    /// <summary>
+    /// Writes a trace line with zerolog fields, as Gitleaks does.
+    /// </summary>
+    internal static void WriteTrace(
+        CompatibilityConsoleOptions options,
+        string message,
+        params ReadOnlySpan<(string Name, string Value)> fields)
+    {
+        WriteLog(options, CompatibilityLogLevel.Trace, message, fields);
+    }
+
+    /// <summary>
+    /// Creates the log that scan components write Gitleaks' lines to.
+    /// </summary>
+    internal static GitleaksLog CreateLog(CompatibilityConsoleOptions options)
+    {
+        GitleaksLogLevel minimumLevel = options.LogLevel switch
+        {
+            CompatibilityLogLevel.Trace => GitleaksLogLevel.Trace,
+            CompatibilityLogLevel.Debug => GitleaksLogLevel.Debug,
+            CompatibilityLogLevel.Info => GitleaksLogLevel.Info,
+            CompatibilityLogLevel.Warn => GitleaksLogLevel.Warn,
+            CompatibilityLogLevel.Error => GitleaksLogLevel.Error,
+            _ => GitleaksLogLevel.Fatal,
+        };
+        return new GitleaksLog(minimumLevel, (level, message, fields) => WriteLog(
+            options,
+            level switch
+            {
+                GitleaksLogLevel.Trace => CompatibilityLogLevel.Trace,
+                GitleaksLogLevel.Debug => CompatibilityLogLevel.Debug,
+                GitleaksLogLevel.Info => CompatibilityLogLevel.Info,
+                GitleaksLogLevel.Warn => CompatibilityLogLevel.Warn,
+                GitleaksLogLevel.Error => CompatibilityLogLevel.Error,
+                _ => CompatibilityLogLevel.Fatal,
+            },
+            message,
+            fields))
+        {
+            SecretRedactor = value => options.LogRedactionPercent > 0
+                ? GitleaksFindingRedactor.RedactSecret(value, options.LogRedactionPercent)
+                : value,
+        };
     }
 
     /// <summary>
@@ -237,7 +320,7 @@ internal static class CompatibilityConsoleWriter
             return;
         }
 
-        WriteZerologLine(level, message, options.NoColor, fields);
+        WriteZerologLine(level, message, options.LogNoColor, fields);
     }
 
     /// <summary>
@@ -259,11 +342,12 @@ internal static class CompatibilityConsoleWriter
         builder.Append(' ');
         AppendColorized(builder, GetLevelName(level), GetLevelColor(level), noColor);
 
-        // zerolog omits an empty message part, as in logging.Fatal().Err(err).Send().
+        // zerolog omits an empty message part, as in logging.Fatal().Err(err).Send(), and bolds the message only
+        // at info level and above (console.go consoleDefaultFormatMessage).
         if (message.Length != 0)
         {
             builder.Append(' ');
-            AppendColorized(builder, message, AnsiBold, noColor);
+            AppendColorized(builder, message, level >= CompatibilityLogLevel.Info ? AnsiBold : string.Empty, noColor);
         }
         if (!fields.IsEmpty)
         {
@@ -357,60 +441,10 @@ internal static class CompatibilityConsoleWriter
 
     private static string QuoteGoString(string value)
     {
-        // Matches Go's strconv.Quote for the text of log fields: printable characters stay, others are escaped.
-        var builder = new StringBuilder(value.Length + 2);
-        builder.Append('"');
-        foreach (Rune rune in value.EnumerateRunes())
-        {
-            switch (rune.Value)
-            {
-                case '"':
-                    builder.Append("\\\"");
-                    break;
-                case '\\':
-                    builder.Append("\\\\");
-                    break;
-                case '\a':
-                    builder.Append("\\a");
-                    break;
-                case '\b':
-                    builder.Append("\\b");
-                    break;
-                case '\f':
-                    builder.Append("\\f");
-                    break;
-                case '\n':
-                    builder.Append("\\n");
-                    break;
-                case '\r':
-                    builder.Append("\\r");
-                    break;
-                case '\t':
-                    builder.Append("\\t");
-                    break;
-                case '\v':
-                    builder.Append("\\v");
-                    break;
-                default:
-                    if (rune.Value < 0x20 || rune.Value == 0x7F)
-                    {
-                        builder.Append("\\x").Append(rune.Value.ToString("x2", CultureInfo.InvariantCulture));
-                    }
-                    else if (rune.Value is >= 0x80 and < 0xA0)
-                    {
-                        builder.Append("\\u").Append(rune.Value.ToString("x4", CultureInfo.InvariantCulture));
-                    }
-                    else
-                    {
-                        builder.Append(rune.ToString());
-                    }
-
-                    break;
-            }
-        }
-
-        builder.Append('"');
-        return builder.ToString();
+        // The console writer quotes a field with strconv.Quote, which escapes every rune that strconv.IsPrint
+        // rejects, such as U+FEFF and U+2028. zerolog has already encoded the event as JSON by then, which writes
+        // each byte that is not valid UTF-8 as U+FFFD, so an escaped source byte is quoted as U+FFFD, not as \x.
+        return Encoding.UTF8.GetString(GoStrconv.Quote(Encoding.UTF8.GetBytes(value)));
     }
 
     private static void WriteVerboseFinding(

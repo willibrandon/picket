@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Picket.Engine;
@@ -30,23 +31,27 @@ internal static class GitleaksDecoder
     /// <summary>
     /// Decodes the original text for the first decoding pass.
     /// </summary>
+    /// <param name="input">The original text.</param>
+    /// <param name="log">The log of a strict scan, which gets Gitleaks' debug line for each decoded value.</param>
     /// <returns>The decoded pass, or <see langword="null" /> when nothing decodes.</returns>
-    internal static DecodedInput? DecodeOriginal(ReadOnlySpan<byte> input)
+    internal static DecodedInput? DecodeOriginal(ReadOnlySpan<byte> input, GitleaksLog? log = null)
     {
         List<GitleaksEncodingCandidate> candidates = FindCandidates(input);
-        return candidates.Count == 0 ? null : Decode(DecodedInput.CreateOriginal(input), candidates);
+        return candidates.Count == 0 ? null : Decode(DecodedInput.CreateOriginal(input), candidates, log);
     }
 
     /// <summary>
     /// Decodes the text of a decoded pass for the next pass.
     /// </summary>
+    /// <param name="input">The decoded pass to decode again.</param>
+    /// <param name="log">The log of a strict scan, which gets Gitleaks' debug line for each decoded value.</param>
     /// <returns>The decoded pass, or <see langword="null" /> when nothing decodes.</returns>
-    internal static DecodedInput? Decode(DecodedInput input)
+    internal static DecodedInput? Decode(DecodedInput input, GitleaksLog? log = null)
     {
         ArgumentNullException.ThrowIfNull(input);
 
         List<GitleaksEncodingCandidate> candidates = FindCandidates(input.Bytes);
-        return candidates.Count == 0 ? null : Decode(input, candidates);
+        return candidates.Count == 0 ? null : Decode(input, candidates, log);
     }
 
     /// <summary>
@@ -55,8 +60,12 @@ internal static class GitleaksDecoder
     internal static List<DecodedSegment>? FindTouchingSegments(DecodedInput input, int matchStart, int matchEnd)
     {
         List<DecodedSegment>? segments = null;
-        foreach (DecodedSegment segment in input.Segments)
+        IReadOnlyList<DecodedSegment> passSegments = input.Segments;
+        for (int i = DecodedSegment.FindFirstTouching(passSegments, matchStart);
+            i < passSegments.Count && passSegments[i].DecodedStart <= matchEnd;
+            i++)
         {
+            DecodedSegment segment = passSegments[i];
             if (segment.TouchesDecoded(matchStart, matchEnd))
             {
                 segments ??= [];
@@ -70,8 +79,8 @@ internal static class GitleaksDecoder
     /// <summary>
     /// Maps a range in the text of a pass to the original text, the way Gitleaks maps a match or an encoded value.
     /// </summary>
-    /// <param name="segments">The segments to map through, in pass order; the climb continues through the
-    /// predecessors of the first one.</param>
+    /// <param name="segments">The segments to map through, in decoded order; the climb continues through the
+    /// predecessors of the first one. Only the segments that touch the range are read.</param>
     /// <param name="start">The start of the range; replaced with the mapped start.</param>
     /// <param name="end">The exclusive end of the range; replaced with the mapped end.</param>
     internal static void MapToOriginal(IReadOnlyList<DecodedSegment> segments, ref int start, ref int end)
@@ -80,8 +89,11 @@ internal static class GitleaksDecoder
         {
             int encodedStart = 0;
             int encodedEnd = 0;
-            foreach (DecodedSegment segment in segments)
+            for (int i = DecodedSegment.FindFirstTouching(segments, start);
+                i < segments.Count && segments[i].DecodedStart <= end;
+                i++)
             {
+                DecodedSegment segment = segments[i];
                 if (!segment.TouchesDecoded(start, end))
                 {
                     continue;
@@ -197,7 +209,7 @@ internal static class GitleaksDecoder
         }
     }
 
-    private static DecodedInput? Decode(DecodedInput input, List<GitleaksEncodingCandidate> candidates)
+    private static DecodedInput? Decode(DecodedInput input, List<GitleaksEncodingCandidate> candidates, GitleaksLog? log)
     {
         IReadOnlyList<DecodedSegment> predecessors = input.Segments;
         int depth = predecessors.Count == 0 ? 1 : predecessors[0].Depth + 1;
@@ -229,8 +241,11 @@ internal static class GitleaksDecoder
 
             DecodedEncoding encodings = candidate.Encoding;
             IReadOnlyList<string> inheritedDecodePath = [];
-            foreach (DecodedSegment predecessor in predecessors)
+            for (int i = DecodedSegment.FindFirstTouching(predecessors, candidate.Start);
+                i < predecessors.Count && predecessors[i].DecodedStart <= candidate.End;
+                i++)
             {
+                DecodedSegment predecessor = predecessors[i];
                 if (predecessor.TouchesDecoded(candidate.Start, candidate.End))
                 {
                     encodings |= predecessor.Encodings;
@@ -261,6 +276,11 @@ internal static class GitleaksDecoder
                 candidate.Start,
                 candidate.End,
                 predecessors));
+            if (log is { IsDebugEnabled: true })
+            {
+                WriteSegmentFound(log, candidate, originalStart, originalEnd, bytes.AsSpan(candidate.Start, candidate.End - candidate.Start), decoded);
+            }
+
             position = candidate.End;
         }
 
@@ -271,6 +291,49 @@ internal static class GitleaksDecoder
 
         input.CopyRange(position, bytes.Length, output, sourceMap);
         return new DecodedInput([.. output], sourceMap, segments, isGitleaksDecoding: true);
+    }
+
+    private static string QuoteScannedText(GitleaksLog log, ReadOnlySpan<byte> value)
+    {
+        return log.SecretRedactor is null
+            ? GitleaksText.Decode(GoStrconv.Quote(value))
+            : GitleaksText.Decode(GoStrconv.Quote(GitleaksText.GetBytes(log.Secret(GitleaksText.Decode(value)))));
+    }
+
+    /// <summary>
+    /// Writes Gitleaks' debug line for a decoded value (detect/codec/decoder.go findEncodedSegments).
+    /// </summary>
+    private static void WriteSegmentFound(
+        GitleaksLog log,
+        GitleaksEncodingCandidate candidate,
+        int originalStart,
+        int originalEnd,
+        ReadOnlySpan<byte> encodedValue,
+        byte[] decodedValue)
+    {
+        string kind = candidate.Encoding switch
+        {
+            DecodedEncoding.Percent => "percent",
+            DecodedEncoding.Unicode => "unicode",
+            DecodedEncoding.Hex => "hex",
+            DecodedEncoding.Base64 => "base64",
+            _ => string.Empty,
+        };
+        log.Debug(
+            string.Concat(
+                "segment found: original=[",
+                originalStart.ToString(CultureInfo.InvariantCulture),
+                ",",
+                originalEnd.ToString(CultureInfo.InvariantCulture),
+                "] pos=[",
+                candidate.Start.ToString(CultureInfo.InvariantCulture),
+                ",",
+                candidate.End.ToString(CultureInfo.InvariantCulture),
+                "]: ",
+                QuoteScannedText(log, encodedValue),
+                " -> ",
+                QuoteScannedText(log, decodedValue)),
+            ("decoder", kind));
     }
 
     private static List<GitleaksEncodingCandidate> FindCandidates(ReadOnlySpan<byte> data)

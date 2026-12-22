@@ -1,3 +1,4 @@
+using Picket.Compat;
 using Picket.Engine;
 using System.Globalization;
 using System.Text;
@@ -163,6 +164,14 @@ internal static class GitleaksCommandLine
         string? error = Parse(commandArgs, flags, values, slices, order, positionals);
         if (error is not null)
         {
+            // pflag quotes, and cobra writes, the argument bytes; .NET read each byte that is not valid UTF-8 as
+            // U+FFFD. Parsing the bytes fails at the same flag, so only the error text changes.
+            string[] goArgs = GoEnvironment.GetCommandLineArgs(args);
+            if (!ReferenceEquals(goArgs, args))
+            {
+                error = Parse(ArgsMinusFirst(goArgs, token, s_rootCommandFlags), flags, [], [], [], []) ?? error;
+            }
+
             return WriteError(command, error, new CompatibilityConsoleOptions());
         }
 
@@ -223,9 +232,17 @@ internal static class GitleaksCommandLine
     /// command.go findSuggestions, Gitleaks cmd/root.go Execute).
     /// </summary>
     /// <param name="command">The unknown command token.</param>
+    /// <param name="args">The process arguments, which hold the token's bytes.</param>
     /// <returns>The exit code.</returns>
-    internal static int WriteUnknownCommand(string command)
+    internal static int WriteUnknownCommand(string command, string[] args)
     {
+        // Cobra quotes the argument's bytes; .NET read each byte that is not valid UTF-8 as U+FFFD.
+        int index = Array.IndexOf(args, command);
+        if (index >= 0)
+        {
+            command = GoEnvironment.GetCommandLineArgs(args)[index];
+        }
+
         var builder = new StringBuilder();
         builder.Append("unknown command ");
         builder.Append(GitleaksText.Decode(GoStrconv.Quote(GitleaksText.GetBytes(command))));
@@ -257,9 +274,10 @@ internal static class GitleaksCommandLine
 
     private static int LevenshteinIgnoreCase(string left, string right)
     {
-        // Cobra's ld lowercases both strings with strings.ToLower and compares bytes.
-        byte[] s = GitleaksText.GetBytes(left.ToLowerInvariant());
-        byte[] t = GitleaksText.GetBytes(right.ToLowerInvariant());
+        // Cobra's ld lowercases both strings with strings.ToLower and compares bytes. strings.ToLower writes U+FFFD
+        // for each byte that is not valid UTF-8, as Encoding.UTF8 writes it for each escaped byte.
+        byte[] s = Encoding.UTF8.GetBytes(left.ToLowerInvariant());
+        byte[] t = Encoding.UTF8.GetBytes(right.ToLowerInvariant());
         int[] previous = new int[t.Length + 1];
         int[] current = new int[t.Length + 1];
         for (int j = 0; j <= t.Length; j++)
@@ -288,8 +306,7 @@ internal static class GitleaksCommandLine
     /// </summary>
     private static int WriteError(string command, string message, CompatibilityConsoleOptions consoleOptions)
     {
-        Console.Error.Write(string.Concat("Error: ", message, "\n", GitleaksCommandUsage.Get(command), "\n"));
-        Console.Error.Flush();
+        StandardErrorText.Write(string.Concat("Error: ", message, "\n", GitleaksCommandUsage.Get(command), "\n"));
         if (message.Contains(UnknownFlagText, StringComparison.Ordinal))
         {
             return 126;

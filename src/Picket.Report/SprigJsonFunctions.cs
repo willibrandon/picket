@@ -115,15 +115,8 @@ internal static class SprigJsonFunctions
 
     private static GoJsonNode Encode(GoValue value, SprigJsonEncodeState state)
     {
-        GoStackGuard.Enter(state.Depth++);
-        try
-        {
-            return EncodeCore(value, state);
-        }
-        finally
-        {
-            state.Depth--;
-        }
+        GoStackGuard.Enter();
+        return EncodeCore(value, state);
     }
 
     private static GoJsonNode EncodeCore(GoValue value, SprigJsonEncodeState state)

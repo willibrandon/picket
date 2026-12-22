@@ -32,7 +32,7 @@ Native commands currently use the same rule model with Picket-native environment
 
 Strict compatibility commands ignore `PICKET_CONFIG` and `PICKET_CONFIG_TOML`. Native commands also understand optional Picket metadata fields on each rule.
 
-File-backed config loads, including `[extend] path`, are capped at 10 MiB per file. Resolved configs are capped at 10,000 rules. Inline `GITLEAKS_CONFIG_TOML` and `PICKET_CONFIG_TOML` values are parsed from the environment value already supplied to the process.
+File-backed config loads, including `[extend] path`, are capped at 10 MiB per file. Resolved configs are capped at 10,000 rules. Inline `GITLEAKS_CONFIG_TOML` and `PICKET_CONFIG_TOML` values are parsed from the environment value already supplied to the process. Strict compatibility on Linux and macOS parses `GITLEAKS_CONFIG_TOML` as the bytes the process received, as Gitleaks does, so a byte that is not valid UTF-8 fails the config as it fails a config file.
 
 In strict compatibility mode, `[extend] path` follows the pinned Gitleaks/Viper local-file behavior: absolute paths are accepted, and relative paths resolve from the process current working directory. Picket keeps that behavior for compatibility, with the byte cap, extend-depth cap, and cycle detection described above. Treat configs with local `extend.path` values as trusted scanner configuration rather than as scan-root-confined input.
 
@@ -125,6 +125,16 @@ The same dotted text is reported inside a literal, as in
 `"Server=db;Password=Xk9.mQ2pLm4zR7;"`, and as an unquoted value in the
 configuration files listed for `password-literal` below.
 
+The detector reads an assigned value the way `password-literal` does. A string
+prefix such as `@`, `r`, `b`, `rb`, `$`, or `f` before the opening quote is not
+part of the value, and an interpolated literal whose text contains `{` is a
+template and is not reported. In code, the value of a plain call such as
+`SecretStr("...")` is its first literal argument, and the lookup and decode
+calls that `password-literal` skips are not reported. In configuration files,
+an unquoted value ends where a `password-literal` value ends, so
+`DB_PASSWORD=Xk9mQ2pLm4zR7aBq,Wv3` reports `Xk9mQ2pLm4zR7aBq,Wv3` and
+`db=0,password=Kq7xW2pLm9vB3nR8,host=redis` reports `Kq7xW2pLm9vB3nR8`.
+
 The native `generic-api-key` rule keeps Gitleaks' value terminators: a value
 ends at a quote, a backtick, whitespace, a semicolon, an escaped `\n` or `\r`,
 or the end of the input. A value followed by `)` or `]`, as in
@@ -144,8 +154,11 @@ password key: keys ending in `password`, `passwd`, or `passphrase`, or in a
 `pwd`, `pass`, or `pw` segment such as `SERVICE_PWD` or `smtpPass`. It reads:
 
 - code assignments, typed declarations (`string`, `var`, `const`, Go, Python,
-  TypeScript, and Visual Basic `As` forms), property initializers, named
-  arguments, and object or dictionary members;
+  TypeScript, Kotlin, and Visual Basic `As` forms), property initializers,
+  named arguments, and object or dictionary members. A type annotation ends at
+  a comma or `)` outside its `<...>` or `[...]` brackets, so
+  `password: Dict[str, str] = "..."` is read while the next parameter's
+  default in `def connect(password: str, charset = "utf8mb4")` is not;
 - in code, a literal passed as the first argument to the assigned call, as in
   `client.Password = Crypto.ShiftStringOut("...")`, unless the call is a decode
   or decrypt helper (reported by `picket-strict-obfuscated-credential`) or a
@@ -159,9 +172,12 @@ password key: keys ending in `password`, `passwd`, or `passphrase`, or in a
 - `#define` lines and SQL `PASSWORD '...'` clauses;
 - unquoted values only in configuration files (`.env*`, `.ini`, `.conf`,
   `.properties`, `.yaml`, `.toml`, shell scripts, Dockerfiles, Makefiles, and
-  similar), where an unquoted value is a literal rather than an identifier. A
-  comma followed by another `key=` pair ends the value, as in
-  `db=0,password=...,host=...`.
+  similar), where an unquoted value is a literal rather than an identifier. The
+  value ends at whitespace, `;`, a quote, `<`, an escaped `\n` or `\r`, or a
+  comma followed by another `key=` pair, as in `db=0,password=...,host=...`.
+  Inside a YAML or JSON flow collection, as in `{user: app, password: ...}`,
+  a `,`, `]`, or `}` also ends it. Any other comma or bracket is part of the
+  value.
 
 The value must be a complete literal: comparisons (`==`), concatenation,
 interpolation holes, other calls, member access, and variable or environment
@@ -240,9 +256,8 @@ Rules rank from most to least specific:
 3. `generic` rules whose detector parses a document, such as
    `picket-kubernetes-secret`;
 4. `generic` rules whose detector parses an assignment, such as
-   `picket-strict-generic-password`;
-5. other `generic` rules, such as `generic-api-key` and
-   `picket-generated-password`.
+   `picket-strict-generic-password` and `picket-generated-password`;
+5. other `generic` rules, such as `generic-api-key`.
 
 A `generic` finding is dropped when a higher-ranked finding's secret contains
 it at the same place. A finding from a rule that is not `generic` is dropped only
@@ -257,6 +272,19 @@ decode steps.
 A connection-string password is therefore reported once, by
 `picket-strict-connection-string-password`, and a password that
 `generic-api-key` also matches is reported once, by the password rule.
+
+`picket-generated-password` and `picket-strict-generic-password` have the same
+rank, so neither drops a different secret from the other. They read an
+assigned value the same way, as described for `password-assignment` and
+`password-literal` above, so when both report a password they report the same
+secret and the tie rules keep one finding. A comma that does not start another
+`key=` pair is therefore part of one reported value rather than the end of a
+second, shorter one.
+
+Findings that share one location, such as many values decoded from one encoded
+blob, are compared through an index of their secrets instead of pair by pair.
+The index returns every finding that the pairwise comparison could drop or be
+dropped by, so the result is the same.
 
 The built-in packs mark these rules `generic`: `generic-api-key`,
 `picket-generated-password`, `picket-kubernetes-secret`,

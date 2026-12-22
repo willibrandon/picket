@@ -19,6 +19,12 @@ internal static class GitleaksStrictConfigLoader
     private const string GitleaksVersion = "8.30.1";
     private const int MaxExtendDepth = 2;
 
+    // A goroutine stack can grow to 512 MiB, the last doubling under Go's 1,000,000,000-byte limit, so Gitleaks reads
+    // configs nested far deeper than a .NET main thread's stack allows. .NET frames are smaller than Go's, so a 128 MiB
+    // stack lets the linux-x64 Native AOT build read about 1,200,000 nested arrays where Gitleaks 8.30.1 reads 945,000,
+    // and it keeps a deeper config from running for minutes before it stops.
+    private const int LoadStackBytes = 128 << 20;
+
     // viper.SupportedExts, the order viper's searchInPath tries {source}/.gitleaks.<ext>.
     private static readonly string[] s_supportedExtensions =
         ["json", "toml", "yaml", "yml", "properties", "props", "prop", "hcl", "tfvars", "dotenv", "env", "ini"];
@@ -28,10 +34,47 @@ internal static class GitleaksStrictConfigLoader
     /// </summary>
     /// <param name="configFlagValue">The <c>--config</c> value, or <see langword="null" /> when the flag was not set.</param>
     /// <param name="source">The scan source.</param>
-    /// <returns>The rules, or the log line or panic Gitleaks would end with.</returns>
+    /// <returns>The rules, or the log line, panic, or fatal error Gitleaks would end with.</returns>
     internal static GitleaksStrictConfigResult Load(string? configFlagValue, string source)
     {
+        return Load(configFlagValue, source, LoadStackBytes);
+    }
+
+    /// <summary>
+    /// Loads the config Gitleaks would use for a scan of <paramref name="source" /> on a thread with the given stack size.
+    /// </summary>
+    /// <param name="configFlagValue">The <c>--config</c> value, or <see langword="null" /> when the flag was not set.</param>
+    /// <param name="source">The scan source.</param>
+    /// <param name="maxStackSize">The stack size of the thread that reads the config.</param>
+    /// <returns>The rules, or the log line, panic, or fatal error Gitleaks would end with.</returns>
+    internal static GitleaksStrictConfigResult Load(string? configFlagValue, string source, int maxStackSize)
+    {
+        // Go's fatal error ends Gitleaks where the stack ran out, so the stack-overflow result is taken there rather
+        // than after the thread unwinds every level.
         var warnings = new List<GitleaksConfigLogEntry>();
+        return GoDeepStack.Run(
+            () => LoadWithStackGuard(configFlagValue, source, warnings),
+            () => new GitleaksStrictConfigResult { Warnings = [.. warnings], StackOverflow = true },
+            maxStackSize);
+    }
+
+    private static GitleaksStrictConfigResult LoadWithStackGuard(
+        string? configFlagValue,
+        string source,
+        List<GitleaksConfigLogEntry> warnings)
+    {
+        try
+        {
+            return LoadConfig(configFlagValue, source, warnings);
+        }
+        catch (GitleaksConfigStackOverflowException)
+        {
+            return new GitleaksStrictConfigResult { Warnings = warnings, StackOverflow = true };
+        }
+    }
+
+    private static GitleaksStrictConfigResult LoadConfig(string? configFlagValue, string source, List<GitleaksConfigLogEntry> warnings)
+    {
         string configPath = configFlagValue ?? string.Empty;
         byte[] toml;
         string configFileUsed;
@@ -40,6 +83,9 @@ internal static class GitleaksStrictConfigLoader
         if (configPath.Length != 0 || !string.IsNullOrEmpty(environmentPath))
         {
             configFileUsed = configPath.Length != 0 ? configPath : environmentPath!;
+            warnings.Add(Debug(configPath.Length != 0
+                ? $"using gitleaks config {configPath} from `--config`"
+                : $"using gitleaks config from GITLEAKS_CONFIG env var: {environmentPath}"));
             if (!TryReadConfigFile(configFileUsed, out toml, out string? readError))
             {
                 return FatalResult(warnings, ReadInConfigFailure(readError));
@@ -48,7 +94,10 @@ internal static class GitleaksStrictConfigLoader
         else if (!string.IsNullOrEmpty(environmentToml))
         {
             configFileUsed = string.Empty;
-            toml = GitleaksText.GetBytes(environmentToml);
+
+            // The TOML parser reads the variable's bytes, as it reads a config file's, so a byte that is not valid
+            // UTF-8 fails it as in Gitleaks. The content field shows U+FFFD for that byte, as zerolog writes it.
+            toml = GoEnvironment.GetBytes("GITLEAKS_CONFIG_TOML") ?? GitleaksText.GetBytes(environmentToml);
             if (!GoTomlParser.TryParse(toml, out _, out string? parseError))
             {
                 // viper.ReadConfig wraps the decoder error as ConfigParseError.
@@ -57,30 +106,41 @@ internal static class GitleaksStrictConfigLoader
                     "unable to load gitleaks config from GITLEAKS_CONFIG_TOML env var",
                     [("error", string.Concat("While parsing config: ", parseError)), ("content", environmentToml)]));
             }
+
+            warnings.Add(Debug(
+                "using gitleaks config from GITLEAKS_CONFIG_TOML env var content",
+                ("content", environmentToml)));
         }
         else
         {
-            if (!TryStat(source, out bool isDirectory, out string? statError))
+            if (!GoFileErrorText.TryStat(source, out bool isDirectory, out string? statError, out _))
             {
                 return FatalResult(warnings, new GitleaksConfigLogEntry(GitleaksConfigLogLevel.Fatal, statError, []));
             }
 
-            string sourceConfig = Path.Combine(source, ".gitleaks.toml");
-            if (!isDirectory || !PathExists(sourceConfig))
+            // initConfig falls back to the default config only when os.Stat reports that {source}/.gitleaks.toml does
+            // not exist; any other stat error, such as a symbolic link loop, goes on to viper's search.
+            string sourceConfigText = GitleaksViperConfigPath.Join(source, ".gitleaks.toml");
+            if (!isDirectory || IsNotExist(sourceConfigText))
             {
+                warnings.Add(Debug(isDirectory
+                    ? $"no gitleaks config found in path {sourceConfigText}, using default gitleaks config"
+                    : $"unable to load gitleaks config from {sourceConfigText} since --source={source} is a file, using default config"));
                 configFileUsed = string.Empty;
                 toml = GitleaksText.GetBytes(EmbeddedGitleaksConfig.Toml);
             }
             else
             {
+                warnings.Add(Debug($"using existing gitleaks config {sourceConfigText} from `(--source)/.gitleaks.toml`"));
+
                 // viper.AddConfigPath(source) and SetConfigName(".gitleaks"): the first regular file named
                 // .gitleaks.<ext> in SupportedExts order, read as TOML, so .gitleaks.json wins over .gitleaks.toml.
-                string directory = Path.GetFullPath(source);
+                // viper searches the expanded, absolute form of the source.
+                string directory = GitleaksViperConfigPath.AbsPathify(source);
                 string? found = FindConfigFile(directory);
                 if (found is null)
                 {
-                    return FatalResult(warnings, ReadInConfigFailure(
-                        $"Config File \".gitleaks\" Not Found in \"[{directory}]\""));
+                    return FatalResult(warnings, ReadInConfigFailure(GitleaksViperConfigPath.NotFoundError(directory)));
                 }
 
                 configFileUsed = found;
@@ -118,6 +178,11 @@ internal static class GitleaksStrictConfigLoader
         }
     }
 
+    private static GitleaksConfigLogEntry Debug(string message, params (string Name, string Value)[] fields)
+    {
+        return new GitleaksConfigLogEntry(GitleaksConfigLogLevel.Debug, message, fields);
+    }
+
     private static GitleaksStrictConfigResult FatalResult(List<GitleaksConfigLogEntry> warnings, GitleaksConfigLogEntry fatal)
     {
         return new GitleaksStrictConfigResult { Warnings = warnings, Fatal = fatal };
@@ -133,22 +198,9 @@ internal static class GitleaksStrictConfigLoader
         return new GitleaksConfigLogEntry(GitleaksConfigLogLevel.Fatal, "Failed to load config", [("error", error)]);
     }
 
-    private static bool TryStat(string path, out bool isDirectory, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out string? error)
+    private static bool IsNotExist(string path)
     {
-        isDirectory = Directory.Exists(path);
-        if (isDirectory || File.Exists(path))
-        {
-            error = null;
-            return true;
-        }
-
-        error = GoFileErrorText.DescribeStat(path, new FileNotFoundException());
-        return false;
-    }
-
-    private static bool PathExists(string path)
-    {
-        return File.Exists(path) || Directory.Exists(path);
+        return !GoFileErrorText.TryStat(path, out _, out _, out bool notExist) && notExist;
     }
 
     private static string? FindConfigFile(string directory)
@@ -156,14 +208,20 @@ internal static class GitleaksStrictConfigLoader
         foreach (string extension in s_supportedExtensions)
         {
             string candidate = Path.Combine(directory, string.Concat(".gitleaks.", extension));
-            if (File.Exists(candidate))
+            if (IsConfigFile(candidate))
             {
                 return candidate;
             }
         }
 
         string bare = Path.Combine(directory, ".gitleaks");
-        return File.Exists(bare) ? bare : null;
+        return IsConfigFile(bare) ? bare : null;
+    }
+
+    private static bool IsConfigFile(string path)
+    {
+        // viper's exists: os.Stat follows symbolic links, and anything but a directory counts; errors count as absent.
+        return GoFileErrorText.TryStat(path, out bool isDirectory, out _, out _) && !isDirectory;
     }
 
     private static bool TryReadConfigFile(string path, out byte[] content, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out string? error)
@@ -174,8 +232,9 @@ internal static class GitleaksStrictConfigLoader
             error = null;
             return true;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
+            // ArgumentException covers a NUL in an [extend] path, which Go's open rejects with EINVAL.
             content = [];
             error = GoFileErrorText.Describe(path, exception);
             return false;
@@ -244,7 +303,8 @@ internal static class GitleaksStrictConfigLoader
                     throw new GitleaksConfigException($"{rule.RuleId}: [[rules.required]] rule ID is empty");
                 }
 
-                rule.RequiredRules.Add(new SecretRequiredRule(required.ID, ClampInt(required.WithinLines), ClampInt(required.WithinColumns)));
+                // Gitleaks does not check withinLines or withinColumns; a negative distance is never satisfied.
+                rule.RequiredRules.Add(SecretRequiredRule.CreateGitleaks(required.ID, ClampInt(required.WithinLines), ClampInt(required.WithinColumns)));
             }
 
             config.OrderedRules.Add(rule.RuleId);
@@ -321,6 +381,7 @@ internal static class GitleaksStrictConfigLoader
                 }
 
                 TranslatedConfig extension = TranslateExtension(defaultConfig!, string.Empty, state, "failed to load extended default config, err: ");
+                state.Warnings.Add(Debug("extending config with default config"));
                 Extend(config, extension, extend, "default", state);
             }
             else if (extend.Path.Length != 0)
@@ -336,6 +397,8 @@ internal static class GitleaksStrictConfigLoader
                     ThrowExtendFailure("failed to load extended config, err: ", extensionError!);
                 }
 
+                // extendPath logs before it translates the extension, so the extension's own lines follow.
+                state.Warnings.Add(Debug($"extending config with {extend.Path}"));
                 TranslatedConfig extension = TranslateExtension(extensionConfig!, extend.Path, state, "failed to load extended config, err: ");
                 Extend(config, extension, extend, extend.Path, state);
             }
@@ -408,6 +471,7 @@ internal static class GitleaksStrictConfigLoader
         {
             if (disabled.Contains(ruleId))
             {
+                state.Warnings.Add(Debug("Ignoring rule from extended config.", ("rule-id", ruleId), ("config", configName)));
                 continue;
             }
 
@@ -555,7 +619,7 @@ internal static class GitleaksStrictConfigLoader
             _ = MustCompile(joinedRegexes[0]);
         }
 
-        parsed = SecretAllowlist.Create(allowlist.Description, condition, commits, joinedPaths, regexTarget, joinedRegexes, stopWords);
+        parsed = SecretAllowlist.CreateGitleaks(allowlist.Description, condition, commits, joinedPaths, regexTarget, joinedRegexes, stopWords);
         error = null;
         return true;
     }
@@ -580,6 +644,9 @@ internal static class GitleaksStrictConfigLoader
     {
         if (minVersion.Length == 0)
         {
+            state.Warnings.Add(Debug(
+                "no minVersion specified in config... consider adding minVersion to ensure compatibility.",
+                ("config path", configPath)));
             return;
         }
 
@@ -633,20 +700,58 @@ internal static class GitleaksStrictConfigLoader
         foreach (string ruleId in config.OrderedRules.Distinct(StringComparer.Ordinal))
         {
             GitleaksTranslatedRule rule = config.Rules[ruleId];
-            rules.Add(SecretRule.Create(
+            (string regex, string path) = GetRulePatterns(rule);
+            rules.Add(new SecretRule(
                 rule.RuleId,
                 rule.Description,
-                rule.Regex,
-                secretGroup: (int)Math.Clamp(rule.SecretGroup, int.MinValue, int.MaxValue),
-                entropy: rule.Entropy,
-                pathPattern: rule.Path,
+                regex,
+                secretGroup: GetSecretGroup(rule.SecretGroup),
+                entropy: GetEntropyThreshold(rule.Entropy),
+                pathPattern: path,
                 allowlists: rule.Allowlists,
                 keywords: rule.Keywords,
                 tags: rule.Tags,
                 skipReport: rule.SkipReport,
-                requiredRules: rule.RequiredRules));
+                requiredRules: rule.RequiredRules)
+            {
+                RequiresKeywordMatch = rule.Keywords.Count != 0,
+            });
         }
 
         return new RuleSet(rules, config.Allowlists, regexesPrevalidated: true);
+    }
+
+    private static int GetSecretGroup(long secretGroup)
+    {
+        // detectRule uses group r.SecretGroup only when it is above 0, otherwise the first non-empty group, so a
+        // negative secretGroup, which Validate accepts, acts as 0 (detect/detect.go).
+        return secretGroup <= 0 ? 0 : (int)Math.Min(secretGroup, int.MaxValue);
+    }
+
+    private static double GetEntropyThreshold(double entropy)
+    {
+        // detectRule skips a finding when r.Entropy != 0 and its Shannon entropy <= r.Entropy (detect/detect.go).
+        // Shannon entropy is finite and never negative, so a negative or NaN threshold skips nothing, as 0 does,
+        // and +Inf skips every finding, as the largest finite threshold does.
+        if (!(entropy > 0))
+        {
+            return 0;
+        }
+
+        return double.IsPositiveInfinity(entropy) ? double.MaxValue : entropy;
+    }
+
+    private static (string Regex, string Path) GetRulePatterns(GitleaksTranslatedRule rule)
+    {
+        // Validate accepts any non-empty regex or path, including white space, which SecretRule rejects. A
+        // non-capturing group around a white-space pattern matches the same text with the same groups.
+        if (!string.IsNullOrWhiteSpace(rule.Regex) || !string.IsNullOrWhiteSpace(rule.Path))
+        {
+            return (rule.Regex, rule.Path);
+        }
+
+        return rule.Regex.Length != 0
+            ? (string.Concat("(?:", rule.Regex, ")"), rule.Path)
+            : (rule.Regex, string.Concat("(?:", rule.Path, ")"));
     }
 }

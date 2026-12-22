@@ -102,6 +102,7 @@ internal sealed class GoTomlDocumentBuilder
 
     private static object DecodeValue(GoTomlNode node)
     {
+        GitleaksConfigStackGuard.Enter();
         switch (node.Kind)
         {
             case GoTomlNodeKind.InlineTable:

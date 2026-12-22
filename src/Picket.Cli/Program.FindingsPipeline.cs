@@ -38,7 +38,9 @@ internal static partial class Program
         CompatibilityConsoleOptions? consoleOptions = null,
         bool verboseFindingsAlreadyWritten = false)
     {
-        IReadOnlyList<Finding> filteredFindings = baseline.Filter(gitleaksIgnore.Filter(findings), redactionPercent);
+        IReadOnlyList<Finding> filteredFindings = nativeMode
+            ? baseline.Filter(gitleaksIgnore.Filter(findings), redactionPercent)
+            : FilterGitleaksFindings(findings, gitleaksIgnore, baseline, redactionPercent, s_gitleaksDebugLog);
         if (nativeMode)
         {
             if (picketIgnore.FindingFingerprintCount != 0)

@@ -44,6 +44,7 @@ internal static class SprigSemverType
         AddValue("MarshalText", [], [SprigValues.Bytes, GoType.Error], static (v, _) => Bytes(v.MarshalText()));
         AddValue("Value", [], [driverValue, GoType.Error], static (v, _) => GoValue.FromString(v.ToGoString()));
         VersionType.AddMethod(new GoMethod("Scan", pointerReceiver: true, new GoFuncSignature([GoType.EmptyInterface], isVariadic: false, [GoType.Error]), Scan));
+        VersionType.AddMethod(new GoMethod("UnmarshalJSON", pointerReceiver: true, new GoFuncSignature([SprigValues.Bytes], isVariadic: false, [GoType.Error]), UnmarshalJson));
         VersionType.AddMethod(new GoMethod("UnmarshalText", pointerReceiver: true, new GoFuncSignature([SprigValues.Bytes], isVariadic: false, [GoType.Error]), UnmarshalText));
     }
 
@@ -121,12 +122,57 @@ internal static class SprigSemverType
         return Assign(receiver, SprigValues.ByteSlice(args[0]));
     }
 
+    // semver's UnmarshalJSON runs json.Unmarshal into a string, then NewVersion.
+    private static GoValue UnmarshalJson(GoValue receiver, GoValue[] args)
+    {
+        ReadOnlySpan<byte> data = SprigValues.ByteSlice(args[0]);
+        GoJsonError? syntaxError = GoJsonScanner.CheckValid(data);
+        if (syntaxError is not null)
+        {
+            return Error(syntaxError.Message);
+        }
+
+        int start = 0;
+        int end = data.Length;
+        while (GoJsonScanner.IsSpace(data[start]))
+        {
+            start++;
+        }
+
+        while (GoJsonScanner.IsSpace(data[end - 1]))
+        {
+            end--;
+        }
+
+        ReadOnlySpan<byte> literal = data[start..end];
+        string? kind = literal[0] switch
+        {
+            (byte)'"' or (byte)'n' => null,
+            (byte)'t' or (byte)'f' => "bool",
+            (byte)'{' => "object",
+            (byte)'[' => "array",
+            _ => "number",
+        };
+        if (kind is not null)
+        {
+            return Error(string.Concat("json: cannot unmarshal ", kind, " into Go value of type string"));
+        }
+
+        // A JSON null leaves the string empty.
+        return Assign(receiver, literal[0] == (byte)'"' ? GoJsonDecoder.Unquote(literal) : []);
+    }
+
+    private static GoValue Error(string message)
+    {
+        return GoValue.FromInterface(GoType.Error, GoErrors.New(GitleaksText.GetBytes(message)));
+    }
+
     private static GoValue Assign(GoValue receiver, byte[] text)
     {
         SprigSemverVersion? parsed = SprigSemverVersion.NewVersion(text, out string? error);
         if (parsed is null)
         {
-            return GoValue.FromInterface(GoType.Error, GoErrors.New(GitleaksText.GetBytes(error!)));
+            return Error(error!);
         }
 
         if (receiver.IsNil)

@@ -167,6 +167,30 @@ public sealed class GitleaksRegexDialectTests
     }
 
     /// <summary>
+    /// Verifies rules find Go's secret where Scout would match the plain translation differently.
+    /// </summary>
+    /// <remarks>
+    /// Expectations are Go 1.24.11's <c>FindStringSubmatch</c> results. A class above ASCII before a group made Scout
+    /// 0.6.1 throw while searching, and Go's loop over <c>a*|b</c> tries <c>b</c> again after <c>a*</c> consumed input,
+    /// where Scout's loop leaves.
+    /// </remarks>
+    /// <param name="pattern">The rule pattern.</param>
+    /// <param name="input">The scanned text.</param>
+    /// <param name="expectedSecret">The secret Go finds.</param>
+    [TestMethod]
+    [DataRow(@"\pL([^a])(abc)", "\u00E9xabc", "x")]
+    [DataRow(@"\p{Greek}(.)(abc)", "\u03B1yabc", "y")]
+    [DataRow("x(a*|b)*", "xaab", "b")]
+    [DataRow("x((?:a?|b){2,})", "xaab", "aab")]
+    public void ScanFindsGoSecretWhereScoutMatchesTranslationDifferently(string pattern, string input, string expectedSecret)
+    {
+        IReadOnlyList<Finding> findings = Scan(pattern, input);
+
+        Assert.HasCount(1, findings);
+        Assert.AreEqual(expectedSecret, findings[0].Secret);
+    }
+
+    /// <summary>
     /// Verifies Unicode entropy thresholds reproduce Gitleaks' rune-count and byte-length calculation.
     /// </summary>
     [TestMethod]

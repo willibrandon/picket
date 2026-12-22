@@ -2,6 +2,7 @@ using Picket.Compat;
 using Picket.Engine;
 using Picket.Report;
 using Picket.Rules;
+using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -2001,6 +2002,50 @@ public sealed class SecretScannerTests
         Assert.HasCount(2, finding.DecodePath);
         Assert.AreEqual("percent", finding.DecodePath[0]);
         Assert.AreEqual("base64", finding.DecodePath[1]);
+    }
+
+    /// <summary>
+    /// Verifies that decoding time grows linearly with the number of encoded values. Each pass used to compare every
+    /// encoded value with every value of the previous pass, so 60,000 doubly encoded values took about a minute in a
+    /// Debug build; they now take under a second.
+    /// </summary>
+    /// <param name="enableNativeDecoding">Whether to use the native decoder instead of Gitleaks' decoder.</param>
+    [TestMethod]
+    [DoNotParallelize]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ScanDecodesManyNestedValuesInLinearTime(bool enableNativeDecoding)
+    {
+        const int ValueCount = 60_000;
+        var text = new StringBuilder(ValueCount * 64);
+        for (int i = 0; i < ValueCount; i++)
+        {
+            string value = string.Create(CultureInfo.InvariantCulture, $"value-{i:D8}-padding");
+            text.Append("k = ").Append(EncodeBase64Twice(value)).Append('\n');
+        }
+
+        text.Append("k = ").Append(EncodeBase64Twice("token-123456789")).Append('\n');
+        byte[] input = Encoding.UTF8.GetBytes(text.ToString());
+
+        var stopwatch = Stopwatch.StartNew();
+        IReadOnlyList<Finding> findings = SecretScanner.Scan(new ScanRequest(input, "secret.txt", CompileTokenRule(), maxDecodeDepth: 3)
+        {
+            EnableNativeDecoding = enableNativeDecoding,
+        });
+        stopwatch.Stop();
+
+        Assert.IsLessThan(TimeSpan.FromSeconds(15), stopwatch.Elapsed);
+        Finding finding = Assert.ContainsSingle(findings);
+        Assert.AreEqual("token-123456789", finding.Secret);
+        Assert.AreEqual(ValueCount + 1, finding.StartLine);
+        Assert.AreEqual(ValueCount + 1, finding.EndLine);
+        Assert.Contains("base64", finding.DecodePath);
+        Assert.HasCount(2, finding.DecodePath);
+    }
+
+    private static string EncodeBase64Twice(string value)
+    {
+        return Convert.ToBase64String(Encoding.ASCII.GetBytes(Convert.ToBase64String(Encoding.ASCII.GetBytes(value))));
     }
 
     /// <summary>

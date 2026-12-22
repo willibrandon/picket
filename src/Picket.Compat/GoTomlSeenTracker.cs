@@ -81,6 +81,7 @@ internal sealed class GoTomlSeenTracker
 
     private void Clear(int index)
     {
+        GitleaksConfigStackGuard.Enter();
         if (index >= _names.Count)
         {
             return;
@@ -131,6 +132,7 @@ internal sealed class GoTomlSeenTracker
 
     private void SetExplicitFlag(int parentIndex)
     {
+        GitleaksConfigStackGuard.Enter();
         for (int index = _child[parentIndex]; index >= 0; index = _next[index])
         {
             if (_keyValue[index])
@@ -250,6 +252,7 @@ internal sealed class GoTomlSeenTracker
 
     private static void CheckArray(GoTomlNode node)
     {
+        GitleaksConfigStackGuard.Enter();
         foreach (GoTomlNode child in node.Children)
         {
             if (child.Kind == GoTomlNodeKind.InlineTable)
@@ -265,6 +268,7 @@ internal sealed class GoTomlSeenTracker
 
     private static void CheckInlineTable(GoTomlNode node)
     {
+        GitleaksConfigStackGuard.Enter();
         var tracker = new GoTomlSeenTracker();
         foreach (GoTomlNode child in node.Children)
         {

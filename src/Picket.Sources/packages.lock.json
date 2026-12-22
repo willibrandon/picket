@@ -31,6 +31,29 @@
         "requested": "[1.5.7, )",
         "resolved": "1.5.7",
         "contentHash": "BpQLIV4HtklLEkCkCjepKTxxy/dcBNSrEfh5LPcIjpPaN2Cmuwg1TUVCWhn5zGn4z3Aur6V9taWdvn+BJzmEhw=="
+      },
+      "picket.engine": {
+        "type": "Project",
+        "dependencies": {
+          "Picket.Rules": "[0.2.12, )",
+          "Scout.Text.Regex": "[0.6.1, )",
+          "SharpYaml": "[3.13.0, )"
+        }
+      },
+      "picket.rules": {
+        "type": "Project"
+      },
+      "Scout.Text.Regex": {
+        "type": "CentralTransitive",
+        "requested": "[0.6.1, )",
+        "resolved": "0.6.1",
+        "contentHash": "cBuJ6DpZD4v76CZ2y3oZAt9BMEze1mu/yBwOgGPYGqFbROIUCwM0JP+uue0i0A7KSBLb1FXPuwSW3QfUmQiC4A=="
+      },
+      "SharpYaml": {
+        "type": "CentralTransitive",
+        "requested": "[3.13.0, )",
+        "resolved": "3.13.0",
+        "contentHash": "x8AbS4ZNzM7Wh+IXboKcLPXiVJVPlqiSNK7/VxaAXOXjavcuhxlk0rAOCbIERIZtoh5w16Qb+OnINrGezpnpwg=="
       }
     },
     "net9.0": {
@@ -63,6 +86,29 @@
         "requested": "[1.5.7, )",
         "resolved": "1.5.7",
         "contentHash": "BpQLIV4HtklLEkCkCjepKTxxy/dcBNSrEfh5LPcIjpPaN2Cmuwg1TUVCWhn5zGn4z3Aur6V9taWdvn+BJzmEhw=="
+      },
+      "picket.engine": {
+        "type": "Project",
+        "dependencies": {
+          "Picket.Rules": "[0.2.12, )",
+          "Scout.Text.Regex": "[0.6.1, )",
+          "SharpYaml": "[3.13.0, )"
+        }
+      },
+      "picket.rules": {
+        "type": "Project"
+      },
+      "Scout.Text.Regex": {
+        "type": "CentralTransitive",
+        "requested": "[0.6.1, )",
+        "resolved": "0.6.1",
+        "contentHash": "cBuJ6DpZD4v76CZ2y3oZAt9BMEze1mu/yBwOgGPYGqFbROIUCwM0JP+uue0i0A7KSBLb1FXPuwSW3QfUmQiC4A=="
+      },
+      "SharpYaml": {
+        "type": "CentralTransitive",
+        "requested": "[3.13.0, )",
+        "resolved": "3.13.0",
+        "contentHash": "x8AbS4ZNzM7Wh+IXboKcLPXiVJVPlqiSNK7/VxaAXOXjavcuhxlk0rAOCbIERIZtoh5w16Qb+OnINrGezpnpwg=="
       }
     }
   }

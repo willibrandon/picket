@@ -173,8 +173,17 @@ public sealed partial class GitleaksCliErrorOracleTests
         process.Start();
         Task<string> stdout = process.StandardOutput.ReadToEndAsync(cancellationToken);
         Task<string> stderr = process.StandardError.ReadToEndAsync(cancellationToken);
-        await process.StandardInput.WriteAsync(standardInput ?? string.Empty).ConfigureAwait(false);
-        process.StandardInput.Close();
+        try
+        {
+            await process.StandardInput.WriteAsync(standardInput ?? string.Empty).ConfigureAwait(false);
+            process.StandardInput.Close();
+        }
+        catch (IOException)
+        {
+            // Cases that fail on their arguments exit before reading standard input, as Gitleaks does, which closes
+            // the pipe under the write.
+        }
+
         await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
         return (process.ExitCode, await stdout.ConfigureAwait(false), await stderr.ConfigureAwait(false));
     }

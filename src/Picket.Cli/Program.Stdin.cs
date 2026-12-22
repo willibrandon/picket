@@ -299,13 +299,16 @@ internal static partial class Program
         long timeoutTimestamp = CreateTimeoutTimestamp(timeoutSeconds);
         // Strict scans load the baseline where Gitleaks does: after the config and before --enable-rule.
         GitleaksBaseline? strictBaseline = null;
+        GitleaksIgnore? strictGitleaksIgnore = null;
         Action? loadStrictBaseline = nativeMode
             ? null
             : () =>
             {
+                strictGitleaksIgnore = LoadStrictGitleaksIgnore(gitleaksIgnorePath, configSource, consoleOptions);
                 TryLoadBaseline(baselinePath, baselineComparisonMode, out GitleaksBaseline? loaded, consoleOptions);
                 strictBaseline = loaded;
             };
+        consoleOptions.LogRedactionPercent = redactionPercent;
         if (!TryLoadRules(
             configPath,
             configSource,
@@ -330,7 +333,7 @@ internal static partial class Program
             return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
         }
 
-        GitleaksIgnore gitleaksIgnore = LoadGitleaksIgnore(gitleaksIgnorePath, configSource);
+        GitleaksIgnore gitleaksIgnore = strictGitleaksIgnore ?? LoadGitleaksIgnore(gitleaksIgnorePath, configSource);
         if (IsTimedOut(timeoutTimestamp))
         {
             Console.Error.WriteLine(TimeoutErrorMessage);
@@ -366,7 +369,9 @@ internal static partial class Program
             return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
         }
 
-        IReadOnlyList<Finding> findings = baseline.Filter(gitleaksIgnore.Filter(scannedFindings), redactionPercent);
+        IReadOnlyList<Finding> findings = nativeMode
+            ? baseline.Filter(gitleaksIgnore.Filter(scannedFindings), redactionPercent)
+            : FilterGitleaksFindings(scannedFindings, gitleaksIgnore, baseline, redactionPercent, s_gitleaksDebugLog);
         if (nativeMode)
         {
             findings = OfflineSecretValidator.AnnotateAll(findings);

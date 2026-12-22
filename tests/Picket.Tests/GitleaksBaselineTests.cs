@@ -275,6 +275,104 @@ public sealed class GitleaksBaselineTests
     }
 
     /// <summary>
+    /// Verifies field names and duplicate keys resolve as Go's <c>json.Unmarshal</c> resolves them for Gitleaks 8.30.1:
+    /// a later duplicate wins even when it only matches after case folding, Unicode simple folding maps U+017F to
+    /// <c>s</c>, and U+0131 does not fold to <c>i</c>.
+    /// </summary>
+    /// <param name="json">The baseline document.</param>
+    /// <param name="suppressed">Whether the baseline suppresses <c>CreateFinding()</c>.</param>
+    [TestMethod]
+    [DataRow("""[{"ruleid":"rule","Description":"description","StartLine":1,"EndLine":1,"StartColumn":2,"EndColumn":13,"Match":"token=secret","Secret":"secret","File":"secrets.txt","Commit":"commit","Entropy":3.25,"Author":"author","Email":"author@example.com","Date":"2026-07-05T00:00:00Z","Message":"message","RuleID":"other"}]""", false)]
+    [DataRow("""[{"RuleID":"other","Description":"description","StartLine":1,"EndLine":1,"StartColumn":2,"EndColumn":13,"Match":"token=secret","Secret":"secret","File":"secrets.txt","Commit":"commit","Entropy":3.25,"Author":"author","Email":"author@example.com","Date":"2026-07-05T00:00:00Z","Message":"message","ruleid":"rule"}]""", true)]
+    [DataRow("""[{"RuleID":"rule","De\u017fcription":"description","StartLine":1,"EndLine":1,"StartColumn":2,"EndColumn":13,"Match":"token=secret","Secret":"secret","File":"secrets.txt","Commit":"commit","Entropy":3.25,"Author":"author","Email":"author@example.com","Date":"2026-07-05T00:00:00Z","Message":"message"}]""", true)]
+    [DataRow("""[{"Rule\u0131D":"rule","Description":"description","StartLine":1,"EndLine":1,"StartColumn":2,"EndColumn":13,"Match":"token=secret","Secret":"secret","File":"secrets.txt","Commit":"commit","Entropy":3.25,"Author":"author","Email":"author@example.com","Date":"2026-07-05T00:00:00Z","Message":"message"}]""", false)]
+    public void LoadResolvesFieldNamesAsGoJsonDoes(string json, bool suppressed)
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string path = Path.Combine(root.Path, "baseline.json");
+        File.WriteAllText(path, json);
+
+        GitleaksBaseline baseline = GitleaksBaseline.Load(path);
+
+        Assert.AreEqual(!suppressed, baseline.IsNew(CreateFinding()));
+    }
+
+    /// <summary>
+    /// Verifies baseline documents Go's <c>json.Unmarshal</c> accepts into <c>[]report.Finding</c> load, as Gitleaks
+    /// 8.30.1 loads them: <c>null</c> entries, invalid UTF-8, lone surrogate escapes, deep unknown values, and integers
+    /// beyond 32 bits.
+    /// </summary>
+    /// <param name="hex">The baseline document bytes as hexadecimal.</param>
+    /// <param name="count">The number of findings Gitleaks loads.</param>
+    [TestMethod]
+    [DataRow("5b6e756c6c5d", 1)]
+    [DataRow("5b7b224d657373616765223a22fffe227d5d", 1)]
+    [DataRow("5b7b224d657373616765223a225c7564383030227d5d", 1)]
+    [DataRow("5b7b2253746172744c696e65223a343239343936373239377d5d", 1)]
+    public void LoadAcceptsDocumentsGoJsonAccepts(string hex, int count)
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string path = Path.Combine(root.Path, "baseline.json");
+        File.WriteAllBytes(path, Convert.FromHexString(hex));
+
+        GitleaksBaseline baseline = GitleaksBaseline.Load(path);
+
+        Assert.AreEqual(count, baseline.Count);
+        Assert.IsTrue(baseline.IsNew(CreateFinding()));
+    }
+
+    /// <summary>
+    /// Verifies deeply nested unknown values load, because Go's decoder allows 10000 levels where
+    /// <c>System.Text.Json</c> stops at 64.
+    /// </summary>
+    [TestMethod]
+    public void LoadAcceptsDeeplyNestedUnknownField()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string path = Path.Combine(root.Path, "baseline.json");
+        File.WriteAllText(path, string.Concat("[{\"Nested\":", new string('[', 100), new string(']', 100), "}]"));
+
+        GitleaksBaseline baseline = GitleaksBaseline.Load(path);
+
+        Assert.AreEqual(1, baseline.Count);
+    }
+
+    /// <summary>
+    /// Verifies baseline documents Go's <c>json.Unmarshal</c> rejects are not loaded: a UTF-8 byte order mark, an
+    /// entropy outside <c>float32</c>, and <c>Fragment.Bytes</c> that are not base64.
+    /// </summary>
+    /// <param name="hex">The baseline document bytes as hexadecimal.</param>
+    [TestMethod]
+    [DataRow("efbbbf5b5d")]
+    [DataRow("5b7b22456e74726f7079223a316533397d5d")]
+    [DataRow("5b7b22467261676d656e74223a7b224279746573223a2221227d7d5d")]
+    public void LoadRejectsDocumentsGoJsonRejects(string hex)
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string path = Path.Combine(root.Path, "baseline.json");
+        File.WriteAllBytes(path, Convert.FromHexString(hex));
+
+        InvalidDataException exception = Assert.ThrowsExactly<InvalidDataException>(() => GitleaksBaseline.Load(path));
+
+        Assert.AreEqual($"the format of the file {path} is not supported", exception.Message);
+    }
+
+    /// <summary>
+    /// Verifies native commands, which load baselines with <c>allowByteOrderMark</c>, skip a UTF-8 byte order mark.
+    /// </summary>
+    [TestMethod]
+    public void LoadSkipsByteOrderMarkWhenAllowed()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string path = Path.Combine(root.Path, "baseline.json");
+        File.WriteAllBytes(path, [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(GitleaksJsonReportWriter.Write([CreateFinding()]))]);
+
+        GitleaksBaseline baseline = GitleaksBaseline.Load(path, GitleaksBaselineComparisonMode.Exact, allowByteOrderMark: true);
+
+        Assert.IsFalse(baseline.IsNew(CreateFinding()));
+    }
+
+    /// <summary>
     /// Verifies that non-JSON baseline files are rejected.
     /// </summary>
     [TestMethod]

@@ -12,3 +12,5 @@
 tests/fixtures/oracle-inputs/decoded-positions/source.txt -text
 tests/fixtures/oracles/decoded-positions/*.csv -text
 tests/fixtures/oracles/decoded-positions-template/*.template -text
+tests/fixtures/oracle-inputs/cli-errors/bl-go-bom.json -text
+tests/fixtures/oracle-inputs/cli-errors/bl-go-utf8.json -text

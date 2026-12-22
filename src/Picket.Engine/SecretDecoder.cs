@@ -51,8 +51,12 @@ internal static class SecretDecoder
             DecodedEncoding inheritedEncodings = DecodedEncoding.None;
             int inheritedDepth = 0;
             IReadOnlyList<string> inheritedDecodePath = [];
-            foreach (DecodedSegment segment in input.Segments)
+            IReadOnlyList<DecodedSegment> passSegments = input.Segments;
+            for (int i = DecodedSegment.FindFirstTouching(passSegments, match.Start);
+                i < passSegments.Count && passSegments[i].DecodedStart <= match.End;
+                i++)
             {
+                DecodedSegment segment = passSegments[i];
                 if (segment.OverlapsDecoded(match.Start, match.End))
                 {
                     inheritedEncodings |= segment.Encodings;

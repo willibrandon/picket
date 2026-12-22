@@ -1,6 +1,7 @@
 using Picket.Compat;
 using Picket.Engine;
 using Picket.Rules;
+using System.Diagnostics;
 using System.Text;
 
 namespace Picket.Tests;
@@ -359,6 +360,159 @@ public sealed class NativeFindingPrecedenceTests
         {
             Assert.IsFalse(generic[ruleId], ruleId);
         }
+    }
+
+    /// <summary>
+    /// Verifies that many findings decoded from one encoded blob, which all share the blob's location, are compared
+    /// without checking every pair, and that duplicates among them are still dropped.
+    /// </summary>
+    /// <remarks>
+    /// From the review of https://github.com/willibrandon/picket/pull/70, where a 273 KB base64 blob gave 9,999
+    /// findings and the duplicate check took 9.6 seconds in a Debug build.
+    /// </remarks>
+    [TestMethod]
+    [DoNotParallelize]
+    public void NativePrecedenceComparesManyFindingsAtOneLocationQuickly()
+    {
+        const int Count = 20_000;
+        var blob = new FindingSecretLocation(new SourcePosition(1, 1), new SourcePosition(1, 273_000), isExact: false);
+        var findings = new List<Finding>(Count + 2);
+        for (int i = 0; i < Count; i++)
+        {
+            findings.Add(CreateLocatedFinding("vendor-token", CreateBlobSecret(i), blob, decodeSteps: 1));
+        }
+
+        // The vendor rule reports one secret twice, and a generic rule reports part of another vendor secret.
+        findings.Add(CreateLocatedFinding("vendor-token", CreateBlobSecret(7), blob, decodeSteps: 1));
+        findings.Add(CreateLocatedFinding("generic-token", CreateBlobSecret(11)[4..], blob, decodeSteps: 1));
+        CompiledRuleSet rules = CompiledRuleSet.Compile(new RuleSet([
+            SecretRule.Create("vendor-token", "Vendor token", "vtk_[0-9a-f]{16}"),
+            SecretRule.Create("generic-token", "Generic token", "[0-9a-f]{16}", generic: true),
+        ]));
+
+        var stopwatch = Stopwatch.StartNew();
+        List<Finding> retained = NativeFindingPrecedence.Apply(findings, rules);
+        stopwatch.Stop();
+
+        Assert.HasCount(Count, retained);
+        CollectionAssert.AreEqual(findings.GetRange(0, Count), retained);
+        Assert.IsLessThan(10_000, stopwatch.ElapsedMilliseconds, $"Took {stopwatch.ElapsedMilliseconds} ms.");
+    }
+
+    /// <summary>
+    /// Verifies that indexing the findings at one location keeps exactly the findings that comparing every pair keeps,
+    /// across generated findings that share, nest, and overlap locations and repeat, contain, or differ in secrets.
+    /// </summary>
+    [TestMethod]
+    public void NativePrecedenceIndexKeepsPairwiseResult()
+    {
+        CompiledRuleSet rules = CompiledRuleSet.Compile(new RuleSet([
+            SecretRule.Create("structured-token", "Structured token", "x", detector: PicketBuiltInDetectorNames.JwkPrivateKey),
+            SecretRule.Create("vendor-token", "Vendor token", "x"),
+            SecretRule.Create("partner-token", "Partner token", "x"),
+            SecretRule.Create("document-secret", "Document secret", "x", detector: PicketBuiltInDetectorNames.KubernetesSecret, generic: true),
+            SecretRule.Create("assigned-secret", "Assigned secret", "x", detector: PicketBuiltInDetectorNames.PasswordLiteral, generic: true),
+            SecretRule.Create("generic-token", "Generic token", "x", generic: true),
+        ]));
+        string[] ruleIds = ["structured-token", "vendor-token", "partner-token", "document-secret", "assigned-secret", "generic-token", "unknown-generic-key"];
+        var random = new Random(70);
+        int indexedDrops = 0;
+        for (int trial = 0; trial < 300; trial++)
+        {
+            List<Finding> findings = CreateRandomFindings(random, ruleIds);
+
+            List<Finding> pairwise = NativeFindingPrecedence.Apply(findings, rules, int.MaxValue);
+            List<Finding> indexed = NativeFindingPrecedence.Apply(findings, rules, 0);
+            List<Finding> defaultThreshold = NativeFindingPrecedence.Apply(findings, rules);
+
+            CollectionAssert.AreEqual(pairwise, indexed, $"Trial {trial}");
+            CollectionAssert.AreEqual(pairwise, defaultThreshold, $"Trial {trial}");
+            indexedDrops += findings.Count - indexed.Count;
+        }
+
+        Assert.IsGreaterThan(1_000, indexedDrops);
+    }
+
+    private static List<Finding> CreateRandomFindings(Random random, string[] ruleIds)
+    {
+        // A small alphabet makes equal and nested secrets common; escaped newlines and padding exercise the normalized
+        // and trimmed comparisons.
+        string[] pieces = ["ab", "ba", "a", "b", "abab", "\\n", "\n", " ", "tok_", "4f2a"];
+        FindingSecretLocation[] locations =
+        [
+            new(new SourcePosition(1, 1), new SourcePosition(1, 400), isExact: false),
+            new(new SourcePosition(1, 1), new SourcePosition(1, 400), isExact: true),
+            new(new SourcePosition(1, 1), new SourcePosition(1, 40), isExact: true),
+            new(new SourcePosition(1, 20), new SourcePosition(1, 60), isExact: true),
+            new(new SourcePosition(1, 20), new SourcePosition(1, 60), isExact: false),
+            new(new SourcePosition(1, 300), new SourcePosition(2, 5), isExact: false),
+            new(new SourcePosition(2, 1), new SourcePosition(2, 1), isExact: true),
+        ];
+        int count = random.Next(2, 90);
+        var findings = new List<Finding>(count);
+        for (int i = 0; i < count; i++)
+        {
+            var secret = new StringBuilder();
+            int pieceCount = random.Next(0, 6);
+            for (int piece = 0; piece < pieceCount; piece++)
+            {
+                secret.Append(pieces[random.Next(pieces.Length)]);
+            }
+
+            // Most findings share the blob location so that groups grow past the index threshold.
+            FindingSecretLocation location = random.Next(3) == 0
+                ? locations[random.Next(locations.Length)]
+                : locations[0];
+            findings.Add(CreateLocatedFinding(
+                ruleIds[random.Next(ruleIds.Length)],
+                secret.ToString(),
+                location,
+                decodeSteps: random.Next(3),
+                file: random.Next(8) == 0 ? "other.txt" : "blob.txt",
+                matchStartColumn: random.Next(1, 4)));
+        }
+
+        return findings;
+    }
+
+    private static string CreateBlobSecret(int index)
+    {
+        uint mixed = unchecked((uint)index * 2654435761u);
+        return $"vtk_{index:x8}{mixed:x8}";
+    }
+
+    private static Finding CreateLocatedFinding(
+        string ruleId,
+        string secret,
+        FindingSecretLocation location,
+        int decodeSteps,
+        string file = "blob.txt",
+        int matchStartColumn = 1)
+    {
+        string[] decodePath = [.. Enumerable.Repeat("base64", decodeSteps)];
+        return new Finding(
+            ruleId,
+            ruleId,
+            location.Start.Line,
+            location.End.Line,
+            matchStartColumn,
+            location.End.Column,
+            secret,
+            secret,
+            file,
+            string.Empty,
+            string.Empty,
+            0,
+            string.Empty,
+            string.Empty,
+            string.Empty,
+            string.Empty,
+            [],
+            string.Empty,
+            decodePath: decodePath)
+        {
+            SecretLocation = location,
+        };
     }
 
     private static IReadOnlyList<Finding> ScanNative(string fileName, string input)

@@ -60,6 +60,7 @@ internal static class GitleaksViperValueFormatter
 
     private static void Append(StringBuilder builder, object value)
     {
+        GitleaksConfigStackGuard.Enter();
         switch (value)
         {
             case string text:

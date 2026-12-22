@@ -167,8 +167,11 @@ public sealed class DirectorySourceTests
             Assert.HasCount(1, files);
             Assert.AreEqual("keep.txt", files[0].DisplayPath);
             Assert.AreEqual(1, pathChecks["shared"]);
-            Assert.AreEqual(1, pathChecks["shared/first.txt"]);
-            Assert.AreEqual(1, pathChecks["shared/second.txt"]);
+            Assert.AreEqual(1, pathChecks["keep.txt"]);
+
+            // Gitleaks skips an allowlisted directory, so it never checks the paths of the files in it.
+            Assert.IsFalse(pathChecks.ContainsKey("shared/first.txt"));
+            Assert.IsFalse(pathChecks.ContainsKey("shared/second.txt"));
         }
         finally
         {
@@ -217,6 +220,80 @@ public sealed class DirectorySourceTests
 
             Assert.Contains("small.txt", displayPaths);
             Assert.DoesNotContain("large.txt", displayPaths);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Verifies that a strict scan reports an oversized file before the path allowlist skips it, but not a file in an
+    /// allowlisted directory, which Gitleaks never walks (sources/files.go scanTargets).
+    /// </summary>
+    [TestMethod]
+    public void EnumerateReportsLargeFileBeforeApplyingPathAllowlist()
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "skipped"));
+            File.WriteAllText(Path.Combine(root, "allowed.txt"), "123456");
+            File.WriteAllText(Path.Combine(root, "large.txt"), "1234567");
+            File.WriteAllText(Path.Combine(root, "skipped", "large.txt"), "12345678");
+            File.WriteAllText(Path.Combine(root, "small.txt"), "123");
+            var skipped = new List<string>();
+
+            IReadOnlyList<SourceFile> files = DirectorySource.Enumerate(new DirectoryScanOptions(
+                root,
+                maxTargetBytes: 3,
+                isPathAllowed: path => path is "allowed.txt" or "skipped",
+                skippedLargeFileSink: (path, length) => skipped.Add($"{path}={length}")));
+
+            Assert.AreEqual("small.txt", Assert.ContainsSingle(files).DisplayPath);
+            Assert.AreEqual("allowed.txt=6,large.txt=7", string.Join(',', skipped));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Verifies that a strict scan compares the size of a followed symbolic link itself with the limit, as Gitleaks
+    /// does through <c>fs.DirEntry.Info</c>, both in a walk and when the link is the scan target.
+    /// </summary>
+    [TestMethod]
+    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    public void EnumerateMeasuresSymbolicLinkItselfAgainstMaxTargetBytes()
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "large.txt"), new string('x', 64));
+            string linkPath = Path.Combine(root, "link.txt");
+            File.CreateSymbolicLink(linkPath, "large.txt");
+            var skipped = new List<string>();
+
+            IReadOnlyList<SourceFile> walked = DirectorySource.Enumerate(new DirectoryScanOptions(
+                root,
+                maxTargetBytes: 32,
+                followSymbolicLinks: true,
+                skippedLargeFileSink: (path, length) => skipped.Add($"{path}={length}")));
+            IReadOnlyList<SourceFile> target = DirectorySource.Enumerate(new DirectoryScanOptions(
+                linkPath,
+                maxTargetBytes: 32,
+                followSymbolicLinks: true,
+                skippedLargeFileSink: (path, length) => skipped.Add($"{path}={length}")));
+
+            SourceFile walkedLink = Assert.ContainsSingle(walked);
+            Assert.AreEqual("large.txt", walkedLink.DisplayPath);
+            Assert.AreEqual("link.txt", walkedLink.SymlinkDisplayPath);
+            Assert.AreEqual(64, walkedLink.Length);
+            SourceFile targetLink = Assert.ContainsSingle(target);
+            Assert.AreEqual("large.txt", targetLink.DisplayPath);
+            Assert.AreEqual("link.txt", targetLink.SymlinkDisplayPath);
+            Assert.AreEqual("large.txt=64", string.Join(',', skipped));
         }
         finally
         {

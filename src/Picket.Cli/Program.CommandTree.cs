@@ -26,7 +26,7 @@ internal static partial class Program
         {
             int commandIndex = FindCommandTokenIndex(normalizedArgs);
             string command = commandIndex < 0 ? normalizedArgs[0] : normalizedArgs[commandIndex];
-            return Task.FromResult(GitleaksCommandLine.WriteUnknownCommand(command));
+            return Task.FromResult(GitleaksCommandLine.WriteUnknownCommand(command, args));
         }
 
         RootCommand rootCommand = CreateRootCommand(normalizedArgs);

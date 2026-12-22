@@ -427,17 +427,7 @@ internal static class NativeCredentialSyntax
     {
         valueStart = 0;
         valueEnd = 0;
-        interpolated = false;
-        int quoteOffset = offset;
-        for (int prefixLength = 0;
-            prefixLength < 2 && quoteOffset < input.Length && IsStringPrefix(input[quoteOffset]);
-            prefixLength++)
-        {
-            interpolated |= input[quoteOffset] is (byte)'$' or (byte)'f' or (byte)'F';
-            quoteOffset++;
-        }
-
-        if (quoteOffset >= input.Length || input[quoteOffset] is not ((byte)'"' or (byte)'\'' or (byte)'`'))
+        if (!TryFindOpeningQuote(input, offset, out int quoteOffset, out interpolated))
         {
             return false;
         }
@@ -492,6 +482,31 @@ internal static class NativeCredentialSyntax
     }
 
     /// <summary>
+    /// Finds the opening quote of a string literal, after a string prefix such as C# <c>@</c> or <c>$</c>, Python
+    /// <c>r</c>, <c>b</c>, or <c>f</c>, or SQL <c>N</c>.
+    /// </summary>
+    /// <param name="input">The scanned input.</param>
+    /// <param name="offset">The first byte of the literal, including any string prefix.</param>
+    /// <param name="quoteOffset">The opening quote.</param>
+    /// <param name="interpolated">A value indicating whether the prefix makes the literal interpolated.</param>
+    /// <returns><see langword="true" /> when a quote, a backtick, or up to two prefix characters and a quote start at
+    /// <paramref name="offset" />.</returns>
+    internal static bool TryFindOpeningQuote(ReadOnlySpan<byte> input, int offset, out int quoteOffset, out bool interpolated)
+    {
+        interpolated = false;
+        quoteOffset = offset;
+        for (int prefixLength = 0;
+            prefixLength < 2 && quoteOffset < input.Length && IsStringPrefix(input[quoteOffset]);
+            prefixLength++)
+        {
+            interpolated |= input[quoteOffset] is (byte)'$' or (byte)'f' or (byte)'F';
+            quoteOffset++;
+        }
+
+        return quoteOffset < input.Length && input[quoteOffset] is (byte)'"' or (byte)'\'' or (byte)'`';
+    }
+
+    /// <summary>
     /// Reads an unquoted configuration value that runs to whitespace, a delimiter, an escaped line break, or a comma
     /// that starts another <c>key=</c> pair.
     /// </summary>
@@ -500,28 +515,20 @@ internal static class NativeCredentialSyntax
     /// <param name="maxLength">The longest accepted value.</param>
     /// <param name="valueEnd">The exclusive end of the value.</param>
     /// <returns>
-    /// <see langword="true" /> when a value was read and only a delimiter, comment, another <c>key=</c> pair, or line
-    /// end follows it.
+    /// <see langword="true" /> when a value was read and only a delimiter, comment, another <c>key=</c> pair, the end
+    /// of a flow collection, or line end follows it.
     /// </returns>
+    /// <remarks>See <see cref="ReadUnquotedValueEnd" /> for where the value ends.</remarks>
     internal static bool TryReadUnquotedValue(ReadOnlySpan<byte> input, int offset, int maxLength, out int valueEnd)
     {
-        int limit = Math.Min(input.Length, offset + maxLength + 1);
-        int end = offset;
-        while (end < limit
-            && !IsUnquotedTerminator(input[end])
-            && !IsEscapedLineBreak(input, end)
-            && !StartsKeyValuePair(input, end))
-        {
-            end++;
-        }
-
+        int end = ReadUnquotedValueEnd(input, offset, maxLength);
         valueEnd = end;
         if (end == offset || end - offset > maxLength)
         {
             return false;
         }
 
-        if (end < input.Length && input[end] == (byte)',')
+        if (end < input.Length && input[end] is (byte)',' or (byte)']' or (byte)'}')
         {
             return true;
         }
@@ -536,6 +543,95 @@ internal static class NativeCredentialSyntax
         return next is (byte)'\r' or (byte)'\n' or (byte)';' or (byte)'"' or (byte)'\'' or (byte)'<' or (byte)'#'
             || next == (byte)'/' && rest + 1 < input.Length && input[rest + 1] == (byte)'/'
             || IsEscapedLineBreak(input, rest);
+    }
+
+    /// <summary>
+    /// Finds where an unquoted configuration value ends.
+    /// </summary>
+    /// <param name="input">The scanned input.</param>
+    /// <param name="offset">The first byte of the value.</param>
+    /// <param name="maxLength">The longest value to read; the returned end is at most one byte past it.</param>
+    /// <returns>The exclusive end of the value.</returns>
+    /// <remarks>
+    /// <para>
+    /// The value ends at whitespace, a semicolon, a quote, a backtick, <c>&lt;</c>, or an escaped <c>\n</c> or
+    /// <c>\r</c>. A comma ends it only when another <c>key=</c> pair follows, as in <c>db=0,password=...,host=...</c>,
+    /// so a comma or a bracket inside a <c>.env</c> or <c>.ini</c> value is part of the value.
+    /// </para>
+    /// <para>
+    /// Inside a YAML-style flow collection, where a <c>{</c> or <c>[</c> earlier on the line outside quotes is still
+    /// open, as in <c>{user: app, password: ...}</c>, any comma or closing bracket ends the value, as YAML's flow
+    /// indicators do.
+    /// </para>
+    /// <para>
+    /// Every credential detector that reads unquoted configuration values uses this, so two rules that read the same
+    /// assignment report the same secret and the duplicate check keeps one of them.
+    /// </para>
+    /// </remarks>
+    internal static int ReadUnquotedValueEnd(ReadOnlySpan<byte> input, int offset, int maxLength)
+    {
+        bool inFlowCollection = IsInFlowCollection(input, offset);
+        int limit = Math.Min(input.Length, offset + maxLength + 1);
+        int end = offset;
+        while (end < limit
+            && !IsUnquotedTerminator(input[end])
+            && !IsEscapedLineBreak(input, end)
+            && !(inFlowCollection
+                ? input[end] is (byte)',' or (byte)']' or (byte)'}'
+                : StartsKeyValuePair(input, end)))
+        {
+            end++;
+        }
+
+        return end;
+    }
+
+    private static bool IsInFlowCollection(ReadOnlySpan<byte> input, int offset)
+    {
+        int lineStart = offset;
+        int limit = Math.Max(0, offset - MaxLineLookbehind);
+        while (lineStart > limit && input[lineStart - 1] is not ((byte)'\r' or (byte)'\n'))
+        {
+            lineStart--;
+        }
+
+        if (lineStart > 0 && input[lineStart - 1] is not ((byte)'\r' or (byte)'\n'))
+        {
+            return false;
+        }
+
+        int depth = 0;
+        byte quote = 0;
+        for (int i = lineStart; i < offset; i++)
+        {
+            byte current = input[i];
+            if (quote != 0)
+            {
+                if (current == (byte)'\\')
+                {
+                    i++;
+                }
+                else if (current == quote)
+                {
+                    quote = 0;
+                }
+            }
+            else if (current is (byte)'"' or (byte)'\'')
+            {
+                quote = current;
+            }
+            else if (current is (byte)'{' or (byte)'[')
+            {
+                depth++;
+            }
+            else if (current is (byte)'}' or (byte)']' && depth > 0)
+            {
+                depth--;
+            }
+        }
+
+        // Flow indicators inside a quoted scalar are text, so a value inside quotes is not in a flow collection.
+        return quote == 0 && depth > 0;
     }
 
     private static bool StartsKeyValuePair(ReadOnlySpan<byte> input, int offset)
@@ -1084,18 +1180,42 @@ internal static class NativeCredentialSyntax
 
     private static bool TrySkipTypeAnnotation(ReadOnlySpan<byte> input, int offset, out int valueOffset)
     {
+        // A type annotation such as "password: str =" or "password: Dict[str, str] =". A comma or closing bracket
+        // outside the annotation's own brackets ends the parameter, as in "password: str, charset = ...", so an "="
+        // after it belongs to a later parameter.
         valueOffset = 0;
         offset = SkipHorizontalWhitespace(input, offset);
         int limit = Math.Min(input.Length, offset + MaxTypeAnnotationLength);
         bool hasLetter = false;
         int typeStart = offset;
+        int depth = 0;
         while (offset < limit && IsTypeCharacter(input[offset]))
         {
-            hasLetter |= IsAsciiLetter(input[offset]);
+            byte value = input[offset];
+            if (value is (byte)'<' or (byte)'[')
+            {
+                depth++;
+            }
+            else if (value is (byte)'>' or (byte)']')
+            {
+                if (depth == 0)
+                {
+                    return false;
+                }
+
+                depth--;
+            }
+            else if (value == (byte)',' && depth == 0)
+            {
+                return false;
+            }
+
+            hasLetter |= IsAsciiLetter(value);
             offset++;
         }
 
         if (!hasLetter
+            || depth != 0
             || offset == typeStart
             || offset >= input.Length
             || input[offset] != (byte)'='

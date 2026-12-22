@@ -119,6 +119,87 @@ public sealed class GitleaksIgnore(IEnumerable<string> fingerprints)
         return finding.Commit.Length != 0 && _fingerprints.Contains(finding.Fingerprint);
     }
 
+    /// <summary>
+    /// Adds the entries of a <c>.gitleaksignore</c> file as Gitleaks' <c>AddGitleaksIgnore</c> reads them
+    /// (detect/detect.go): each line is trimmed, blank and <c>#</c> lines are skipped, and the path part of a
+    /// three- or four-part entry gets forward slashes. Any other entry is kept as written and reported.
+    /// </summary>
+    /// <param name="fingerprints">The set that receives the entries.</param>
+    /// <param name="content">The file content.</param>
+    /// <param name="invalidEntrySink">Receives each entry that does not have three or four parts.</param>
+    internal static void AddGitleaksEntries(HashSet<string> fingerprints, byte[] content, Action<string> invalidEntrySink)
+    {
+        ArgumentNullException.ThrowIfNull(fingerprints);
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(invalidEntrySink);
+
+        // bufio.ScanLines splits at each line feed and drops one carriage return before it.
+        ReadOnlySpan<byte> remaining = content;
+        while (!remaining.IsEmpty)
+        {
+            int lineFeed = remaining.IndexOf((byte)'\n');
+            ReadOnlySpan<byte> lineBytes = lineFeed < 0 ? remaining : remaining[..lineFeed];
+            remaining = lineFeed < 0 ? [] : remaining[(lineFeed + 1)..];
+            if (!lineBytes.IsEmpty && lineBytes[^1] == '\r')
+            {
+                lineBytes = lineBytes[..^1];
+            }
+
+            string line = GitleaksText.Decode(lineBytes).Trim();
+            if (line.Length == 0 || line.StartsWith('#'))
+            {
+                continue;
+            }
+
+            string[] parts = line.Split(':');
+            switch (parts.Length)
+            {
+                case 3:
+                    parts[0] = NormalizePath(parts[0]);
+                    break;
+                case 4:
+                    parts[1] = NormalizePath(parts[1]);
+                    break;
+                default:
+                    invalidEntrySink(line);
+                    break;
+            }
+
+            fingerprints.Add(string.Join(':', parts));
+        }
+    }
+
+    /// <summary>
+    /// Returns whether an entry ignores a finding, and which entry, as Gitleaks' <c>AddFinding</c> checks: the global
+    /// fingerprint first, then the commit fingerprint of a git finding.
+    /// </summary>
+    /// <param name="finding">The finding.</param>
+    /// <param name="fingerprint">The entry that ignores the finding.</param>
+    /// <param name="isGlobal">Whether the entry is the finding's global fingerprint.</param>
+    /// <returns><see langword="true" /> when an entry ignores the finding.</returns>
+    internal bool TryGetIgnoringFingerprint(Finding finding, out string fingerprint, out bool isGlobal)
+    {
+        ArgumentNullException.ThrowIfNull(finding);
+
+        string globalFingerprint = CreateGlobalFingerprint(finding);
+        if (_fingerprints.Contains(globalFingerprint))
+        {
+            fingerprint = globalFingerprint;
+            isGlobal = true;
+            return true;
+        }
+
+        isGlobal = false;
+        if (finding.Commit.Length != 0 && _fingerprints.Contains(finding.Fingerprint))
+        {
+            fingerprint = finding.Fingerprint;
+            return true;
+        }
+
+        fingerprint = string.Empty;
+        return false;
+    }
+
     private static void AddLine(HashSet<string> fingerprints, string line)
     {
         string trimmed = line.Trim();

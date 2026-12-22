@@ -17,12 +17,12 @@ internal static class GoCopyStructure
             throw new GoCallException("reflect: call of reflect.Value.Type on zero Value");
         }
 
-        return CopyValue(value.ToInterface(), 0);
+        return CopyValue(value.ToInterface());
     }
 
-    private static GoValue CopyValue(GoValue value, int depth)
+    private static GoValue CopyValue(GoValue value)
     {
-        GoStackGuard.Enter(depth);
+        GoStackGuard.Enter();
         if (!value.IsValid)
         {
             return value;
@@ -32,14 +32,14 @@ internal static class GoCopyStructure
         switch (value.Kind)
         {
             case GoKind.Interface:
-                return value.IsNil ? GoValue.Zero(type) : GoValue.FromInterface(type, CopyValue(value.ToInterface(), depth + 1));
+                return value.IsNil ? GoValue.Zero(type) : GoValue.FromInterface(type, CopyValue(value.ToInterface()));
             case GoKind.Pointer:
                 if (value.IsNil)
                 {
                     return GoValue.Zero(type);
                 }
 
-                return GoValue.FromPointer(type, new GoPointer(CopyValue(value.Elem().StripFlags(), depth + 1)));
+                return GoValue.FromPointer(type, new GoPointer(CopyValue(value.Elem().StripFlags())));
             case GoKind.Slice:
                 if (value.IsNil)
                 {
@@ -50,7 +50,7 @@ internal static class GoCopyStructure
                 var backing = new GoValue[slice.Capacity];
                 for (int i = 0; i < backing.Length; i++)
                 {
-                    backing[i] = i < slice.Length ? CopyElement(slice[i], type.Elem!, depth) : GoValue.Zero(type.Elem!);
+                    backing[i] = i < slice.Length ? CopyElement(slice[i], type.Elem!) : GoValue.Zero(type.Elem!);
                 }
 
                 return GoValue.FromSlice(type, GoSlice.Create(backing, slice.Length));
@@ -59,7 +59,7 @@ internal static class GoCopyStructure
                 var elements = new GoValue[array.Length];
                 for (int i = 0; i < elements.Length; i++)
                 {
-                    elements[i] = CopyElement(array[i], type.Elem!, depth);
+                    elements[i] = CopyElement(array[i], type.Elem!);
                 }
 
                 return GoValue.FromSlice(type, GoSlice.Create(elements));
@@ -72,7 +72,7 @@ internal static class GoCopyStructure
                 GoMap copy = GoMap.Create();
                 foreach (KeyValuePair<GoValue, GoValue> entry in value.Map.Entries())
                 {
-                    copy.Set(CopyElement(entry.Key, type.Key!, depth), CopyElement(entry.Value, type.Elem!, depth));
+                    copy.Set(CopyElement(entry.Key, type.Key!), CopyElement(entry.Value, type.Elem!));
                 }
 
                 return GoValue.FromMap(type, copy);
@@ -86,7 +86,7 @@ internal static class GoCopyStructure
                 for (int i = 0; i < fields.Length; i++)
                 {
                     GoType fieldType = type.Fields[i].Type;
-                    fields[i] = type.Fields[i].IsExported ? CopyElement(holder.Fields[i], fieldType, depth) : GoValue.Zero(fieldType);
+                    fields[i] = type.Fields[i].IsExported ? CopyElement(holder.Fields[i], fieldType) : GoValue.Zero(fieldType);
                 }
 
                 return GoValue.FromStruct(type, fields);
@@ -95,14 +95,14 @@ internal static class GoCopyStructure
         }
     }
 
-    private static GoValue CopyElement(GoValue element, GoType staticType, int depth)
+    private static GoValue CopyElement(GoValue element, GoType staticType)
     {
         if (staticType.Kind == GoKind.Interface)
         {
             GoValue dynamic = element.ToInterface();
-            return dynamic.IsValid ? GoValue.FromInterface(staticType, CopyValue(dynamic, depth + 1)) : GoValue.Zero(staticType);
+            return dynamic.IsValid ? GoValue.FromInterface(staticType, CopyValue(dynamic)) : GoValue.Zero(staticType);
         }
 
-        return CopyValue(element.StripFlags(), depth + 1);
+        return CopyValue(element.StripFlags());
     }
 }

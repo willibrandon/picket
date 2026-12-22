@@ -112,24 +112,27 @@ internal static class GoTemplateComplexScanner
     private static bool TryConvert(byte[] token, out double value, out byte[] error)
     {
         error = [];
+
+        // fmt's convertFloat evaluates a decimal mantissa with a binary exponent (1.2p4) itself, but leaves a hex
+        // float (0x1p4) to strconv.ParseFloat, and names the whole token in either error.
         int p = Array.IndexOf(token, (byte)'p');
-        if (p >= 0)
+        if (p >= 0 && token.AsSpan().IndexOfAny((byte)'x', (byte)'X') < 0)
         {
             if (!GoStrconv.TryParseFloat(token.AsSpan(0, p), 64, out double mantissa, out GoNumError? floatError))
             {
                 value = 0;
-                error = GitleaksText.GetBytes(floatError!.Message);
+                error = GitleaksText.GetBytes((floatError! with { Input = token }).Message);
                 return false;
             }
 
             if (!GoStrconv.TryAtoi(token.AsSpan(p + 1), out long exponent, out GoNumError? intError))
             {
                 value = 0;
-                error = GitleaksText.GetBytes(intError!.Message);
+                error = GitleaksText.GetBytes((intError! with { Input = token }).Message);
                 return false;
             }
 
-            value = Math.ScaleB(mantissa, (int)Math.Clamp(exponent, int.MinValue, int.MaxValue));
+            value = GoMath.Ldexp(mantissa, exponent);
             return true;
         }
 

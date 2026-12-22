@@ -1,8 +1,8 @@
-namespace Picket.Report;
+namespace Picket.Engine;
 
 /// <summary>
 /// Functions from Go 1.24's <c>path/filepath</c> package, which Sprig exposes as <c>osBase</c>, <c>osClean</c>,
-/// <c>osDir</c>, <c>osExt</c>, and <c>osIsAbs</c>.
+/// <c>osDir</c>, <c>osExt</c>, and <c>osIsAbs</c>, and which viper uses to build its config search path.
 /// </summary>
 /// <remarks>
 /// Go selects Unix or Windows semantics when it builds Gitleaks, so the overloads without a <c>windows</c>
@@ -138,6 +138,49 @@ internal static class GoStringsFilepath
 
         path = path[volumeLength..];
         return !path.IsEmpty && IsSeparator(path[0], windows: true);
+    }
+
+    /// <summary>Returns the shortest equivalent path as Go's <c>filepath.Clean</c> does on this operating system.</summary>
+    /// <param name="path">The path.</param>
+    /// <returns>The cleaned path.</returns>
+    internal static string Clean(string path)
+    {
+        return GitleaksText.Decode(Clean(GitleaksText.GetBytes(path), UsesWindowsSemantics));
+    }
+
+    /// <summary>
+    /// Joins two path elements as Go's <c>filepath.Join</c> does on this operating system: empty elements are
+    /// dropped, and the result is cleaned.
+    /// </summary>
+    /// <param name="first">The first element.</param>
+    /// <param name="second">The second element.</param>
+    /// <returns>The joined path, or an empty string when both elements are empty.</returns>
+    internal static string Join(string first, string second)
+    {
+        if (first.Length == 0)
+        {
+            return second.Length == 0 ? string.Empty : Clean(second);
+        }
+
+        if (second.Length == 0)
+        {
+            return Clean(first);
+        }
+
+        if (!UsesWindowsSemantics)
+        {
+            return Clean(string.Concat(first, "/", second));
+        }
+
+        // path_windows.go join: after a separator, the next element's leading separators are dropped so two
+        // relative elements never form a UNC path, and after a colon no separator is added, as in "C:x".
+        char last = first[^1];
+        if (last is '\\' or '/')
+        {
+            return Clean(string.Concat(first, second.TrimStart('\\', '/')));
+        }
+
+        return Clean(last == ':' ? string.Concat(first, second) : string.Concat(first, "\\", second));
     }
 
     /// <summary>Returns the shortest equivalent path as Go's <c>filepath.Clean</c> does.</summary>

@@ -14,6 +14,12 @@ internal static partial class Program
     // The rules Gitleaks lists in SARIF reports: every configured rule, even with --enable-rule (cmd/root.go uses
     // cfg.GetOrderedRules(), not the detector's narrowed rules).
     static IReadOnlyList<SecretRule>? s_gitleaksSarifRules;
+
+    /// <summary>
+    /// The log a strict scan writes Gitleaks' debug and trace lines to, or <see langword="null" /> when
+    /// <c>--log-level</c> hides them. Set when the strict config loads.
+    /// </summary>
+    static GitleaksLog? s_gitleaksDebugLog;
     static CompatibilityConsoleOptions? s_gitleaksReportConsole;
 
     static bool TryLoadBaseline(
@@ -30,7 +36,9 @@ internal static partial class Program
 
         try
         {
-            baseline = GitleaksBaseline.Load(baselinePath, comparisonMode);
+            // Strict commands pass their console and read the baseline exactly as Gitleaks does; native commands also
+            // skip a UTF-8 byte order mark, which Go's JSON decoder rejects.
+            baseline = GitleaksBaseline.Load(baselinePath, comparisonMode, allowByteOrderMark: consoleOptions is null);
             return true;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException)
@@ -277,6 +285,16 @@ internal static partial class Program
                 CompatibilityConsoleWriter.WriteFatal(consoleOptions, "Unknown report format: ");
                 return false;
             }
+
+            // Detector names the extension it read with %q, as Go's filepath.Ext returns it.
+            string goExtension = GitleaksText.Decode(GoStringsFilepath.Ext(GitleaksText.GetBytes(reportPath))).ToLowerInvariant();
+            CompatibilityConsoleWriter.WriteDebug(
+                consoleOptions,
+                string.Concat(
+                    "No report format specified, inferred \"",
+                    format,
+                    "\" from ",
+                    GitleaksText.Decode(GoStrconv.Quote(GitleaksText.GetBytes(goExtension)))));
         }
 
         switch (format.Trim().ToLowerInvariant())
@@ -379,7 +397,11 @@ internal static partial class Program
         }
 
         GitleaksTemplateResult result = writer.Execute(findings);
-        if (!TryWriteTextReport(result.Output, reportPath, announceReportPath: nativeReportFormats && result.Error is null))
+        if (!TryWriteTextReport(
+            result.Output,
+            reportPath,
+            announceReportPath: nativeReportFormats && result.Error is null,
+            nativeReportPath: nativeReportFormats))
         {
             return false;
         }
@@ -392,11 +414,7 @@ internal static partial class Program
         if (result.IsFatal)
         {
             // Go cannot recover a fatal runtime error; the process prints the fatal error and exits with status 2.
-            Console.Error.Write(string.Equals(result.Error, "stack overflow", StringComparison.Ordinal)
-                ? "runtime: goroutine stack exceeds 1000000000-byte limit\nfatal error: stack overflow\n"
-                : $"fatal error: {result.Error}\n");
-            Console.Error.Flush();
-            throw new GoRuntimeExitException();
+            throw GoRuntimeExitException.Fatal(result.Error);
         }
 
         if (!nativeReportFormats && s_gitleaksReportConsole is { } consoleOptions)
@@ -463,12 +481,16 @@ internal static partial class Program
             return false;
         }
 
-        return TryWriteTextReport(report, reportPath, announceReportPath: nativeReportFormats);
+        return TryWriteTextReport(report, reportPath, announceReportPath: nativeReportFormats, nativeReportPath: nativeReportFormats);
     }
 
-    static bool TryWriteTextReport(string report, string? reportPath, bool announceReportPath = false)
+    static bool TryWriteTextReport(string report, string? reportPath, bool announceReportPath = false, bool nativeReportPath = true)
     {
-        if (string.IsNullOrWhiteSpace(reportPath) || reportPath.Equals("-", StringComparison.Ordinal))
+        // Gitleaks writes to stdout only for "-" and treats any other path, even one of spaces, as a file name
+        // (cmd/root.go); native commands also send a blank path to stdout.
+        if (string.IsNullOrEmpty(reportPath)
+            || reportPath.Equals("-", StringComparison.Ordinal)
+            || (nativeReportPath && string.IsNullOrWhiteSpace(reportPath)))
         {
             try
             {

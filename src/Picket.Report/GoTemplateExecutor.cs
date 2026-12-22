@@ -224,6 +224,9 @@ internal sealed class GoTemplateExecutor
 
     private GoTemplateWalkResult Walk(GoValue dot, GoTemplateNode node)
     {
+        // A template that calls itself inside nested actions can outgrow the goroutine stack before it reaches
+        // MaxExecDepth; Go then dies with its fatal stack overflow.
+        GoStackGuard.Enter();
         At(node);
         switch (node.Type)
         {
@@ -514,6 +517,7 @@ internal sealed class GoTemplateExecutor
 
     private GoValue EvalPipeline(GoValue dot, GoTemplateNode? pipe)
     {
+        GoStackGuard.Enter();
         if (pipe is null)
         {
             return GoValue.Invalid;

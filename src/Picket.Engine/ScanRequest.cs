@@ -209,6 +209,12 @@ public sealed class ScanRequest(
     /// </summary>
     public CancellationToken CancellationToken { get; } = cancellationToken;
 
+    /// <summary>
+    /// Gets the log a strict scan writes Gitleaks' debug and trace lines to, or <see langword="null" /> when those
+    /// lines are not written.
+    /// </summary>
+    internal GitleaksLog? Log { get; init; }
+
     private static string RequireFileName(string value)
     {
         ArgumentNullException.ThrowIfNull(value);

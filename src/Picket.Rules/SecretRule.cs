@@ -196,6 +196,17 @@ public sealed class SecretRule(
     public bool Generic { get; } = generic ?? IsGitleaksGenericRuleId(id);
 
     /// <summary>
+    /// Gets a value indicating whether the rule runs only after one of its non-empty keywords matches, even when every
+    /// keyword is empty.
+    /// </summary>
+    /// <remarks>
+    /// Strict Gitleaks compatibility sets this for any rule with keywords. Gitleaks scans a rule with keywords only when
+    /// its Aho-Corasick prefilter reports one of them, and that trie never reports an empty keyword, so
+    /// <c>keywords = [""]</c> never runs (<c>detect/detect.go</c> <c>detect</c>). Native rules ignore empty keywords.
+    /// </remarks>
+    internal bool RequiresKeywordMatch { get; init; }
+
+    /// <summary>
     /// Creates a rule and normalizes optional collection arguments.
     /// </summary>
     /// <param name="id">The stable rule identifier.</param>

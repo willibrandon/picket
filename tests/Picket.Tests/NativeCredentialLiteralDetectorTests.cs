@@ -21,6 +21,15 @@ public sealed class NativeCredentialLiteralDetectorTests
     private static readonly Lazy<CompiledRuleSet> s_strictRules = new(
         static () => CompiledRuleSet.Compile(PicketConfigLoader.LoadBuiltInRulePack(PicketRulePackNames.Strict)));
 
+    private static readonly Lazy<CompiledRuleSet> s_defaultAndStrictRules = new(static () =>
+    {
+        RuleSet defaultRules = PicketConfigLoader.LoadDefaultRuleSet();
+        RuleSet strictRules = PicketConfigLoader.LoadBuiltInRulePack(PicketRulePackNames.Strict);
+        return CompiledRuleSet.Compile(new RuleSet(
+            [.. defaultRules.Rules, .. strictRules.Rules],
+            [.. defaultRules.Allowlists, .. strictRules.Allowlists]));
+    });
+
     /// <summary>
     /// Verifies that the strict pack wires its literal rules to the built-in detectors.
     /// </summary>
@@ -58,6 +67,10 @@ public sealed class NativeCredentialLiteralDetectorTests
     [DataRow("main.go", "var dbPassword string = \"GiWJLp0b\"", "GiWJLp0b")]
     [DataRow("main.go", "password := \"GiWJLp0b\"", "GiWJLp0b")]
     [DataRow("settings.py", "DB_PASSWORD: str = \"GiWJLp0b\"", "GiWJLp0b")]
+    [DataRow("settings.py", "DB_PASSWORD: Union[str, bytes] = \"GiWJLp0b\"", "GiWJLp0b")]
+    [DataRow("db.py", "def connect(host: str, password: str = \"GiWJLp0b\", charset = \"utf8mb4\"):", "GiWJLp0b")]
+    [DataRow("db.ts", "function connect(password: Map<string, string> | string = \"GiWJLp0b\") {}", "GiWJLp0b")]
+    [DataRow("Db.kt", "fun connect(password: String? = \"GiWJLp0b\", cipher: String = \"aes256gcm\") {}", "GiWJLp0b")]
     [DataRow("client.py", "connect(user=\"app\", password=\"GiWJLp0b\")", "GiWJLp0b")]
     [DataRow("client.ts", "const options = { password: 'GiWJLp0b' };", "GiWJLp0b")]
     [DataRow("wp-config.php", "define('DB_PASSWORD', 'GiWJLp0b');", "GiWJLp0b")]
@@ -123,6 +136,11 @@ public sealed class NativeCredentialLiteralDetectorTests
     [DataRow("settings.py", "password = os.environ[\"DB_PASSWORD\"]")]
     [DataRow("settings.py", "password = GiWJLp0b")]
     [DataRow("client.ts", "password: string;")]
+    [DataRow("db.py", "def connect(host: str, password: str, charset = \"utf8mb4\"):")]
+    [DataRow("db.py", "def connect(password: Dict[str, str], charset = \"utf8mb4\"):")]
+    [DataRow("db.ts", "function connect(password: string, cipher = \"aes256gcm\") {}")]
+    [DataRow("db.ts", "constructor(private password: Map<string, string>, cipher = \"aes256gcm\") {}")]
+    [DataRow("Db.kt", "fun connect(password: String, cipher: String = \"aes256gcm\") {}")]
     [DataRow("Docs.cs", "/// pass in an actual property name and value, as in Properties=\"Configuration=Debug\"")]
     [DataRow("Docs.cs", "/// Pass an explicit <see cref=\"IEnvironmentVariableReader\"/> to override.")]
     [DataRow("PostgresErrorCodes.cs", "public const string InvalidPassword = \"28P01\";")]
@@ -320,6 +338,37 @@ public sealed class NativeCredentialLiteralDetectorTests
         Assert.AreEqual("generic-api-key", generic.RuleID);
         Assert.AreEqual(GenericPasswordRuleId, password.RuleID);
         Assert.AreEqual("Xk92mZq4LpRt7", password.Secret);
+    }
+
+    /// <summary>
+    /// Verifies that the strict password rule and the default generated-password rule read an assigned value the same
+    /// way, so a password both rules report gives one finding with the whole value.
+    /// </summary>
+    /// <param name="fileName">The source file name, which selects code or configuration syntax.</param>
+    /// <param name="input">The source text.</param>
+    /// <param name="secret">The expected password.</param>
+    /// <remarks>
+    /// The first row is from the review of https://github.com/willibrandon/picket/pull/70, where the generated-password
+    /// rule ended the value at the comma and both findings were kept. A comma that starts another <c>key=</c> pair still
+    /// ends the value, as in the Redis row.
+    /// </remarks>
+    [TestMethod]
+    [DataRow("prod.env", "DB_PASSWORD=Xk9mQ2pLm4zR7aBq,Wv3", "Xk9mQ2pLm4zR7aBq,Wv3")]
+    [DataRow("redis.yml", "connection: db=0,password=Xk9mQ2pLm4zR7aBq,host=redis-server.local,port=6380", "Xk9mQ2pLm4zR7aBq")]
+    [DataRow("prod.env", "DB_PASSWORD=Xk9mQ2pLm4zR7aBq}Wv3", "Xk9mQ2pLm4zR7aBq}Wv3")]
+    [DataRow("vars.yml", "db: {user: app, password: Xk9mQ2pLm4zR7aBq}", "Xk9mQ2pLm4zR7aBq")]
+    [DataRow("deploy.sh", "PASSWORD=Xk9mQ2pLm4zR7aBq\\nUSER=app", "Xk9mQ2pLm4zR7aBq")]
+    [DataRow("Program.cs", "var password = @\"Xk9mQ2pLm4zR7aBq\";", "Xk9mQ2pLm4zR7aBq")]
+    [DataRow("settings.py", "password = r\"Xk9mQ2pLm4zR7aBq\"", "Xk9mQ2pLm4zR7aBq")]
+    [DataRow("settings.py", "password = SecretStr(\"Xk9mQ2pLm4zR7aBq\")", "Xk9mQ2pLm4zR7aBq")]
+    public void PasswordRulesReportAssignedValueOnce(string fileName, string input, string secret)
+    {
+        IReadOnlyList<Finding> findings = ScanNative(fileName, input, s_defaultAndStrictRules.Value);
+
+        Finding finding = Assert.ContainsSingle(
+            findings,
+            string.Join('\n', findings.Select(static finding => $"{finding.RuleID}: {finding.Secret}")));
+        Assert.AreEqual(secret, finding.Secret);
     }
 
     private static IReadOnlyList<Finding> ScanNative(string fileName, string input, CompiledRuleSet rules)

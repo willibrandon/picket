@@ -1377,6 +1377,174 @@
     ]
   },
   {
+    "Name": "baseline bl-go-bom",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "token.toml",
+      "-b",
+      "bl-go-bom.json",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "baseline bl-go-null",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "token.toml",
+      "-b",
+      "bl-go-null.json",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "baseline bl-go-entropy",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "token.toml",
+      "-b",
+      "bl-go-entropy.json",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "baseline bl-go-bytes",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "token.toml",
+      "-b",
+      "bl-go-bytes.json",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "baseline bl-go-deep",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "token.toml",
+      "-b",
+      "bl-go-deep.json",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "baseline bl-go-bigint",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "token.toml",
+      "-b",
+      "bl-go-bigint.json",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "baseline bl-go-utf8",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "token.toml",
+      "-b",
+      "bl-go-utf8.json",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "baseline bl-go-surrogate",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "token.toml",
+      "-b",
+      "bl-go-surrogate.json",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "baseline bl-go-folded-last",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "token.toml",
+      "-b",
+      "bl-go-folded-last.json",
+      "--redact",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "baseline bl-go-folded-first",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "token.toml",
+      "-b",
+      "bl-go-folded-first.json",
+      "--redact",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
+    "Name": "baseline bl-go-long-s",
+    "Args": [
+      "dir",
+      "secret.txt",
+      "-c",
+      "token.toml",
+      "-b",
+      "bl-go-long-s.json",
+      "--redact",
+      "-f",
+      "json",
+      "-r",
+      "-"
+    ]
+  },
+  {
     "Name": "baseline then enable-rule",
     "Args": [
       "dir",

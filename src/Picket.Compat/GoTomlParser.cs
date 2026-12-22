@@ -377,6 +377,7 @@ internal sealed class GoTomlParser
 
     private GoTomlNode ParseValue(int position, out int rest)
     {
+        GitleaksConfigStackGuard.Enter();
         if (position == _data.Length)
         {
             throw GoTomlException.Parser("expected value, not eof");

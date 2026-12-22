@@ -677,14 +677,17 @@ public sealed partial class CompatibilityConsoleTests
         process.StartInfo.Environment.Remove("GITLEAKS_CONFIG_TOML");
         process.StartInfo.Environment.Remove("PICKET_CONFIG");
         process.StartInfo.Environment.Remove("PICKET_CONFIG_TOML");
+        process.StartInfo.Environment.Remove("NO_COLOR");
         process.Start();
         await process.StandardInput.WriteAsync(standardInput).ConfigureAwait(false);
         await process.StandardInput.FlushAsync().ConfigureAwait(false);
         process.StandardInput.Close();
 
         CancellationToken cancellationToken = TestContext.CancellationToken;
-        string stdout = await process.StandardOutput.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-        string stderr = await process.StandardError.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+        Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
+        Task<string> stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
+        string stdout = await stdoutTask.ConfigureAwait(false);
+        string stderr = await stderrTask.ConfigureAwait(false);
         await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
         return new CliResult(process.ExitCode, stdout, stderr);
     }

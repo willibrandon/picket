@@ -42,4 +42,21 @@ internal sealed class GoRuntimeExitException : Exception
         Console.Error.Flush();
         return new GoRuntimeExitException();
     }
+
+    /// <summary>
+    /// Writes a Go runtime fatal error, which no recover can stop, then ends the process.
+    /// </summary>
+    /// <param name="error">The error, such as <c>stack overflow</c>.</param>
+    /// <remarks>
+    /// A stack overflow first names the goroutine stack limit. Go then prints the stack pointer and bounds and the
+    /// goroutine stacks, which Picket omits (docs/PARITY.md).
+    /// </remarks>
+    internal static GoRuntimeExitException Fatal(string error)
+    {
+        Console.Error.Write(string.Equals(error, "stack overflow", StringComparison.Ordinal)
+            ? "runtime: goroutine stack exceeds 1000000000-byte limit\nfatal error: stack overflow\n"
+            : string.Concat("fatal error: ", error, "\n"));
+        Console.Error.Flush();
+        return new GoRuntimeExitException();
+    }
 }

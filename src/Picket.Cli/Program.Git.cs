@@ -401,13 +401,16 @@ internal static partial class Program
 
         // Strict scans load the baseline where Gitleaks does: after the config and before --enable-rule.
         GitleaksBaseline? strictBaseline = null;
+        GitleaksIgnore? strictGitleaksIgnore = null;
         Action? loadStrictBaseline = nativeMode
             ? null
             : () =>
             {
+                strictGitleaksIgnore = LoadStrictGitleaksIgnore(gitleaksIgnorePath, root, consoleOptions);
                 TryLoadBaseline(baselinePath, baselineComparisonMode, out GitleaksBaseline? loaded, consoleOptions);
                 strictBaseline = loaded;
             };
+        consoleOptions.LogRedactionPercent = redactionPercent;
         if (!TryLoadRules(
             configPath,
             root,
@@ -433,15 +436,39 @@ internal static partial class Program
         }
 
         long timeoutTimestamp = CreateTimeoutTimestamp(timeoutSeconds);
-        GitleaksIgnore gitleaksIgnore = LoadGitleaksIgnore(gitleaksIgnorePath, root);
+        GitleaksIgnore gitleaksIgnore = strictGitleaksIgnore ?? LoadGitleaksIgnore(gitleaksIgnorePath, root);
 
-        // Gitleaks reads --platform after it loads the config, baseline, and ignore file (cmd/git.go runGit).
+        // Gitleaks creates the git command, then reads --platform, after it loads the config, baseline, and ignore file
+        // (cmd/git.go runGit).
+        string gitleaksGitCommand = string.Empty;
+        if (!nativeMode)
+        {
+            if (!staged && !preCommit)
+            {
+                WriteQuotedGitLogOptionsWarning(consoleOptions, logOptions);
+            }
+
+            gitleaksGitCommand = FormatGitleaksGitCommand(root, staged, preCommit, logOptions);
+            CompatibilityConsoleWriter.WriteDebug(consoleOptions, "executing: " + gitleaksGitCommand);
+        }
+
         if (!nativeMode && !staged && !preCommit && !TryValidateGitleaksPlatform(consoleOptions, ref platform))
         {
             return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
         }
 
-        CreateGitLinkContext(root, staged || preCommit, platform, out string scmPlatform, out string remoteUrl);
+        string?[]? gitleaksControlPaths = nativeMode ? null : GetGitleaksControlPaths(configPath, root, baselinePath, strictBaseline);
+        string scmPlatform;
+        string remoteUrl;
+        if (nativeMode)
+        {
+            CreateGitLinkContext(root, staged || preCommit, platform, out scmPlatform, out remoteUrl);
+        }
+        else
+        {
+            CreateGitleaksLinkContext(root, staged || preCommit, platform, consoleOptions, out scmPlatform, out remoteUrl);
+        }
+
         var findings = new List<Finding>();
         List<Finding>? streamedHookFindings = hookContext is null || nativeMode ? null : [];
         SortedDictionary<int, (IReadOnlyList<Finding> Report, IReadOnlyList<Finding> Hook)>?
@@ -470,12 +497,28 @@ internal static partial class Program
                     reportBinaryFiles: nativeMode,
                     skippedArchiveSink: nativeMode
                         ? null
-                        : path => CompatibilityConsoleWriter.WriteSkippedArchive(consoleOptions, maxArchiveDepth, path));
+                        : path => CompatibilityConsoleWriter.WriteSkippedArchive(consoleOptions, maxArchiveDepth, path))
+            {
+                // Gitleaks logs each Git error line and keeps the findings it has (sources/git.go listenForStdErr).
+                ErrorLineSink = nativeMode ? null : line => CompatibilityConsoleWriter.WriteError(consoleOptions, "[git] " + line),
+                ExitSink = nativeMode
+                    ? null
+                    : (gitExitCode, hadGitErrors) => WriteGitleaksGitExit(consoleOptions, gitleaksGitCommand, gitExitCode, hadGitErrors),
+                DiffFileCommitSink = nativeMode || s_gitleaksDebugLog is not { IsTraceEnabled: true }
+                    ? null
+                    : commit => WriteGitleaksAllowedCommit(rules, commit),
+            };
             (commitCount, fragmentCount, timedOut) = ScanGitFragments(
                 sourceOptions,
                 nativeMode ? 1 : GetScanDegree(int.MaxValue, diagnosticsSession),
                 fragment =>
                 {
+                    if (gitleaksControlPaths is not null
+                        && SkipGitleaksControlFragment(fragment, gitleaksControlPaths, consoleOptions.Metrics))
+                    {
+                        return ([], false);
+                    }
+
                     IReadOnlyList<Finding> fragmentFindings = ScanGitFragment(
                         fragment,
                         rules,
@@ -498,8 +541,12 @@ internal static partial class Program
                     }
                     else
                     {
-                        IReadOnlyList<Finding> filteredFragmentFindings =
-                            baseline.Filter(gitleaksIgnore.Filter(fragmentFindings), redactionPercent);
+                        IReadOnlyList<Finding> filteredFragmentFindings = FilterGitleaksFindings(
+                            fragmentFindings,
+                            gitleaksIgnore,
+                            baseline,
+                            redactionPercent,
+                            s_gitleaksDebugLog);
                         IReadOnlyList<Finding> hookFragmentFindings = filteredFragmentFindings;
                         if (redactionPercent > 0)
                         {

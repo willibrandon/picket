@@ -86,7 +86,12 @@ The resulting failures are intermittent and appear far from the cause:
 
 Before the workaround, the linux-x64 `picket` executable had 37 such jumps in 23 methods. They include Scout's regex engines and .NET regex, string, and file I/O code. With fast tail calls disabled the JIT emits a call and a return instead, so the executable has none. JIT builds and Windows and Arm64 Native AOT builds are not affected: the Windows unwinder treats a jump to the method's own entry as an epilog, and Arm64 epilog detection does not depend on branch targets. Those targets keep fast tail calls.
 
-The fix is [dotnet/runtime#135990](https://github.com/dotnet/runtime/pull/135990) on `main` and [dotnet/runtime#139051](https://github.com/dotnet/runtime/pull/139051) in `release/11.0`. It is not in `release/10.0`. Remove the option once Picket builds with a runtime that contains the fix.
+The fix is [dotnet/runtime#135990](https://github.com/dotnet/runtime/pull/135990) on `main` and [dotnet/runtime#139051](https://github.com/dotnet/runtime/pull/139051) in `release/11.0`. No released runtime contains it yet:
+
+- `release/10.0` does not have it. [dotnet/runtime#139710](https://github.com/dotnet/runtime/issues/139710) asks for it to be ported to .NET 10.
+- .NET 11.0.1 does not have it either. #139051 merged after 11.0.1, and the 11.0.1 source still has the old check, so moving Picket to 11.0.1 would not let it drop the option.
+
+The option stays until Picket builds on a runtime release that contains the fix. Then remove it, together with its CI check and convention test.
 
 Measured on a 24-vCPU Linux host with 12 busy loops and 6 concurrent `picket scan` runs over the same repository in each round, 120 scans per build over the same 60 rounds:
 
@@ -96,7 +101,9 @@ Measured on a 24-vCPU Linux host with 12 busy loops and 6 concurrent `picket sca
 | Native AOT with the option | 0 of 120 |
 | JIT | 0 of 120 |
 
-Scanner findings are byte-identical with and without the option. On a quiet machine, scans take 0.5 to 1 percent longer and the executable is 12 KB smaller. CI fails the Native AOT publish when an ILC response file for a Linux or macOS x64 build lacks the option, or when one for any other runtime identifier has it.
+Scanner findings are byte-identical with and without the option. On a quiet machine, scans take 0.5 to 1 percent longer and the executable is 12 KB smaller. Every Native AOT publish checks its ILC response files and fails when a Linux or macOS x64 build lacks the option or any other build has it. The CI and release workflows check their glibc, macOS, and Windows builds, and `scripts/Publish-LinuxMusl.cs` checks the musl builds in both.
+
+ILC is a Native AOT program too, so it can hit the same bug while it compiles Picket, and Picket's option does not change how ILC itself was compiled. The linux-x64 ILC in 10.0.16 has 9 epilogs that end in a jump to the method's own entry. A build that runs ILC on Linux x64 or an Intel Mac can therefore fail now and then. That includes the `linux-x64`, `linux-musl-x64`, and `osx-x64` CI and release jobs, and a `Dockerfile` build on an x64 host. If ILC crashes in such a build, check the log before rerunning it: a `NullReferenceException` or an access violation inside ILC itself points to this bug, not to the change being built. A compile error that ILC reports is a real failure.
 
 ## Native AOT Size Validation
 

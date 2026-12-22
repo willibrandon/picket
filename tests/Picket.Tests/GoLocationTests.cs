@@ -1,4 +1,5 @@
 using Picket.Report;
+using System.Runtime.CompilerServices;
 
 namespace Picket.Tests;
 
@@ -183,4 +184,30 @@ public sealed class GoLocationTests
     }
 
     private static readonly long[] s_footerInstants = [1704067200, 1719792000, 1710054000, 1730613600, 4102444800];
+
+    /// <summary>
+    /// Verifies that a template's <c>*time.Location</c> value is the same pointer for the same location but does not
+    /// keep the location alive, so templates that create a zone on every call do not grow memory without bound.
+    /// </summary>
+    [TestMethod]
+    public void LocationPointerDoesNotKeepLocationAlive()
+    {
+        WeakReference location = CreateLocationPointer();
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.IsFalse(location.IsAlive);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference CreateLocationPointer()
+    {
+        GoLocation location = GoLocation.FixedZone("IST"u8, (5 * 60 * 60) + (30 * 60));
+        GoValue first = SprigTimeType.LocationPointer(location);
+        GoValue second = SprigTimeType.LocationPointer(location);
+        Assert.AreSame(first.Pointer, second.Pointer);
+        return new WeakReference(location);
+    }
 }

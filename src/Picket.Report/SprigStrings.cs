@@ -11,7 +11,7 @@ namespace Picket.Report;
 /// The library functions behind these wrappers are on <see cref="GoStrings" />, <see cref="SprigGoutils" />,
 /// <see cref="SprigXstrings" />, <see cref="SprigSemverVersion" />, and <see cref="SprigUuid" />. Sprig's path
 /// functions map straight to <see cref="GoStringsPath" /> (<c>base</c>, <c>dir</c>, <c>clean</c>, <c>ext</c>,
-/// <c>isAbs</c>) and <see cref="GoStringsFilepath" /> (<c>osBase</c>, <c>osClean</c>, <c>osDir</c>,
+/// <c>isAbs</c>) and <see cref="Picket.Engine.GoStringsFilepath" /> (<c>osBase</c>, <c>osClean</c>, <c>osDir</c>,
 /// <c>osExt</c>, <c>osIsAbs</c>). <c>splitList</c> is <see cref="Split" />; <c>trimall</c> is
 /// <see cref="TrimAll" />.
 /// </para>

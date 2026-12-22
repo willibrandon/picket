@@ -44,8 +44,9 @@ internal sealed class DecodedInput(
 
     internal void AppendSourceMap(int start, int end, int outputStart, List<DecodedSourceMapSegment> destination)
     {
-        foreach (DecodedSourceMapSegment segment in SourceMap)
+        for (int i = FindFirstSourceMapSegmentEndingAfter(start); i < SourceMap.Count; i++)
         {
+            DecodedSourceMapSegment segment = SourceMap[i];
             if (segment.DecodedStart >= end)
             {
                 break;
@@ -77,7 +78,7 @@ internal sealed class DecodedInput(
 
     internal bool TryMapRange(int start, int end, out int originalStart, out int originalEnd)
     {
-        return TryMapRange(start, end, out originalStart, out originalEnd, out _);
+        return TryMapRange(start, end, out originalStart, out originalEnd, out _, computeExact: false);
     }
 
     /// <summary>
@@ -95,12 +96,24 @@ internal sealed class DecodedInput(
     /// <returns><see langword="true" /> when the range maps to original source.</returns>
     internal bool TryMapRange(int start, int end, out int originalStart, out int originalEnd, out bool isExact)
     {
+        return TryMapRange(start, end, out originalStart, out originalEnd, out isExact, computeExact: true);
+    }
+
+    private bool TryMapRange(
+        int start,
+        int end,
+        out int originalStart,
+        out int originalEnd,
+        out bool isExact,
+        bool computeExact)
+    {
         isExact = true;
         originalStart = int.MaxValue;
         originalEnd = 0;
         bool found = false;
-        foreach (DecodedSourceMapSegment segment in SourceMap)
+        for (int i = FindFirstSourceMapSegmentEndingAfter(start); i < SourceMap.Count; i++)
         {
+            DecodedSourceMapSegment segment = SourceMap[i];
             if (segment.DecodedStart >= end)
             {
                 break;
@@ -124,12 +137,37 @@ internal sealed class DecodedInput(
             found = true;
         }
 
-        if (found)
+        if (found && computeExact)
         {
             isExact = CoversAllDecodedText(start, end, originalStart, originalEnd);
         }
 
         return found;
+    }
+
+    /// <summary>
+    /// Returns the index of the first source map segment that ends after a position. The source map lists the text of
+    /// the pass in order, so every earlier segment ends at or before the position and cannot overlap a range that
+    /// starts there.
+    /// </summary>
+    private int FindFirstSourceMapSegmentEndingAfter(int start)
+    {
+        int low = 0;
+        int high = SourceMap.Count;
+        while (low < high)
+        {
+            int middle = low + ((high - low) / 2);
+            if (SourceMap[middle].DecodedEnd <= start)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low;
     }
 
     private bool CoversAllDecodedText(int start, int end, int originalStart, int originalEnd)

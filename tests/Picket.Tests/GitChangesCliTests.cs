@@ -371,8 +371,10 @@ public sealed class GitChangesCliTests
         }
 
         process.Start();
-        string stdout = await process.StandardOutput.ReadToEndAsync(TestContext.CancellationToken).ConfigureAwait(false);
-        string stderr = await process.StandardError.ReadToEndAsync(TestContext.CancellationToken).ConfigureAwait(false);
+        Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync(TestContext.CancellationToken);
+        Task<string> stderrTask = process.StandardError.ReadToEndAsync(TestContext.CancellationToken);
+        string stdout = await stdoutTask.ConfigureAwait(false);
+        string stderr = await stderrTask.ConfigureAwait(false);
         await process.WaitForExitAsync(TestContext.CancellationToken).ConfigureAwait(false);
         if (process.ExitCode != 0)
         {
@@ -402,8 +404,10 @@ public sealed class GitChangesCliTests
         process.StartInfo.Environment.Remove("PICKET_CONFIG");
         process.StartInfo.Environment.Remove("PICKET_CONFIG_TOML");
         process.Start();
-        string stdout = await process.StandardOutput.ReadToEndAsync(TestContext.CancellationToken).ConfigureAwait(false);
-        string stderr = await process.StandardError.ReadToEndAsync(TestContext.CancellationToken).ConfigureAwait(false);
+        Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync(TestContext.CancellationToken);
+        Task<string> stderrTask = process.StandardError.ReadToEndAsync(TestContext.CancellationToken);
+        string stdout = await stdoutTask.ConfigureAwait(false);
+        string stderr = await stderrTask.ConfigureAwait(false);
         await process.WaitForExitAsync(TestContext.CancellationToken).ConfigureAwait(false);
         return new CliResult(process.ExitCode, stdout, stderr);
     }

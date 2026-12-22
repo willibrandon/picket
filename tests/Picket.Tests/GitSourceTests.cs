@@ -600,6 +600,76 @@ public sealed class GitSourceTests
         Assert.IsTrue(fragments[0].Input.Span.SequenceEqual("token-without-newline"u8));
     }
 
+    /// <summary>
+    /// Verifies that commit messages are built as go-gitdiff's <c>PatchHeader.Message</c> builds them for Gitleaks
+    /// 8.30.1: title lines joined with spaces, the title's indent removed from body lines, trailing white space
+    /// trimmed, and runs of blank lines collapsed.
+    /// </summary>
+    /// <param name="message">The commit message as committed with <c>--cleanup=verbatim</c>.</param>
+    /// <param name="expected">The message Gitleaks reports.</param>
+    [TestMethod]
+    [DataRow("title only", "title only", DisplayName = "title")]
+    [DataRow("first commit\nwith body", "first commit with body", DisplayName = "title-lines")]
+    [DataRow("multi\npara\ntitle\n\nb1\nb2\n\nb3", "multi para title\n\nb1\nb2\n\nb3", DisplayName = "paragraphs")]
+    [DataRow("title\n\nbody line1\n\n\n\nbody line 3   \ntrailing", "title\n\nbody line1\n\nbody line 3\ntrailing", DisplayName = "blank-runs")]
+    [DataRow("  indented title\n  next\n\n    body indented more\n  less\nnone", "indented title next\n\n  body indented more\nless\n    none", DisplayName = "indent")]
+    [DataRow("caf\u00e9 \u00a0nbsp title\u00a0\n\nbody\u00a0", "caf\u00e9 \u00a0nbsp title\n\nbody", DisplayName = "unicode-space")]
+    [DataRow("---\nnot appendix\n\n---\nafter", "--- not appendix\n\n---\nafter", DisplayName = "dashes")]
+    [DataRow("crlf title\r\nsecond\r\n\r\nbody\r\n", "crlf title second\n\nbody", DisplayName = "crlf")]
+    [DataRow("t\n\n\n\n", "t", DisplayName = "trailing-blanks")]
+    public void ParsePatchBuildsCommitMessageAsGitleaksDoes(string message, string expected)
+    {
+        GitPatchFragment fragment = ParseSingleCommitPatch(message, out int commitCount);
+
+        Assert.AreEqual(1, commitCount);
+        Assert.AreEqual(expected, fragment.Message);
+        Assert.AreEqual("1111111111111111111111111111111111111111", fragment.Commit);
+    }
+
+    /// <summary>
+    /// Verifies that a commit whose header has a line of 64 KiB or more, which go-gitdiff's scanner cannot read, is
+    /// reported without a commit, author, date, or message, and is not counted, as in Gitleaks 8.30.1.
+    /// </summary>
+    /// <param name="bodyLength">The length of the message line, before git's four-space indent.</param>
+    /// <param name="readable">A value indicating whether Gitleaks reads the header.</param>
+    [TestMethod]
+    [DataRow(65531, true, DisplayName = "65535-byte line")]
+    [DataRow(65532, false, DisplayName = "65536-byte line")]
+    public void ParsePatchDropsCommitHeaderWithLineTooLongForGitleaks(int bodyLength, bool readable)
+    {
+        GitPatchFragment fragment = ParseSingleCommitPatch("title\n\n" + new string('x', bodyLength), out int commitCount);
+
+        Assert.AreEqual(readable ? 1 : 0, commitCount);
+        Assert.AreEqual(readable ? "1111111111111111111111111111111111111111" : string.Empty, fragment.Commit);
+        Assert.AreEqual(readable ? "Picket Test" : string.Empty, fragment.Author);
+        Assert.AreEqual(readable ? "picket@example.com" : string.Empty, fragment.Email);
+        Assert.AreEqual(readable ? "2026-12-22T11:02:48Z" : string.Empty, fragment.Date);
+        Assert.AreEqual(readable ? 7 + bodyLength : 0, fragment.Message.Length);
+    }
+
+    private static GitPatchFragment ParseSingleCommitPatch(string message, out int commitCount)
+    {
+        // git log prints each message line, blank ones included, after a four-space indent.
+        var patch = new StringBuilder();
+        patch.Append("commit 1111111111111111111111111111111111111111\n");
+        patch.Append("Author: Picket Test <picket@example.com>\n");
+        patch.Append("Date:   2026-12-22T11:02:48+00:00\n\n");
+        foreach (string line in message.Split('\n'))
+        {
+            patch.Append("    ").Append(line).Append('\n');
+        }
+
+        patch.Append("\ndiff --git a/secret.txt b/secret.txt\nnew file mode 100644\n--- /dev/null\n+++ b/secret.txt\n");
+        patch.Append("@@ -0,0 +1 @@\n+token-12345\n");
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(patch.ToString()), writable: false);
+        var fragments = new List<GitPatchFragment>();
+
+        commitCount = GitSource.ParsePatch(stream, new GitScanOptions("."), fragments.Add);
+
+        Assert.HasCount(1, fragments);
+        return fragments[0];
+    }
+
     private static async Task InitializeGitRepositoryAsync(string root)
     {
         await RunGitCommandAsync(root, "init").ConfigureAwait(false);
@@ -624,8 +694,10 @@ public sealed class GitSourceTests
         }
 
         process.Start();
-        string stdout = await process.StandardOutput.ReadToEndAsync().ConfigureAwait(false);
-        string stderr = await process.StandardError.ReadToEndAsync().ConfigureAwait(false);
+        Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync();
+        Task<string> stderrTask = process.StandardError.ReadToEndAsync();
+        string stdout = await stdoutTask.ConfigureAwait(false);
+        string stderr = await stderrTask.ConfigureAwait(false);
         await process.WaitForExitAsync().ConfigureAwait(false);
         if (process.ExitCode != 0)
         {

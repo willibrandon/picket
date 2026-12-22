@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Picket.Report;
 
 /// <summary>
@@ -6,8 +8,7 @@ namespace Picket.Report;
 /// </summary>
 internal static class SprigTimeType
 {
-    private static readonly Dictionary<GoLocation, GoValue> s_locationPointers = new(ReferenceEqualityComparer.Instance);
-    private static readonly Lock s_gate = new();
+    private static readonly ConditionalWeakTable<GoLocation, StrongBox<GoValue>> s_locationPointers = [];
 
     static SprigTimeType()
     {
@@ -139,20 +140,14 @@ internal static class SprigTimeType
 
     /// <summary>
     /// Gets the one *time.Location value for a location, so pointer
-    /// comparisons behave as in Go.
+    /// comparisons behave as in Go. The pointer lives only as long as the
+    /// location, as a Go pointer does.
     /// </summary>
     public static GoValue LocationPointer(GoLocation location)
     {
-        lock (s_gate)
-        {
-            if (!s_locationPointers.TryGetValue(location, out GoValue pointer))
-            {
-                pointer = GoValue.PointerTo(GoValue.FromOpaque(LocationType, location));
-                s_locationPointers.Add(location, pointer);
-            }
-
-            return pointer;
-        }
+        return s_locationPointers.GetValue(
+            location,
+            static location => new StrongBox<GoValue>(GoValue.PointerTo(GoValue.FromOpaque(LocationType, location)))).Value;
     }
 
     private static GoLocation? LocationOrNull(GoValue pointer)

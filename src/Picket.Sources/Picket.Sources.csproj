@@ -15,4 +15,8 @@
     <PackageReference Include="System.IO.Hashing" />
     <PackageReference Include="ZstdNet" IncludeAssets="native" />
   </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Picket.Engine\Picket.Engine.csproj" />
+  </ItemGroup>
 </Project>

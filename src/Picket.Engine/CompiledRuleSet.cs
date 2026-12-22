@@ -346,6 +346,11 @@ public sealed class CompiledRuleSet(RuleSet rules)
             AppendValue(builder, rule.Generic ? "generic" : "specific");
             AppendValue(builder, rule.PathPattern);
             AppendValues(builder, rule.Keywords);
+            if (rule.RequiresKeywordMatch)
+            {
+                AppendValue(builder, "keyword-required");
+            }
+
             AppendValues(builder, rule.Tags);
             AppendValue(builder, rule.SkipReport ? "true" : "false");
             AppendValue(builder, rule.Severity);

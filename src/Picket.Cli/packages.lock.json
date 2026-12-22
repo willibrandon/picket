@@ -60,6 +60,7 @@
       "picket.sources": {
         "type": "Project",
         "dependencies": {
+          "Picket.Engine": "[0.2.12, )",
           "Scout.IO.Globbing": "[0.4.8, )",
           "Scout.IO.Ignore": "[0.4.8, )",
           "System.IO.Hashing": "[10.0.16, )",

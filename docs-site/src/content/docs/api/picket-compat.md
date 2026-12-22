@@ -17,6 +17,8 @@ Generated from XML documentation for `Picket.Compat`.
 - [GitleaksConfigLoader](#gitleaksconfigloader) - Loads Gitleaks-compatible rule configuration.
 - [GitleaksConfigLogEntry](#gitleaksconfiglogentry) - Describes a log line Gitleaks writes while it loads a config.
 - [GitleaksConfigLogLevel](#gitleaksconfigloglevel) - Names the zerolog levels Gitleaks uses while it loads a config.
+- [GitleaksConfigStackGuard](#gitleaksconfigstackguard) - Stops the recursion in config parsing the way Go's goroutine stack limit stops Gitleaks', without overflowing the .NET stack.
+- [GitleaksConfigStackOverflowException](#gitleaksconfigstackoverflowexception) - Signals that reading a config would overflow Gitleaks' goroutine stack, which Go ends with the fatal error stack overflow.
 - [GitleaksConfigWriter](#gitleaksconfigwriter) - Writes resolved Gitleaks-compatible rule sets as deterministic TOML.
 - [GitleaksDurationFormatter](#gitleaksdurationformatter) - Formats elapsed durations using the rounding and display contract used by Gitleaks.
 - [GitleaksFileTypeClassifier](#gitleaksfiletypeclassifier) - Classifies file prefixes using the application MIME boundary from the h2non/filetype version pinned by Gitleaks.
@@ -27,6 +29,7 @@ Generated from XML documentation for `Picket.Compat`.
 - [GitleaksViperConfig](#gitleaksviperconfig) - Gitleaks' config.ViperConfig as viper 1.19 and mapstructure 1.5 decode it from a TOML document.
 - [GitleaksViperConfigError](#gitleaksviperconfigerror) - Why Gitleaks would reject a config, with the exact text of the Go error.
 - [GitleaksViperConfigErrorKind](#gitleaksviperconfigerrorkind) - The Gitleaks step that rejected a config.
+- [GitleaksViperConfigPath](#gitleaksviperconfigpath) - Builds the config search path and its error text as Gitleaks' viper 1.19 does when no config was named, so a scan looks for {source}/.gitleaks.toml.
 - [GitleaksViperConfigReader](#gitleaksviperconfigreader) - Reads a Gitleaks TOML config into exactly as Gitleaks 8.30.1 does, with the exact text of the errors it reports.
 - [GitleaksViperDecoder](#gitleaksviperdecoder) - Decodes viper settings into exactly as viper.Unmarshal does with viper 1.19's default mapstructure 1.5 configuration: weakly typed input and the string-to-duration and comma-split hooks.
 - [GitleaksViperExtend](#gitleaksviperextend) - Gitleaks' config.Extend as mapstructure decodes it.
@@ -38,6 +41,7 @@ Generated from XML documentation for `Picket.Compat`.
 - [GitleaksViperSettings](#gitleaksvipersettings) - Reproduces what viper 1.19 does to a decoded TOML document between ReadConfig and Unmarshal in Gitleaks: lowercasing keys, then rebuilding the tree with AllSettings.
 - [GitleaksViperText](#gitleaksvipertext) - Go string operations that viper and mapstructure apply to config keys and error text.
 - [GitleaksViperValueFormatter](#gitleaksvipervalueformatter) - Formats decoded TOML values the way Go's fmt and reflect print them in mapstructure errors.
+- [GoEnvironment](#goenvironment) - Reads environment variables and command-line arguments as the bytes Go's os package returns.
 - [GoTomlArray](#gotomlarray) - A TOML array or array of tables: the []interface{} go-toml v2 decodes one to.
 - [GoTomlDateTime](#gotomldatetime) - A TOML offset date-time, as the Go time.Time that go-toml v2 decodes it to.
 - [GoTomlDocumentBuilder](#gotomldocumentbuilder) - Builds the map[string]interface{} tree go-toml v2.2.3's decoder builds, one expression at a time.
@@ -82,6 +86,7 @@ Represents a Gitleaks-compatible baseline report used to suppress existing findi
 - `IsNew(Finding finding, int redactionPercent)` - Returns a value indicating whether a finding is new relative to this baseline.
 - `Load(string path)` - Loads a Gitleaks JSON report from disk as a baseline.
 - `Load(string path, GitleaksBaselineComparisonMode comparisonMode)` - Loads a Gitleaks JSON report from disk as a baseline.
+- `Load(string path, GitleaksBaselineComparisonMode comparisonMode, bool allowByteOrderMark)` - Loads a Gitleaks JSON report from disk as a baseline.
 
 ### Properties
 
@@ -159,8 +164,31 @@ Names the zerolog levels Gitleaks uses while it loads a config.
 
 ### Fields
 
+- `Debug` - A DBG line.
 - `Fatal` - A FTL line, after which Gitleaks exits with code 1.
 - `Warn` - A WRN line.
+
+## GitleaksConfigStackGuard
+
+`Picket.Compat.GitleaksConfigStackGuard`
+
+Stops the recursion in config parsing the way Go's goroutine stack limit stops Gitleaks', without overflowing the .NET stack.
+
+### Methods
+
+- `Enter()` - Throws when the current thread has too little stack left to recurse. The loader gets its stack-overflow result first, through , so it need not wait for the exception to unwind every level.
+
+## GitleaksConfigStackOverflowException
+
+`Picket.Compat.GitleaksConfigStackOverflowException`
+
+Signals that reading a config would overflow Gitleaks' goroutine stack, which Go ends with the fatal error stack overflow.
+
+### Constructors
+
+- `GitleaksConfigStackOverflowException()` - Creates an exception.
+- `GitleaksConfigStackOverflowException(string message)` - Creates an exception with a message.
+- `GitleaksConfigStackOverflowException(string message, Exception innerException)` - Creates an exception that wraps another.
 
 ## GitleaksConfigWriter
 
@@ -190,7 +218,9 @@ Classifies file prefixes using the application MIME boundary from the h2non/file
 
 ### Methods
 
+- `GetOfficeOpenXmlType(ReadOnlySpan<byte>)` - Ports msooxml (matchers/document.go): reads the subdirectory of the first, third, or fourth ZIP entry.
 - `IsApplication(ReadOnlySpan<byte> input)` - Determines whether the input matches a file type whose top-level MIME type is application.
+- `TryGetApplicationMimeType(ReadOnlySpan<byte> input, out string mimeType)` - Returns the MIME value that filetype.Match reports for input whose top-level MIME type is application, as Gitleaks logs it when it skips a binary file (sources/file.go).
 
 ## GitleaksIgnore
 
@@ -204,11 +234,13 @@ Represents Gitleaks-compatible fingerprint ignore entries.
 
 ### Methods
 
+- `AddGitleaksEntries(HashSet<string> fingerprints, byte[] content, Action<string> invalidEntrySink)` - Adds the entries of a .gitleaksignore file as Gitleaks' AddGitleaksIgnore reads them (detect/detect.go): each line is trimmed, blank and # lines are skipped, and the path part of a three- or four-part entry gets forward slashes. Any other entry is kept as written and reported.
 - `Filter(IReadOnlyList<Finding> findings)` - Returns findings not suppressed by this ignore set.
 - `FromLines(IEnumerable<string> lines)` - Parses ignore entries from lines using Gitleaks-compatible rules.
 - `IsIgnored(Finding finding)` - Returns a value indicating whether a finding is suppressed.
 - `Load(string path)` - Loads ignore entries from a .gitleaksignore file.
 - `LoadExisting(IEnumerable<string> paths)` - Loads ignore entries from every existing file path in order.
+- `TryGetIgnoringFingerprint(Finding finding, out string fingerprint, out bool isGlobal)` - Returns whether an entry ignores a finding, and which entry, as Gitleaks' AddFinding checks: the global fingerprint first, then the commit fingerprint of a git finding.
 
 ### Properties
 
@@ -225,6 +257,7 @@ Loads a config for a strict Gitleaks-compatible scan as Gitleaks 8.30.1 does: in
 
 - `Extend(TranslatedConfig, TranslatedConfig, GitleaksViperExtend, string, TranslateState)` - Ports Config.extend: base rules are merged under the current config's values.
 - `Load(string configFlagValue, string source)` - Loads the config Gitleaks would use for a scan of .
+- `Load(string configFlagValue, string source, int maxStackSize)` - Loads the config Gitleaks would use for a scan of on a thread with the given stack size.
 - `MustCompile(string)` - Checks a pattern as regexp.MustCompile does, returning its capture count.
 - `Translate(GitleaksViperConfig, string, TranslateState)` - Ports ViperConfig.Translate, including extendDefault, extendPath, and validation.
 - `TryParseAllowlist(GitleaksViperRuleAllowlist, out SecretAllowlist, out string)` - Ports ViperConfig.parseAllowlist and Allowlist.Validate.
@@ -241,8 +274,10 @@ The outcome of loading a config as Gitleaks 8.30.1 does.
 
 - `Fatal` - Gets the fatal log line that ends the run, when loading failed with an error.
 - `Panic` - Gets the Go panic value text, such as a regexp.MustCompile failure, when loading panicked.
-- `ReportRules` - Gets the warnings Gitleaks writes while loading, in order.
+- `ReportRules` - Gets the rules Gitleaks reports in SARIF output, in GetOrderedRules order and including repeated IDs.
 - `RuleSet` - Gets the rules when the config loaded.
+- `StackOverflow` - Gets a value indicating whether reading the config would overflow Gitleaks' goroutine stack, which ends Gitleaks with Go's fatal error stack overflow.
+- `Warnings` - Gets the warnings Gitleaks writes while loading, in order.
 
 ## GitleaksTranslatedRule
 
@@ -312,6 +347,20 @@ The Gitleaks step that rejected a config.
 - `Decode` - viper.Unmarshal failed: mapstructure could not decode a value.
 - `Panic` - viper.Unmarshal would panic; Gitleaks would crash instead of reporting an error.
 - `Parse` - viper.ReadConfig failed: go-toml rejected the document.
+
+## GitleaksViperConfigPath
+
+`Picket.Compat.GitleaksViperConfigPath`
+
+Builds the config search path and its error text as Gitleaks' viper 1.19 does when no config was named, so a scan looks for {source}/.gitleaks.toml.
+
+### Methods
+
+- `AbsPathify(string path)` - Returns the directory viper searches for a source, as absPathify does.
+- `ExpandEnvironment(string value)` - Replaces $var and ${var} as Go's os.ExpandEnv does.
+- `GetWorkingDirectory()` - Returns the working directory as Go's os.Getwd does on Unix.
+- `Join(string first, string second)` - Joins two path elements as Go's filepath.Join does, cleaning the result.
+- `NotFoundError(string searchPath)` - Returns viper's error when no config file is in the search path.
 
 ## GitleaksViperConfigReader
 
@@ -444,6 +493,7 @@ Reproduces what viper 1.19 does to a decoded TOML document between ReadConfig an
 ### Methods
 
 - `AllSettings(GoTomlTable config, string configFlagValue)` - Builds the map viper's AllSettings returns for a lowercased document, which is what Gitleaks decodes.
+- `FlattenAndMerge(List<string>, HashSet<string>, HashSet<int>, GoTomlTable, List<char>)` - Ports viper's flattenAndMergeMap, building each dotted key in one shared buffer.
 - `Insensitivise(GoTomlTable table)` - Returns a copy of a document with keys lowercased as viper's insensitiviseMap leaves them.
 
 ### Fields
@@ -477,6 +527,17 @@ Formats decoded TOML values the way Go's fmt and reflect print them in mapstruct
 - `Format(object value)` - Formats a value as Go's %v verb does.
 - `KindName(object value)` - Returns the Go reflect.Kind name of a value's dynamic type.
 - `TypeName(object value)` - Returns the Go type name reflect.Type.String gives a value's dynamic type.
+
+## GoEnvironment
+
+`Picket.Compat.GoEnvironment`
+
+Reads environment variables and command-line arguments as the bytes Go's os package returns.
+
+### Methods
+
+- `GetBytes(string name)` - Returns the bytes of an environment variable, or when it is not set.
+- `GetCommandLineArgs(string[] args)` - Returns the process arguments with each byte that is not valid UTF-8 kept as a escape, as Go's os.Args keeps it.
 
 ## GoTomlArray
 

@@ -518,16 +518,19 @@ internal static partial class Program
         // Strict scans load the baseline where Gitleaks does: after the config and before --enable-rule. Gitleaks'
         // dir timer starts before Detector loads the baseline, so the load time is added back when the timer restarts.
         GitleaksBaseline? strictBaseline = null;
+        GitleaksIgnore? strictGitleaksIgnore = null;
         long strictBaselineTicks = 0;
         Action? loadStrictBaseline = nativeMode
             ? null
             : () =>
             {
                 long baselineStart = Stopwatch.GetTimestamp();
+                strictGitleaksIgnore = LoadStrictGitleaksIgnore(gitleaksIgnorePath, root, consoleOptions);
                 TryLoadBaseline(baselinePath, baselineComparisonMode, out GitleaksBaseline? loaded, consoleOptions);
                 strictBaseline = loaded;
                 strictBaselineTicks = Stopwatch.GetTimestamp() - baselineStart;
             };
+        consoleOptions.LogRedactionPercent = redactionPercent;
         if (!TryLoadRules(
             configPath,
             root,
@@ -647,7 +650,11 @@ internal static partial class Program
                     : path => CompatibilityConsoleWriter.WriteSkippedArchive(consoleOptions, maxArchiveDepth, path),
                 skippedLargeFileSink: nativeMode || enumerationMaxTargetBytes is not long maxFileBytes
                     ? null
-                    : (path, length) => CompatibilityConsoleWriter.WriteSkippedLargeFile(consoleOptions, maxFileBytes, path, length));
+                    : (path, length) => CompatibilityConsoleWriter.WriteSkippedLargeFile(consoleOptions, maxFileBytes, path, length))
+            {
+                UseGitleaksTraversal = !nativeMode,
+                Log = nativeMode ? null : consoleOptions.Log,
+            };
             if (!TryEnumerateDirectorySource(directoryScanOptions, out files))
             {
                 return CompleteRun(GetOperationalExitCode(nativeMode), diagnosticsSession);
@@ -693,7 +700,7 @@ internal static partial class Program
             }
         }
 
-        GitleaksIgnore gitleaksIgnore = LoadGitleaksIgnore(gitleaksIgnorePath, root);
+        GitleaksIgnore gitleaksIgnore = strictGitleaksIgnore ?? LoadGitleaksIgnore(gitleaksIgnorePath, root);
         GitleaksBaseline? baseline = strictBaseline;
         if (baseline is null && !TryLoadBaseline(baselinePath, baselineComparisonMode, out baseline))
         {
@@ -748,11 +755,15 @@ internal static partial class Program
 
         using RemoteScanCheckpoint? scanCheckpoint = openedCheckpoint;
 
-        string? baselineDisplayPath = CreateControlFileDisplayPath(root, baselinePath, preserveSourcePath: !nativeMode);
-        string? configDisplayPath = CreateControlFileDisplayPath(
-            root,
-            ResolveConfigControlPath(configPath, root),
-            preserveSourcePath: !nativeMode);
+        string? baselineDisplayPath = CreateControlFileDisplayPath(root, baselinePath);
+        string? configDisplayPath = CreateControlFileDisplayPath(root, ResolveConfigControlPath(configPath, root));
+        if (!nativeMode)
+        {
+            string?[] gitleaksControlPaths = GetGitleaksControlPaths(configPath, root, baselinePath, strictBaseline);
+            configDisplayPath = gitleaksControlPaths[0];
+            baselineDisplayPath = gitleaksControlPaths[1];
+        }
+
         List<string?> reportDisplayPaths = CreateControlFileDisplayPaths(
             root,
             reportPath,
@@ -938,7 +949,7 @@ internal static partial class Program
                         continue;
                     }
 
-                    if (ShouldSkipFileContent(input, nativeMode))
+                    if (ShouldSkipFileContent(input, nativeMode, file.DisplayPath))
                     {
                         IReadOnlyList<Finding> skippedSourceFindings = ApplySourceProvenance(
                             ScanSkippedSourceContent(
@@ -989,6 +1000,7 @@ internal static partial class Program
                         isCancellationRequested: () => IsScanStopped(timeoutTimestamp, cancellationToken),
                         cancellationToken: cancellationToken)
                     {
+                        Log = nativeMode ? null : s_gitleaksDebugLog,
                         EnableNativeDetectors = nativeMode,
                         EnableNativeDecoding = nativeMode,
                         EnableNativePredicates = nativeMode,
@@ -1075,27 +1087,22 @@ internal static partial class Program
             SourceFile file = files[i];
             if (IsControlFile(file, controlDisplayPaths))
             {
+                // DetectContext counts the config's or baseline's bytes before it skips the file, with a trace line
+                // that has no fields.
                 metrics.AddBytes(file.Length);
+                s_gitleaksDebugLog?.Trace("skipping file: matches config or baseline path");
             }
         }
     }
 
+    /// <summary>
+    /// Returns the file size limit of the directory walk. Gitleaks' walk skips a file larger than
+    /// <c>--max-target-megabytes</c> times 1,000,000 bytes (sources/files.go <c>scanTargets</c>); only its per-fragment
+    /// check compares whole megabytes.
+    /// </summary>
     private static long? GetEnumerationMaxTargetBytes(long? maxTargetBytes, bool nativeMode)
     {
-        if (nativeMode || !maxTargetBytes.HasValue)
-        {
-            return maxTargetBytes;
-        }
-
-        if (maxTargetBytes.Value == 0)
-        {
-            return null;
-        }
-
-        const long GitleaksMegabyteRemainder = 999_999;
-        return maxTargetBytes.Value > long.MaxValue - GitleaksMegabyteRemainder
-            ? long.MaxValue
-            : maxTargetBytes.Value + GitleaksMegabyteRemainder;
+        return !nativeMode && maxTargetBytes == 0 ? null : maxTargetBytes;
     }
 
     private static bool IsScanStopped(long timeoutTimestamp, CancellationToken cancellationToken)

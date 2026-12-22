@@ -76,13 +76,32 @@ internal static partial class Program
         return false;
     }
 
-    static bool ShouldSkipFileContent(ReadOnlySpan<byte> input, bool nativeMode)
+    static bool ShouldSkipFileContent(ReadOnlySpan<byte> input, bool nativeMode, string? logPath = null)
     {
-        return nativeMode
-            ? LooksBinary(input, allowUtf16Bom: true)
-            : input.IsEmpty
-                || GitleaksFileTypeClassifier.IsApplication(
-                    input[..Math.Min(input.Length, Sources.SourceFragmentReader.DefaultBufferSize)]);
+        if (nativeMode)
+        {
+            return LooksBinary(input, allowUtf16Bom: true);
+        }
+
+        if (input.IsEmpty)
+        {
+            return true;
+        }
+
+        if (!GitleaksFileTypeClassifier.TryGetApplicationMimeType(
+            input[..Math.Min(input.Length, Sources.SourceFragmentReader.DefaultBufferSize)],
+            out string mimeType))
+        {
+            return false;
+        }
+
+        // sources/file.go logs the MIME value of each file it skips as binary.
+        if (logPath is not null)
+        {
+            s_gitleaksDebugLog?.Debug("skipping binary file", ("mime_type", mimeType), ("path", logPath));
+        }
+
+        return true;
     }
 
     static bool TryParseMegabytes(string value, out long? bytes)
@@ -1572,15 +1591,42 @@ internal static partial class Program
         [NotNullWhen(true)] out CompiledRuleSet? rules)
     {
         rules = null;
-        GitleaksStrictConfigResult result = GitleaksStrictConfigLoader.Load(configPath, source);
+
+        // initConfig names the regex engine before it reads the config; Picket reproduces Go's stdlib regexp.
+        CompatibilityConsoleWriter.WriteDebug(consoleOptions, "using stdlib regex engine");
+        GitleaksStrictConfigResult result;
+        try
+        {
+            result = GitleaksStrictConfigLoader.Load(configPath, source);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            // Every config Gitleaks reads should map to its own result; report anything else on one line, not as a crash.
+            CompatibilityConsoleWriter.WriteFatal(consoleOptions, "Failed to load config", ("error", ex.Message));
+            return false;
+        }
+
         foreach (GitleaksConfigLogEntry warning in result.Warnings)
         {
-            CompatibilityConsoleWriter.WriteWarning(consoleOptions, warning.Message, [.. warning.Fields]);
+            if (warning.Level == GitleaksConfigLogLevel.Debug)
+            {
+                CompatibilityConsoleWriter.WriteDebug(consoleOptions, warning.Message, [.. warning.Fields]);
+            }
+            else
+            {
+                CompatibilityConsoleWriter.WriteWarning(consoleOptions, warning.Message, [.. warning.Fields]);
+            }
         }
 
         if (result.Panic is not null)
         {
             throw GoRuntimeExitException.Panic(result.Panic);
+        }
+
+        if (result.StackOverflow)
+        {
+            // A config nested deeper than the goroutine stack allows ends Gitleaks with Go's fatal stack overflow.
+            throw GoRuntimeExitException.Fatal("stack overflow");
         }
 
         if (result.Fatal is { } fatal)
@@ -1591,6 +1637,11 @@ internal static partial class Program
 
         RuleSet ruleSet = result.RuleSet!;
         s_gitleaksSarifRules = result.ReportRules;
+
+        // Detector rebuilds the logger without color for --no-color before it logs anything; every line before it,
+        // including the config's warnings and failures above, keeps color (cmd/root.go).
+        consoleOptions.ApplyNoColorToLog();
+        s_gitleaksDebugLog = consoleOptions.DebugLog;
 
         // Detector loads the .gitleaksignore files and the baseline before it applies --enable-rule.
         beforeEnabledRules?.Invoke();

@@ -229,9 +229,12 @@ Sprig v3.3.0; that directory's `README.md` gives the commands.
 Before a release that changes matching, decoding, locations, or the duplicate
 filter, run strict `dir` scans with Picket and the pinned Gitleaks binary over
 public clones and compare every JSON field of every finding, plus exit codes
-and stderr. Build the pinned binary from the pin commit with the release
-version stamped, for example
+and stderr. Build the pinned binary from the pin commit with plain `go build`,
+as Gitleaks' Dockerfile and Makefile do, with the release version stamped:
 `go build -ldflags "-X github.com/zricethezav/gitleaks/v8/version.Version=8.30.1"`.
+Do not use a Gitleaks release archive as the oracle. GoReleaser builds those
+with the `gore2regex` tag, which replaces Go's `regexp` with go-re2;
+[Parity](parity.md#gitleaks-release-archives) lists how that build differs.
 Run both tools from the clone root with `dir . -f json -r <out> --no-banner -l
 error` and no `GITLEAKS_CONFIG` or `GITLEAKS_CONFIG_TOML`.
 

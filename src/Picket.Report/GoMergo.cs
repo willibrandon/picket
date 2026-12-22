@@ -24,7 +24,7 @@ internal static class GoMergo
 
     private static byte[]? DeepMerge(Func<GoValue> read, GoMergoLocation? location, GoValue src, HashSet<(object, GoType)> visited, int depth, bool overwrite)
     {
-        GoStackGuard.Enter(depth);
+        GoStackGuard.Enter();
         if (!src.IsValid)
         {
             return null;

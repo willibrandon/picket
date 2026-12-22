@@ -19,6 +19,7 @@ internal sealed class GoFmt
     private bool _goodArgNum;
     private bool _panicking;
     private bool _erroring;
+    private HashSet<GoMap>? _printingMaps;
 
     private bool _widPresent;
     private bool _precPresent;
@@ -676,6 +677,7 @@ internal sealed class GoFmt
 
     private void PrintValue(GoValue value, int verb, int depth)
     {
+        GoStackGuard.Enter();
         if (depth > 0 && value.IsValid && value.CanInterface)
         {
             _arg = value.ToInterface();
@@ -795,6 +797,30 @@ internal sealed class GoFmt
     }
 
     private void PrintMap(GoValue value, int verb, int depth)
+    {
+        // Go's printValue has no cycle check (fmt/print.go), so a map reached again while it is being printed is
+        // printed again in full, the same way each time, until the goroutine stack overflows. Stopping where the map
+        // is reached again ends with the same fatal error without first filling the stack.
+        GoMap map = value.Map;
+        if (!map.IsNil && !(_printingMaps ??= new HashSet<GoMap>(ReferenceEqualityComparer.Instance)).Add(map))
+        {
+            throw new GoFatalException(GoStackGuard.StackOverflowMessage);
+        }
+
+        try
+        {
+            PrintMapEntries(value, verb, depth);
+        }
+        finally
+        {
+            if (!map.IsNil)
+            {
+                _printingMaps!.Remove(map);
+            }
+        }
+    }
+
+    private void PrintMapEntries(GoValue value, int verb, int depth)
     {
         if (_sharpV)
         {

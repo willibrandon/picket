@@ -96,6 +96,13 @@ public sealed class GoRegexpTests
     [DataRow("(?U)a+?", "aaa", true, "aaa", "[\"aaa\"]")]
     [DataRow("a{2,}?", "aaaa", true, "aa", "[\"aa\"]")]
     [DataRow("<.*?>", "<a><b>", true, "<a>", "[\"<a>\"]")]
+    [DataRow("\\pL([^a])(abc)", "\u00E9xabc", true, "\u00E9xabc", "[\"\\u00e9xabc\" \"x\" \"abc\"]")]
+    [DataRow("\\p{Greek}(.)(abc)", "\u03B1yabc", true, "\u03B1yabc", "[\"\\u03b1yabc\" \"y\" \"abc\"]")]
+    [DataRow("[^\\x{0}-\\x{2f}]([^a])(abc)", "\u00E9xabc", true, "\u00E9xabc", "[\"\\u00e9xabc\" \"x\" \"abc\"]")]
+    [DataRow("(\\x{17F}|\\x{FFFD})", "a\uF7FF", true, "\uF7FF", "[\"\\xff\" \"\\xff\"]")]
+    [DataRow("( |\\x{3A3}|\\x{FFFD})", "\uF7FFa", true, "\uF7FF", "[\"\\xff\" \"\\xff\"]")]
+    [DataRow("[\\x{E9}-\\x{FFFD}]x", "\uF7C3x", true, "\uF7C3x", "[\"\\xc3x\"]")]
+    [DataRow("(\\x{FFFD}|\\x{3C3})([^a])(abc)", "q\uF7FFxabc", true, "\uF7FFxabc", "[\"\\xffxabc\" \"\\xff\" \"x\" \"abc\"]")]
     public void FindMatchesGo(string pattern, string input, bool expectedMatch, string expectedFind, string expectedSubmatch)
     {
         GoRegexp regexp = Compile(pattern);
@@ -146,6 +153,47 @@ public sealed class GoRegexpTests
 
         Assert.AreEqual(expectedAll, FormatList(regexp.FindAllString(bytes, n)));
         Assert.AreEqual(expectedIndexes, FormatIndexes(regexp.FindAllStringSubmatchIndex(bytes, n)));
+    }
+
+    /// <summary>
+    /// Verifies loops over a body that can match empty find what Go finds.
+    /// </summary>
+    /// <remarks>
+    /// Go's loop drops an iteration that returns to it without consuming input, so after an iteration that consumed,
+    /// a loop over <c>a*|b</c> still tries <c>b</c> before it leaves. Expectations are Go 1.24.11's
+    /// <c>FindAllString</c> and <c>FindAllStringSubmatchIndex</c> results.
+    /// </remarks>
+    /// <param name="pattern">The pattern.</param>
+    /// <param name="input">The input.</param>
+    /// <param name="expectedAll">Go's <c>FindAllString</c> result.</param>
+    /// <param name="expectedIndexes">Go's <c>FindAllStringSubmatchIndex</c> result.</param>
+    [TestMethod]
+    [DataRow("(a*|b)*", "aab", "[\"aab\"]", "[[0 3 2 3]]")]
+    [DataRow("(?:a*|b)*", "aab", "[\"aab\"]", "[[0 3]]")]
+    [DataRow("((a*)|b)*", "aab", "[\"aab\"]", "[[0 3 2 3 0 2]]")]
+    [DataRow("(a*|b)+", "aab", "[\"aab\"]", "[[0 3 2 3]]")]
+    [DataRow("(?:[a-z]*|[0-9])+", "ab12", "[\"ab12\"]", "[[0 4]]")]
+    [DataRow("(?:b||a)*", "ba", "[\"ba\"]", "[[0 2]]")]
+    [DataRow("(a?|b)*", "ab", "[\"ab\"]", "[[0 2 1 2]]")]
+    [DataRow("(?:a?|b){2,}", "aab", "[\"aab\"]", "[[0 3]]")]
+    [DataRow("x(a*|b)*", "xaab", "[\"xaab\"]", "[[0 4 3 4]]")]
+    [DataRow("(?:(b*)|a)+?b", "ab", "[\"ab\"]", "[[0 2 -1 -1]]")]
+    [DataRow("((b*)|(a*)){2,}?$", "bba", "[\"bba\"]", "[[0 3 2 3 0 2 2 3]]")]
+    [DataRow("(?:(b*)|a+)*?$", "aa", "[\"aa\"]", "[[0 2 -1 -1]]")]
+    [DataRow("((b*)|\u212A)*?a", "kax\u212Aa", "[\"a\" \"\\u212aa\"]", "[[1 2 -1 -1 -1 -1] [3 7 3 6 -1 -1]]")]
+    [DataRow("(a*)*", "b", "[\"\" \"\"]", "[[0 0 0 0] [1 1 1 1]]")]
+    [DataRow("(?:a*|b){2,}c", "aabc", "[\"aabc\"]", "[[0 4]]")]
+    [DataRow("(a*|b)*?c", "aabc", "[\"aabc\"]", "[[0 4 2 3]]")]
+    [DataRow("(?:x(a*|b))*", "xaxbxa", "[\"xax\" \"xa\"]", "[[0 3 3 3] [4 6 5 6]]")]
+    [DataRow("(a*|b){0,3}", "aabb", "[\"aa\" \"\" \"\"]", "[[0 2 2 2] [3 3 3 3] [4 4 4 4]]")]
+    [DataRow("(a??|b)+?c", "abc", "[\"abc\"]", "[[0 3 1 2]]")]
+    public void FindAllMatchesGoForLoopsOverEmptyBodies(string pattern, string input, string expectedAll, string expectedIndexes)
+    {
+        GoRegexp regexp = Compile(pattern);
+        byte[] bytes = GitleaksText.GetBytes(Text(input));
+
+        Assert.AreEqual(expectedAll, FormatList(regexp.FindAllString(bytes, -1)));
+        Assert.AreEqual(expectedIndexes, FormatIndexes(regexp.FindAllStringSubmatchIndex(bytes, -1)));
     }
 
     /// <summary>
@@ -283,6 +331,39 @@ public sealed class GoRegexpTests
         Assert.AreEqual("[[0 2 0 2 -1 -1]]", FormatIndexes([regexp.FindStringSubmatchIndex(input)!]));
         Assert.AreEqual("[[0 2] [2 4]]", FormatIndexes(regexp.FindAllStringIndex(input, -1)));
         Assert.IsNull(regexp.FindStringIndex([]));
+    }
+
+    /// <summary>
+    /// Verifies the deepest pattern Go accepts compiles and matches on a 1 MB stack, the main thread's default on
+    /// Windows.
+    /// </summary>
+    /// <remarks>
+    /// Scout 0.6.1's parser recurses once per group and overflowed a 1 MB stack at about 980 nested groups.
+    /// </remarks>
+    [TestMethod]
+    public void CompileHandlesGoNestingLimitOnSmallStack()
+    {
+        string pattern = new string('(', 999) + "a" + new string(')', 999);
+        int[]? indexes = null;
+        Exception? failure = null;
+        var thread = new Thread(
+            () =>
+            {
+                try
+                {
+                    indexes = Compile(pattern).FindStringIndex("xa"u8);
+                }
+                catch (Exception exception)
+                {
+                    failure = exception;
+                }
+            },
+            1 << 20);
+        thread.Start();
+        thread.Join();
+
+        Assert.IsNull(failure);
+        Assert.AreEqual("[[1 2]]", FormatIndexes([indexes!]));
     }
 
     /// <summary>

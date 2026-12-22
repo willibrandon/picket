@@ -24,6 +24,7 @@ internal sealed class GoRegexp
     private static readonly SearchValues<byte> s_specialBytes = SearchValues.Create(@"\.+*?()|[]{}^$"u8);
 
     private readonly ByteRegex _regex;
+    private readonly GoRegexpGroupMap? _groupMap;
     private readonly byte[] _expression;
     private readonly string[] _subexpNames;
     private readonly byte[][] _subexpNameBytes;
@@ -31,6 +32,7 @@ internal sealed class GoRegexp
     private GoRegexp(ByteRegex regex, byte[] expression, string[] subexpNames)
     {
         _regex = regex;
+        _groupMap = GitleaksRegexCompiler.GetGroupMap(regex);
         _expression = expression;
         _subexpNames = subexpNames;
         _subexpNameBytes = new byte[subexpNames.Length][];
@@ -418,10 +420,10 @@ internal sealed class GoRegexp
 
         var result = new int[2 * _subexpNames.Length];
         result.AsSpan().Fill(-1);
-        int count = Math.Min(groups.GroupCount, _subexpNames.Length);
+        int count = Math.Min(GoRegexpGroupMap.GetGroupCount(_groupMap, groups), _subexpNames.Length);
         for (int i = 0; i < count; i++)
         {
-            ByteRegexMatch? group = groups.GetGroup(i);
+            ByteRegexMatch? group = GoRegexpGroupMap.GetGroup(_groupMap, groups, i);
             if (group.HasValue)
             {
                 result[2 * i] = group.Value.Start;

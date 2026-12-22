@@ -174,7 +174,7 @@ internal static partial class Program
             return [];
         }
 
-        if (ShouldSkipFileContent(input, nativeMode))
+        if (ShouldSkipFileContent(input, nativeMode, file.DisplayPath))
         {
             return ScanSkippedSourceContent(
                 file,
@@ -213,6 +213,7 @@ internal static partial class Program
             isCancellationRequested: () => IsScanStopped(timeoutTimestamp, cancellationToken),
             cancellationToken: cancellationToken)
         {
+            Log = nativeMode ? null : s_gitleaksDebugLog,
             EnableNativeDetectors = nativeMode,
             EnableNativeDecoding = nativeMode,
             EnableNativePredicates = nativeMode,

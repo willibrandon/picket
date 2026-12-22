@@ -61,9 +61,8 @@ Generated from XML documentation for `Picket.Report`.
 - [GoShopspringDecimal](#goshopspringdecimal) - A decimal Coefficient * 10^Exponent with the arithmetic of github.com/shopspring/decimal v1.4.0 that Sprig's addf, subf, mulf, and divf use, so results and panics match Go exactly.
 - [GoShopspringDecimalPanicException](#goshopspringdecimalpanicexception) - A panic raised by , carrying the text of the panic value that github.com/shopspring/decimal v1.4.0 raises, such as decimal division by 0.
 - [GoSlice](#goslice) - Holds a Go slice or array: a window over a shared backing array.
-- [GoStackGuard](#gostackguard) - Stops runaway recursion the way Go's stack limit does, without overflowing the .NET stack.
+- [GoStackGuard](#gostackguard) - Stops runaway recursion the way Go's goroutine stack limit does, without overflowing the .NET stack. Templates execute on a thread whose stack holds about as many nested values as a goroutine stack does, so recursion stops when that stack is nearly exhausted rather than at a fixed depth.
 - [GoStrings](#gostrings) - Functions from Go 1.24's strings package that Sprig template functions map to or call.
-- [GoStringsFilepath](#gostringsfilepath) - Functions from Go 1.24's path/filepath package, which Sprig exposes as osBase, osClean, osDir, osExt, and osIsAbs.
 - [GoStringsPath](#gostringspath) - Functions from Go 1.24's path package, which Sprig exposes as base, dir, clean, ext, and isAbs.
 - [GoStruct](#gostruct) - Holds the field values of a Go struct value.
 - [GoStructField](#gostructfield) - Describes one field of a Go struct type.
@@ -199,6 +198,7 @@ Applies Gitleaks-compatible finding redaction before reports are written.
 - `Redact(Finding finding, int redactionPercent, bool requirePartialMask)` - Redacts a finding secret using the supplied percentage.
 - `Redact(IReadOnlyList<Finding> findings, int redactionPercent)` - Redacts secrets in each finding using the supplied percentage.
 - `Redact(IReadOnlyList<Finding> findings, int redactionPercent, bool requirePartialMask)` - Redacts secrets in each finding using the supplied percentage.
+- `RedactSecret(string secret, int redactionPercent)` - Redacts one secret value as Gitleaks redacts a finding's secret.
 
 ## GitleaksJsonReportWriter
 
@@ -272,6 +272,7 @@ Writes Gitleaks --report-format template reports with a port of Go's text/templa
 ### Methods
 
 - `Execute(IReadOnlyList<Finding> findings)` - Executes the template over findings.
+- `Execute(IReadOnlyList<Finding> findings, int maxStackSize)` - Executes the template over findings on a thread with the given stack size.
 - `TryCreate(byte[] templateText, out GitleaksTemplateReportWriter writer, out string error)` - Parses template text as Gitleaks' NewTemplateReporter does.
 - `Write(IReadOnlyList<Finding> findings, string templateText)` - Parses and executes a template, throwing on failure.
 
@@ -981,15 +982,15 @@ Holds a Go slice or array: a window over a shared backing array.
 
 `Picket.Report.GoStackGuard`
 
-Stops runaway recursion the way Go's stack limit does, without overflowing the .NET stack.
+Stops runaway recursion the way Go's goroutine stack limit does, without overflowing the .NET stack. Templates execute on a thread whose stack holds about as many nested values as a goroutine stack does, so recursion stops when that stack is nearly exhausted rather than at a fixed depth.
 
 ### Methods
 
-- `Enter(int)` - Throws when the depth exceeds the limit.
+- `Enter()` - Throws with Go's stack overflow message when the current thread has too little stack left to recurse. The template writer gets its fatal result first, through , so it need not wait for the exception to unwind every level.
 
 ### Fields
 
-- `MaxDepth` - The recursion depth treated as Go's stack overflow.
+- `StackOverflowMessage` - Go's fatal error text for a goroutine that outgrows its stack.
 
 ## GoStrings
 
@@ -1039,30 +1040,6 @@ Replaces the first non-overlapping instances of as Go's strings.Replace does; an
 ### Fields
 
 - `GoMaxAlloc` - The largest allocation Go's runtime accepts on 64-bit platforms (runtime.maxAlloc).
-
-## GoStringsFilepath
-
-`Picket.Report.GoStringsFilepath`
-
-Functions from Go 1.24's path/filepath package, which Sprig exposes as osBase, osClean, osDir, osExt, and osIsAbs.
-
-### Methods
-
-- `Base(ReadOnlySpan<byte> path)` - Returns the last element of a path as Go's filepath.Base does on this OS.
-- `Base(ReadOnlySpan<byte> path, bool windows)` - Returns the last element of a path as Go's filepath.Base does.
-- `Clean(ReadOnlySpan<byte> path)` - Returns the cleaned path as Go's filepath.Clean does on this OS.
-- `Clean(ReadOnlySpan<byte> path, bool windows)` - Returns the shortest equivalent path as Go's filepath.Clean does.
-- `Dir(ReadOnlySpan<byte> path)` - Returns the directory of a path as Go's filepath.Dir does on this OS.
-- `Dir(ReadOnlySpan<byte> path, bool windows)` - Returns all but the last element of a path, cleaned, as Go's filepath.Dir does.
-- `Ext(ReadOnlySpan<byte> path)` - Returns the extension as Go's filepath.Ext does on this OS.
-- `Ext(ReadOnlySpan<byte> path, bool windows)` - Returns the extension of the last element as Go's filepath.Ext does.
-- `IsAbs(ReadOnlySpan<byte> path)` - Reports whether a path is absolute as Go's filepath.IsAbs does on this OS.
-- `IsAbs(ReadOnlySpan<byte> path, bool windows)` - Reports whether a path is absolute as Go's filepath.IsAbs does.
-- `VolumeNameLength(ReadOnlySpan<byte> path, bool windows)` - Returns the length of the leading volume name as Go's filepathlite.volumeNameLen does.
-
-### Properties
-
-- `UsesWindowsSemantics` - Gets whether the current operating system uses Go's Windows path semantics.
 
 ## GoStringsPath
 
@@ -3056,7 +3033,6 @@ Tracks encoding/json's pointer depth and cycle set while building nodes.
 
 ### Properties
 
-- `Depth` - Gets or sets the recursion depth for the stack guard.
 - `PointerLevel` - Gets or sets Go encodeState.ptrLevel.
 - `Seen` - Gets the containers on the current path once cycle checks start.
 
@@ -3294,7 +3270,7 @@ Models Go's time.Time, time.Duration, time.Month, time.Weekday, and *time.Locati
 
 - `Duration(long)` - Creates a time.Duration value.
 - `FromTime(GoTime)` - Creates a time.Time value.
-- `LocationPointer(GoLocation)` - Gets the one *time.Location value for a location, so pointer comparisons behave as in Go.
+- `LocationPointer(GoLocation)` - Gets the one *time.Location value for a location, so pointer comparisons behave as in Go. The pointer lives only as long as the location, as a Go pointer does.
 - `ToTime(GoValue)` - Reads a time.Time value.
 
 ### Properties

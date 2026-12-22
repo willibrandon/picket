@@ -643,16 +643,25 @@ public sealed partial class RepositoryConventionTests
             }
         }
 
-        string workflow = ReadRepositoryFile(".github/workflows/ci.yml");
-        Assert.Contains("native/picket.ilc.rsp", workflow);
-        Assert.Contains("native/picket-tui.ilc.rsp", workflow);
-        Assert.Contains("'^(linux|osx)-x64$'", workflow);
-        Assert.Contains(string.Concat("Contains('", Option, "')"), workflow);
+        foreach (string workflowPath in new[] { ".github/workflows/ci.yml", ".github/workflows/release.yml" })
+        {
+            string workflow = ReadRepositoryFile(workflowPath);
+            Assert.Contains("native/picket.ilc.rsp", workflow, workflowPath);
+            Assert.Contains("native/picket-tui.ilc.rsp", workflow, workflowPath);
+            Assert.Contains("'^(linux|osx)-x64$'", workflow, workflowPath);
+            Assert.Contains(string.Concat("Contains('", Option, "')"), workflow, workflowPath);
+        }
+
+        string muslPublish = ReadRepositoryFile("scripts/Publish-LinuxMusl.cs");
+        Assert.Contains(string.Concat("const string Option = \"", Option, "\";"), muslPublish);
+        Assert.Contains("ValidateFastTailCalls(dockerPath, repositoryRoot, containerName, runtimeIdentifier, \"Picket.Cli\", \"picket\");", muslPublish);
+        Assert.Contains("ValidateFastTailCalls(dockerPath, repositoryRoot, containerName, runtimeIdentifier, \"Picket.Tui.Cli\", \"picket-tui\");", muslPublish);
 
         string documentation = ReadRepositoryFile("docs/RELEASE.md");
         Assert.Contains("## Native AOT Tail Calls", documentation);
         Assert.Contains(Option, documentation);
         Assert.Contains("TrailingEpilogueInstructionsCount", documentation);
+        Assert.Contains("https://github.com/dotnet/runtime/issues/139710", documentation);
     }
 
     /// <summary>
@@ -2814,6 +2823,59 @@ public sealed partial class RepositoryConventionTests
 
             Assert.AreEqual(2, invalidProcess.ExitCode, invalidStdout);
             Assert.Contains("usage:", invalidStderr);
+        }
+        finally
+        {
+            s_fileBasedAppBuildLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Verifies that the <c>picket-random-v2</c> columns of the token-shape and structured-value tables in
+    /// RANDOMNESS.md match what <c>scripts/Evaluate-RandomnessShapes.cs</c> measures.
+    /// </summary>
+    [TestMethod]
+    [DoNotParallelize]
+    [Timeout(300000, CooperativeCancellation = true)]
+    public async Task RandomnessShapeTablesMatchDocumentation()
+    {
+        const string ScriptPath = "scripts/Evaluate-RandomnessShapes.cs";
+        await BuildFileBasedAppAsync(ScriptPath).ConfigureAwait(false);
+        await s_fileBasedAppBuildLock.WaitAsync(TestContext.CancellationToken).ConfigureAwait(false);
+        try
+        {
+            using Process process = CreateFileBasedAppProcess(ScriptPath, noBuild: true);
+
+            Assert.IsTrue(process.Start(), "Could not start randomness shape evaluation.");
+            (string stdout, string stderr) = await WaitForExitAndReadOutputAsync(
+                process,
+                TestContext.CancellationToken).ConfigureAwait(false);
+
+            Assert.AreEqual(0, process.ExitCode, string.Concat(stdout, stderr));
+            string[] documentedRows = ReadRepositoryFile("docs/RANDOMNESS.md").ReplaceLineEndings("\n").Split('\n');
+            int measuredRows = 0;
+            foreach (string line in stdout.ReplaceLineEndings("\n").Split('\n'))
+            {
+                // A measured row is "| label | count below 0.5 | count below 0.6 |" or "| label | count |". The
+                // documentation lists the first count as the last column of a "| label | v1 | v2 |" row.
+                string[] cells = line.Split('|', StringSplitOptions.TrimEntries);
+                if (cells.Length < 4 || cells[0].Length != 0 || cells[^1].Length != 0 || cells[2].Length == 0 || !char.IsAsciiDigit(cells[2][0]))
+                {
+                    continue;
+                }
+
+                string rowStart = string.Concat("| ", cells[1], " | ");
+                string rowEnd = string.Concat(" | ", cells[2], " |");
+                Assert.Contains(
+                    row => row.StartsWith(rowStart, StringComparison.Ordinal)
+                        && row.EndsWith(rowEnd, StringComparison.Ordinal)
+                        && row.Count(static character => character == '|') == 4,
+                    documentedRows,
+                    $"RANDOMNESS.md has no row for measured line: {line}");
+                measuredRows++;
+            }
+
+            Assert.AreEqual(12, measuredRows, stdout);
         }
         finally
         {

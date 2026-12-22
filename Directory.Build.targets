@@ -11,8 +11,10 @@
        UnixNativeCodeManager::TrailingEpilogueInstructionsCount does not treat a jump to the method's own entry as an
        epilog, so the runtime hijacks a caller stack slot instead of the return address and later writes the saved
        value back over whatever occupies that slot. Without fast tail calls the JIT emits no such epilogs. Windows and
-       Arm64 detect epilogs differently and are not affected. Fixed in main and release/11.0, not in release/10.0.
-       See docs/RELEASE.md, "Native AOT Tail Calls". -->
+       Arm64 detect epilogs differently and are not affected. Fixed in main and release/11.0, but not in any release:
+       11.0.1 still has the old check, and dotnet/runtime#139710 asks for a release/10.0 port. Keep this until Picket
+       builds on a runtime release with the fix. It does not protect ILC itself, which is a Native AOT program with the
+       same epilogs. See docs/RELEASE.md, "Native AOT Tail Calls". -->
   <ItemGroup Condition="'$(PublishAot)' == 'true' and $([System.String]::Copy('$(RuntimeIdentifier)').EndsWith('-x64', StringComparison.OrdinalIgnoreCase)) and !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('win', StringComparison.OrdinalIgnoreCase))">
     <IlcArg Include="--codegenopt:FastTailCalls=0" />
   </ItemGroup>

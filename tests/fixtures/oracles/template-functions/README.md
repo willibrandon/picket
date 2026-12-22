@@ -27,7 +27,9 @@ clock or on random values (`now`, `ago`, `rand*`, `uuidv4`, `shuffle`,
 `encryptAES` and `randBytes`) were left out, as were `keys` and `values` of a
 dict with more than one entry, which follow Go's random map order. The clock
 and random functions are covered by tests that check the structure of their
-output instead.
+output instead. Hand-written regression cases follow the sample at the end of
+the file, such as calls to `semver`'s `UnmarshalJSON` method and complex
+constants written as hex floats.
 
 The cases were captured on Linux with `TZ` unset and `/etc/localtime` linked to
 tzdata 2026b's `America/Los_Angeles`, so Go's `time.Local` is that zone, named

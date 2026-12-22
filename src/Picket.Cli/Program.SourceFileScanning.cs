@@ -29,8 +29,10 @@ internal static partial class Program
         CancellationToken cancellationToken)
     {
         stopped = false;
-        long? effectiveMaxTargetBytes = GetEnumerationMaxTargetBytes(maxTargetBytes, nativeMode);
-        if (effectiveMaxTargetBytes.HasValue && file.Length > effectiveMaxTargetBytes.Value)
+
+        // Strict scans check --max-target-megabytes once, against the walked entry, as Gitleaks does
+        // (sources/files.go scanTargets); a followed symbolic link to a larger file is scanned in full.
+        if (nativeMode && maxTargetBytes.HasValue && file.Length > maxTargetBytes.Value)
         {
             return [];
         }
@@ -63,7 +65,8 @@ internal static partial class Program
                     firstFragment.Content.Span[..Math.Min(
                         firstFragment.Content.Length,
                         SourceFragmentReader.DefaultBufferSize)],
-                    nativeMode))
+                    nativeMode,
+                    file.DisplayPath))
             {
                 if (!nativeMode)
                 {
@@ -168,6 +171,7 @@ internal static partial class Program
                     scannedHash,
                     metrics,
                     timeoutTimestamp,
+                    checkFirstFragmentType: false,
                     out stopped,
                     cancellationToken);
             }
@@ -307,6 +311,7 @@ internal static partial class Program
                     scannedHash,
                     metrics,
                     timeoutTimestamp,
+                    checkFirstFragmentType: true,
                     out stopped,
                     cancellationToken);
             }
@@ -358,14 +363,39 @@ internal static partial class Program
         IncrementalHash scannedHash,
         CompatibilityScanMetrics? metrics,
         long timeoutTimestamp,
+        bool checkFirstFragmentType,
         out bool stopped,
         CancellationToken cancellationToken)
     {
         stopped = false;
         var findings = new List<Finding>();
         SourceFragment? fragment = firstFragment;
+        bool checkFileType = checkFirstFragmentType;
         while (fragment is not null)
         {
+            // sources/file.go checks the file type of every chunk read before the first line feed, and stops reading
+            // the file at an application type.
+            if (checkFileType
+                && fragment.StartLine == 1
+                && ShouldSkipFileContent(
+                    fragment.Content.Span[..Math.Min(fragment.Content.Length, SourceFragmentReader.DefaultBufferSize)],
+                    nativeMode: false,
+                    displayPath))
+            {
+                while (fragment is not null)
+                {
+                    using (fragment)
+                    {
+                        scannedHash.AppendData(fragment.Content.Span);
+                    }
+
+                    fragment = reader.ReadNext(cancellationToken);
+                }
+
+                return findings;
+            }
+
+            checkFileType = true;
             using (fragment)
             {
                 metrics?.AddBytes(fragment.Content.Length);
@@ -591,6 +621,7 @@ internal static partial class Program
             cancellationToken: cancellationToken)
         {
             BlobSha256 = blobSha256,
+            Log = nativeMode ? null : s_gitleaksDebugLog,
             EnableNativeDetectors = nativeMode,
             EnableNativeDecoding = nativeMode,
             EnableNativePredicates = nativeMode,

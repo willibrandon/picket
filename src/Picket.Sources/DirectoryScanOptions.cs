@@ -1,3 +1,5 @@
+using Picket.Engine;
+
 namespace Picket.Sources;
 
 /// <summary>
@@ -60,6 +62,22 @@ public sealed class DirectoryScanOptions(
     public bool PreserveSourcePaths { get; } = preserveSourcePaths;
 
     internal bool SourcePathIsFullyQualified { get; } = Path.IsPathFullyQualified(root);
+
+    /// <summary>
+    /// Gets the root as the caller gave it, which a Gitleaks walk keeps in the paths it reports.
+    /// </summary>
+    internal string SourcePath { get; } = root;
+
+    /// <summary>
+    /// Gets a value indicating whether the scan walks the root as Gitleaks does, with
+    /// <see cref="GitleaksDirectoryWalker" />, instead of with the native walker and its ignore files.
+    /// </summary>
+    internal bool UseGitleaksTraversal { get; init; }
+
+    /// <summary>
+    /// Gets the log of a strict scan, which gets the lines Gitleaks writes while it walks the root.
+    /// </summary>
+    internal GitleaksLog? Log { get; init; }
 
     /// <summary>
     /// Gets the maximum file size to yield, or <see langword="null" /> for no cap.

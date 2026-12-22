@@ -1,4 +1,5 @@
 using Picket.Engine;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Picket.Compat;
@@ -73,8 +74,9 @@ internal static class GitleaksViperSettings
     {
         var keys = new List<string>();
         var shadow = new HashSet<string>(StringComparer.Ordinal);
-        AddKey(keys, shadow, ConfigFlagKey);
-        FlattenAndMerge(keys, shadow, config, string.Empty);
+        var shadowLengths = new HashSet<int>();
+        AddKey(keys, shadow, shadowLengths, ConfigFlagKey);
+        FlattenAndMerge(keys, shadow, shadowLengths, config, []);
 
         var settings = new GoTomlTable();
         foreach (string key in keys)
@@ -96,6 +98,7 @@ internal static class GitleaksViperSettings
 
     private static object InsensitiviseValue(object value)
     {
+        GitleaksConfigStackGuard.Enter();
         switch (value)
         {
             case GoTomlTable table:
@@ -116,38 +119,55 @@ internal static class GitleaksViperSettings
         }
     }
 
-    private static void AddKey(List<string> keys, HashSet<string> shadow, string key)
+    private static void AddKey(List<string> keys, HashSet<string> shadow, HashSet<int> shadowLengths, string key)
     {
         if (shadow.Add(key))
         {
             keys.Add(key);
+            shadowLengths.Add(key.Length);
         }
     }
 
-    private static void FlattenAndMerge(List<string> keys, HashSet<string> shadow, GoTomlTable table, string prefix)
+    /// <summary>
+    /// Ports viper's <c>flattenAndMergeMap</c>, building each dotted key in one shared buffer.
+    /// </summary>
+    /// <remarks>
+    /// viper concatenates a new prefix string at every level of nesting, so a table header with many parts holds
+    /// prefixes whose total length grows with the square of the depth. The buffer keeps only the current path, and
+    /// <paramref name="shadowLengths" /> skips the shadow lookup when no key has the prefix's length.
+    /// </remarks>
+    private static void FlattenAndMerge(List<string> keys, HashSet<string> shadow, HashSet<int> shadowLengths, GoTomlTable table, List<char> path)
     {
-        if (prefix.Length != 0 && shadow.Contains(prefix))
+        GitleaksConfigStackGuard.Enter();
+        int prefixLength = path.Count;
+        if (prefixLength != 0)
         {
-            return;
+            if (shadowLengths.Contains(prefixLength)
+                && shadow.GetAlternateLookup<ReadOnlySpan<char>>().Contains(CollectionsMarshal.AsSpan(path)))
+            {
+                return;
+            }
+
+            path.Add(KeyDelimiter);
         }
 
-        if (prefix.Length != 0)
-        {
-            prefix += KeyDelimiter;
-        }
-
+        int entryStart = path.Count;
         foreach (KeyValuePair<string, object> entry in table)
         {
-            string fullKey = prefix + entry.Key;
+            path.AddRange(entry.Key.AsSpan());
             if (entry.Value is GoTomlTable child)
             {
-                FlattenAndMerge(keys, shadow, child, fullKey);
+                FlattenAndMerge(keys, shadow, shadowLengths, child, path);
             }
             else
             {
-                AddKey(keys, shadow, GitleaksViperText.ToLower(fullKey));
+                AddKey(keys, shadow, shadowLengths, GitleaksViperText.ToLower(new string(CollectionsMarshal.AsSpan(path))));
             }
+
+            CollectionsMarshal.SetCount(path, entryStart);
         }
+
+        CollectionsMarshal.SetCount(path, prefixLength);
     }
 
     private static object? Get(GoTomlTable config, string key, string? configFlagValue)
@@ -176,6 +196,7 @@ internal static class GitleaksViperSettings
 
     private static object? SearchWithPathPrefixes(object source, ReadOnlySpan<string> path)
     {
+        GitleaksConfigStackGuard.Enter();
         if (path.IsEmpty)
         {
             return source;

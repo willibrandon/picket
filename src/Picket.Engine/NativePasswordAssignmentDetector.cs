@@ -5,6 +5,14 @@ namespace Picket.Engine;
 /// <summary>
 /// Finds bounded password assignments without constraining the password alphabet.
 /// </summary>
+/// <remarks>
+/// Values are read where <see cref="NativePasswordLiteralDetector" /> reads them, so that the two rules report the same
+/// secret for one assignment: a quoted value is the literal's content after any string prefix such as <c>@</c> or
+/// <c>r</c>, an unquoted value in a configuration file ends where
+/// <see cref="NativeCredentialSyntax.ReadUnquotedValueEnd" /> says, and in code a literal passed as the first argument
+/// to the assigned call, as in <c>SecretStr("...")</c>, is the value. Other unquoted values in code run to whitespace,
+/// a comma, a semicolon, or a closing bracket.
+/// </remarks>
 internal static class NativePasswordAssignmentDetector
 {
     private const int MaxDelimiterDistance = 32;
@@ -43,7 +51,7 @@ internal static class NativePasswordAssignmentDetector
 
             int keyEnd = offset;
             if (!IsPasswordKey(input[keyStart..keyEnd])
-                || !TryReadValue(input, keyEnd, out int valueOffset, out int valueStart, out int valueEnd))
+                || !TryReadValue(input, keyEnd, unquotedValuesAreLiteral, out int valueOffset, out int valueStart, out int valueEnd))
             {
                 continue;
             }
@@ -72,10 +80,13 @@ internal static class NativePasswordAssignmentDetector
     private static bool TryReadValue(
         ReadOnlySpan<byte> input,
         int offset,
+        bool unquotedValuesAreLiteral,
         out int valueOffset,
         out int valueStart,
         out int valueEnd)
     {
+        valueStart = 0;
+        valueEnd = 0;
         int delimiterLimit = Math.Min(input.Length, offset + MaxDelimiterDistance);
         while (offset < delimiterLimit && IsDelimiterPadding(input[offset]))
         {
@@ -85,8 +96,6 @@ internal static class NativePasswordAssignmentDetector
         if (offset >= delimiterLimit || input[offset] is not ((byte)'=' or (byte)':'))
         {
             valueOffset = 0;
-            valueStart = 0;
-            valueEnd = 0;
             return false;
         }
 
@@ -96,25 +105,115 @@ internal static class NativePasswordAssignmentDetector
             offset++;
         }
 
+        // The value is read as the strict password-literal detector reads it, so when both rules report one
+        // assignment they report the same secret and the duplicate check keeps one finding.
         valueOffset = offset;
-        byte quote = 0;
-        if (offset < input.Length && input[offset] is (byte)'\'' or (byte)'"' or (byte)'`')
+        if (NativeCredentialSyntax.TryFindOpeningQuote(input, offset, out int quoteOffset, out bool interpolated))
         {
-            quote = input[offset++];
+            return TryReadQuotedValue(input, quoteOffset, interpolated, out valueStart, out valueEnd)
+                && !NativeCredentialSyntax.CrossesEnclosingLiteral(input, valueOffset, valueStart, valueEnd);
         }
 
-        valueStart = offset;
-        int limit = Math.Min(input.Length, valueStart + MaxValueLength + 1);
-        while (offset < limit && !IsValueTerminator(input, offset, quote))
+        if (unquotedValuesAreLiteral)
         {
-            offset++;
+            valueStart = offset;
+            valueEnd = NativeCredentialSyntax.ReadUnquotedValueEnd(input, offset, MaxValueLength);
+        }
+        else if (TryReadCallArgument(input, offset, out bool isCall, out valueStart, out valueEnd) || isCall)
+        {
+            return isCall && valueEnd > valueStart;
+        }
+        else
+        {
+            valueStart = offset;
+            valueEnd = offset;
+            while (valueEnd < input.Length && valueEnd - valueStart <= MaxValueLength && !IsCodeValueTerminator(input[valueEnd]))
+            {
+                valueEnd++;
+            }
         }
 
-        valueEnd = offset;
         return valueEnd > valueStart
             && valueEnd - valueStart <= MaxValueLength
-            && (quote == 0 || offset < input.Length && input[offset] == quote)
             && !NativeCredentialSyntax.CrossesEnclosingLiteral(input, valueOffset, valueStart, valueEnd);
+    }
+
+    private static bool TryReadQuotedValue(
+        ReadOnlySpan<byte> input,
+        int quoteOffset,
+        bool interpolated,
+        out int valueStart,
+        out int valueEnd)
+    {
+        byte quote = input[quoteOffset];
+        valueStart = quoteOffset + 1;
+        valueEnd = valueStart;
+        int limit = Math.Min(input.Length, valueStart + MaxValueLength + 1);
+        while (valueEnd < limit && (input[valueEnd] != quote || IsEscaped(input, valueEnd)))
+        {
+            valueEnd++;
+        }
+
+        // An interpolated string with a hole, such as $"{prefix}..." or f"{prefix}...", is a template.
+        return valueEnd > valueStart
+            && valueEnd - valueStart <= MaxValueLength
+            && valueEnd < input.Length
+            && input[valueEnd] == quote
+            && !(interpolated && input[valueStart..valueEnd].IndexOf((byte)'{') >= 0);
+    }
+
+    private static bool TryReadCallArgument(
+        ReadOnlySpan<byte> input,
+        int offset,
+        out bool isCall,
+        out int valueStart,
+        out int valueEnd)
+    {
+        // In code, a literal passed as the first argument to the assigned call, as in SecretStr("..."), is the value.
+        // Member access, as in Crypto.Shift("..."), is left to the member-access check. Lookups such as getenv("...")
+        // receive a name, and decode or decrypt helpers are left to the obfuscated-credential detector, so neither is
+        // a value.
+        isCall = false;
+        valueStart = 0;
+        valueEnd = 0;
+        if (NativeCredentialSyntax.GetEnclosingQuote(input, offset) != 0)
+        {
+            return false;
+        }
+
+        int calleeOffset = NativeCredentialSyntax.SkipKeyword(input, offset, "new"u8);
+        calleeOffset = NativeCredentialSyntax.SkipKeyword(input, calleeOffset, "await"u8);
+        if (!NativeCredentialSyntax.TryReadCallee(input, calleeOffset, out int nameStart, out int nameEnd, out int argumentsStart)
+            || nameStart != calleeOffset
+            || !NativeCredentialSyntax.TryFindOpeningQuote(
+                input,
+                NativeCredentialSyntax.SkipHorizontalWhitespace(input, argumentsStart),
+                out int quoteOffset,
+                out bool interpolated))
+        {
+            return false;
+        }
+
+        isCall = true;
+        ReadOnlySpan<byte> name = input[nameStart..nameEnd];
+        if (NativeCredentialSyntax.IsDecodeHelperName(name)
+            || NativeCredentialSyntax.IsLookupName(name)
+            || !TryReadQuotedValue(input, quoteOffset, interpolated, out valueStart, out valueEnd))
+        {
+            valueStart = 0;
+            valueEnd = 0;
+            return false;
+        }
+
+        int next = NativeCredentialSyntax.SkipHorizontalWhitespace(input, valueEnd + 1);
+        if (next >= input.Length || input[next] is not ((byte)',' or (byte)')'))
+        {
+            valueStart = 0;
+            valueEnd = 0;
+            return false;
+        }
+
+        return true;
     }
 
     private static bool IsMemberAccessExpression(
@@ -224,14 +323,8 @@ internal static class NativePasswordAssignmentDetector
         return value is (byte)' ' or (byte)'\t';
     }
 
-    private static bool IsValueTerminator(ReadOnlySpan<byte> input, int offset, byte quote)
+    private static bool IsCodeValueTerminator(byte value)
     {
-        byte value = input[offset];
-        if (quote != 0)
-        {
-            return value == quote && !IsEscaped(input, offset);
-        }
-
         return value is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n'
             or (byte)',' or (byte)';' or (byte)']' or (byte)'}';
     }

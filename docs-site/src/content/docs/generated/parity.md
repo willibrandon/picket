@@ -212,6 +212,9 @@ as deliberate.
   `NativeScanTakesGenericFromRuleDefinition`,
   `NativeScanPrefersRuleMatchingTokenItself`,
   `NativeScanReportsThirdStrictReviewExamplesOncePerSecret`,
+  `NativeScanReportsFourthStrictReviewExamplesOncePerSecret`,
+  `PasswordRulesReportAssignedValueOnce`,
+  `NativePrecedenceIndexKeepsPairwiseResult`,
   `NativeDefaultReportsArtifactoryTokensOnce`,
   `NativeScanBreaksDuplicateTieByRuleOrder`; strict filter:
   `ScanFiltersGitleaksGenericDuplicateByReportedStartLine`.
@@ -278,6 +281,29 @@ as deliberate.
 - **Test name:** `ScanDecodesBomMarkedUtf16OnlyInNativeMode`,
   `NativeScanDecodesSmallUtf16File`,
   `NativeFragmentedScanDecodesUtf16WithoutChangingCompatibility`.
+
+## Native Baseline Byte Order Mark
+
+- **Upstream behavior:** Gitleaks loads a baseline with Go's `json.Unmarshal`,
+  which rejects a leading UTF-8 byte order mark, so Gitleaks logs that the
+  baseline format is not supported and scans without it
+  (`detect/baseline.go`, `LoadBaseline`).
+- **Picket behavior:** Strict Gitleaks-compatible scans read baselines with a
+  port of Go's decoder and reject the byte order mark in the same way. Native
+  commands skip a leading byte order mark and otherwise read the baseline as
+  strict scans do.
+- **Mode/profile affected:** Picket-native `scan`, `verify`, and `analyze`
+  baselines, and compatibility commands only when `--profile picket` is
+  selected.
+- **Reason:** Editors on Windows can save JSON with a byte order mark, and a
+  native baseline that silently stops suppressing findings is hard to notice.
+- **User impact:** A baseline saved with a byte order mark suppresses findings
+  in native scans and is ignored, with Gitleaks' error line, in strict scans.
+- **Test name:** `LoadSkipsByteOrderMarkWhenAllowed`,
+  `LoadRejectsDocumentsGoJsonRejects`; strict oracle:
+  `StrictCommandErrorsMatchGitleaksOutput` (`baseline bl-go-bom`).
+- **Migration guidance:** Save baselines used by strict commands without a
+  byte order mark.
 
 ## Native Git Working-Tree Changes
 
@@ -368,10 +394,10 @@ as deliberate.
 
 ## Native Separate Redaction Value
 
-- **Upstream behavior:** Gitleaks declares `--redact` as an optional-value
-  integer with a default of `100` (`cmd/root.go`). Only `--redact=<n>` sets a
-  percentage; in `--redact 0`, the flag means 100 percent and `0` becomes a
-  positional argument. `gitleaks dir` scans its path argument only when exactly
+- **Upstream behavior:** Gitleaks declares `--redact` as an unsigned integer
+  with a default of `0` and a no-value default of `100` (`cmd/root.go`). Only
+  `--redact=<n>` sets a percentage; in `--redact 0`, the flag means 100 percent
+  and `0` becomes a positional argument. `gitleaks dir` scans its path argument only when exactly
   one is present and otherwise scans the current directory, and `gitleaks
   stdin` ignores positional arguments.
 - **Picket behavior:** Strict `git`, `dir`, and `stdin` reproduce that parsing,
@@ -515,6 +541,107 @@ as deliberate.
 - **Test name:** `StrictCommandErrorsMatchGitleaksOutput`.
 - **Migration guidance:** Put flags after the command name.
 
+## Path Arguments That Are Not UTF-8
+
+- **Upstream behavior:** Go keeps each argument and environment variable as
+  the bytes the process received. A path argument, a path flag such as
+  `--config`, `--report-path`, or `--baseline-path`, or `GITLEAKS_CONFIG`
+  whose bytes are not valid UTF-8 names that file, and `--log-opts` passes the
+  bytes to `git`. pflag and Cobra quote such a byte as `\xff` in flag and
+  command errors, and zerolog log lines show it as U+FFFD.
+- **Picket behavior:** On Linux and macOS, strict flag and unknown-command
+  errors read the argument bytes again and match Gitleaks, and
+  `GITLEAKS_CONFIG_TOML` reaches the TOML parser as its bytes. Every other
+  argument and environment value is a .NET string in which each such byte has
+  become U+FFFD: a file named by it is looked up under a name with U+FFFD and
+  is not found, a report is written under a name with U+FFFD, and `--log-opts`
+  passes U+FFFD to `git`. Log lines match, because zerolog also writes U+FFFD.
+- **Mode/profile affected:** Strict `git`, `dir`, and `stdin` on Linux and
+  macOS. Windows arguments are UTF-16, which Go also decodes to U+FFFD.
+- **Reason:** .NET names files and passes process arguments as UTF-16
+  strings, so it cannot open a file or pass an argument whose bytes are not
+  valid UTF-8.
+- **User impact:** A command that names a file whose path is not valid UTF-8
+  fails with Gitleaks' not-found error, where Gitleaks reads or writes the
+  file. Error text and exit codes match.
+- **Test name:** `StrictCommandLineErrorsKeepArgumentBytes`,
+  `StrictConfigFromEnvironmentKeepsBytesThatAreNotUtf8`.
+- **Migration guidance:** Name files with valid UTF-8 paths.
+
+## Order Of Debug And Trace Lines
+
+- **Upstream behavior:** Gitleaks writes most scan lines from goroutines: the
+  directory walk, each file's reader, and each fragment's detection run
+  concurrently, and `detectRule` visits rules in Go map order. The order of
+  `scanning path`, `skipping file`, `skipping finding`, `segment found`,
+  `skipping fragment: size`, `collected required rule findings`, and the
+  `.gitleaksignore` and baseline `skipping finding` lines changes from run to
+  run, as does the order of `Ignoring rule from extended config.` lines and of
+  findings in reports. `git` looks up the remote while `git log` runs, so the
+  `skipping finding links` line and `[git]` error lines can appear in either
+  order. In debug mode each fragment starts a 30-second timer that writes
+  `Taking longer than 30s to inspect fragment`. When two `h2non/filetype`
+  matchers accept the same bytes (EPUB and ZIP, a Debian package and `ar`, or
+  an OLE file of at most 513 bytes), `skipping binary file` names either MIME
+  type.
+- **Picket behavior:** The same lines with the same text, levels, and fields,
+  in one order: walk lines in walk order, rule lines in config order, and
+  `skipping file: matches config or baseline path` after the walk. `git`
+  looks up the remote before it starts `git log`. Picket does not write the
+  `Taking longer than` line. `skipping binary file` names the more specific
+  type, or `application/msword` for a short OLE file.
+- **Mode/profile affected:** Strict `git`, `dir`, and `stdin` at
+  `--log-level debug` or `trace`.
+- **Reason:** Gitleaks' order depends on goroutine scheduling and map
+  iteration, so no fixed order matches every run; the timer line depends on
+  elapsed time.
+- **User impact:** Sorted, the lines of a run match Gitleaks' lines, apart
+  from the timer line.
+- **Test name:** `DirectoryScanWritesGitleaksDebugAndTraceLines`,
+  `GitScanWritesGitleaksDebugLinesAndSkipsConfig`,
+  `GitScanLogsGitErrorsAndQuotedLogOptions`.
+- **Migration guidance:** Compare debug and trace output as a set of lines.
+
+## Redacted Debug And Trace Fields
+
+- **Upstream behavior:** With `--redact`, Gitleaks still writes the scanned
+  text in the `finding` field of `skipping finding: 'gitleaks:allow'
+  signature`, `skipping finding: low entropy`, and the allowlist `skipping
+  finding` trace lines, and the encoded and decoded values of `segment found`
+  debug lines. Its `.gitleaksignore` and baseline `skipping finding` lines and
+  its generic-rule precedence line are already redacted.
+- **Picket behavior:** With `--redact`, those fields and values are redacted
+  as the report redacts a secret: `REDACTED` at 100 percent, otherwise the
+  leading part followed by `...`. Without `--redact` the lines match.
+- **Mode/profile affected:** Strict `git`, `dir`, and `stdin` with `--redact`
+  at `--log-level debug` or `trace`.
+- **Reason:** Picket redacts secrets before logs when redaction is requested.
+- **User impact:** Debug and trace output under `--redact` does not show the
+  secrets it would otherwise show.
+- **Test name:** `StrictLogLinesRedactScannedTextWithRedact`.
+- **Migration guidance:** Run without `--redact` to see the scanned text.
+
+## Git Errors During A Scan
+
+- **Upstream behavior:** Gitleaks logs each line `git` writes to standard
+  error as `[git] <line>` (known warnings as warnings) and, when `git` closes
+  standard error after an error line, logs `error="stderr is not empty"` and
+  stops reading the patch at whatever point its parser has reached. The scan
+  then completes with the findings so far, and the exit code follows them.
+- **Picket behavior:** The same lines and exit code. Picket reads the whole
+  patch `git` wrote before it acts on the error, so it scans every fragment
+  `git` produced. The `executing:` and `command aborted` lines name the
+  command Gitleaks runs; Picket's own `git log` also passes `--date=iso-strict`
+  and `--no-ext-diff`.
+- **Mode/profile affected:** Strict `git`, including staged and pre-commit
+  scans.
+- **Reason:** Where Gitleaks stops depends on goroutine timing.
+- **User impact:** When `git` fails after writing part of a patch, Picket can
+  report findings that a Gitleaks run would miss. A `git` failure with no
+  patch, such as an unknown revision in `--log-opts`, matches exactly.
+- **Test name:** `GitScanLogsGitErrorsAndQuotedLogOptions`.
+- **Migration guidance:** None needed.
+
 ## Go Panic And Stack Overflow Output
 
 - **Upstream behavior:** A config regex that `regexp.MustCompile` rejects
@@ -522,19 +649,78 @@ as deliberate.
   `goroutine 1 [running]:`, and the goroutine's stack frames, then exits with
   code 2. A report template that recurses without end dies with
   `runtime: goroutine stack exceeds 1000000000-byte limit` and
-  `fatal error: stack overflow`, then a stack trace and exit code 2.
+  `fatal error: stack overflow`, then a stack trace and exit code 2. So does
+  a config nested deeper than that stack allows. A goroutine stack doubles as
+  it grows, so the limit stops it at 512 MiB: Gitleaks 8.30.1 on linux/amd64
+  reads `x = [[...]]` with 945,000 nested arrays and dies at 946,000, and its
+  templates print 558,000 nested lists and die at 561,000. A template that
+  calls itself inside 9 nested `with` actions stops at text/template's
+  100,000-call limit with `exceeded maximum template depth (100000)` and exit
+  code 1; inside 10 it dies with the stack overflow first. A template that
+  passes a dict that contains itself to `deepCopy` runs for more than ten
+  minutes without finishing.
 - **Picket behavior:** Picket prints the same lines up to and including
   `goroutine 1 [running]:` for a panic and the two `runtime`/`fatal error`
   lines for a stack overflow, then exits with code 2. It does not print Go
-  stack frames.
+  stack frames. Templates run on a thread with Go's 512 MiB stack and strict
+  config loading on one with a 128 MiB stack, and each stops with the stack
+  overflow lines when its stack is nearly used up. The depth at which that
+  happens depends on the build: the Native AOT linux-x64 build stops a
+  template that calls itself at the same `with` nesting as Gitleaks, prints
+  about 900,000 nested lists, and reads about 1,200,000 nested arrays; a
+  Release JIT build stops the self-calling template with the stack overflow
+  from 5 nested `with` actions, and a Debug JIT build reads about 300,000
+  nested arrays. Go's formatter prints a map
+  that contains itself again each time it reaches it, until the stack runs
+  out, so Picket stops `printf`, `toString`, `join`, and the other functions
+  that format with Go's `fmt` as soon as the map is reached again. It stops
+  `deepCopy` of such a dict with the stack overflow lines.
 - **Mode/profile affected:** Strict config loading and
   `--report-format template`.
 - **Reason:** Stack frames name Go source files and memory addresses of the
-  Gitleaks binary, which do not exist in Picket.
-- **User impact:** The frames are missing. Exit codes and messages match.
+  Gitleaks binary, which do not exist in Picket. Go and .NET frames differ in
+  size, so the same stack holds a different number of nested values, and the
+  stack sizes are chosen so the linux-x64 build stops near Gitleaks' depths
+  without running for minutes first.
+- **User impact:** The frames are missing. Exit codes and messages match. A
+  config or template value nested close to Gitleaks' limit can stop in one and
+  not the other; no real config or report nests that deeply. A template that
+  passes a dict that contains itself to `deepCopy` stops in Picket and runs
+  on in Gitleaks.
 - **Test name:** `StrictCommandErrorsMatchGitleaksOutput`,
   `DirectoryScanRejectsInvalidRuleRegex`,
-  `DirectoryScanRejectsInvalidAllowlistRegex`.
+  `DirectoryScanRejectsInvalidAllowlistRegex`,
+  `DirectoryScanStopsSelfReferentialTemplateWithGoStackOverflow`,
+  `DirectoryScanStopsSelfCallingTemplateAsGitleaksDoes`,
+  `ExecuteStopsSelfCallingTemplateWithGoStackOverflow`,
+  `DirectoryScanReadsDeeplyNestedConfigsAsGitleaksDoes`,
+  `ConfigNestedBeyondTheStackReportsStackOverflow`,
+  `ExecuteStopsSelfReferentialMergeWithGoStackOverflow`,
+  `SprintStopsMapThatContainsItselfWithoutExhaustingTheStack`,
+  `RunReturnsExhaustedResultWithoutWaitingForTheThreadToUnwind`.
+- **Migration guidance:** None needed.
+
+## File Error Text For Rare Errors
+
+- **Upstream behavior:** Go prints file errors with its own table of
+  `errno` strings for each operating system and architecture, such as
+  `stat w/loop: too many levels of symbolic links`. On Windows it prints the
+  system message for the Windows error code.
+- **Picket behavior:** Picket maps the errors that file operations report
+  (missing files, permissions, `not a directory`, `is a directory`, symbolic
+  link loops, long names, full disks, and similar) to Go's Linux and macOS
+  strings. Any other `errno` uses the C library's `strerror` text with its
+  first letter in lower case. On Windows, Picket uses the message .NET
+  reports for the error.
+- **Mode/profile affected:** Strict config, report, and scan target file
+  errors.
+- **Reason:** .NET does not expose Go's string tables, and the rare errors
+  cannot be produced on demand in tests.
+- **User impact:** An unusual error, such as a stale NFS handle on
+  linux/amd64, can be worded differently. Exit codes match.
+- **Test name:** `DirectoryScanReportsUnixConfigOpenErrorsAsGitleaksDoes`,
+  `DirectoryScanReportsUnixTargetStatErrorsAsGitleaksDoes`,
+  `DirectoryScanReportsGitleaksFileErrorsForReportOptions`.
 - **Migration guidance:** None needed.
 
 ## Nondeterministic Template Output
@@ -558,3 +744,94 @@ as deliberate.
 - **Test name:** `TemplatesMatchGitleaksOutput`,
   `SprigTemplateReportMatchesPromotedGitleaksOracle`.
 - **Migration guidance:** None needed.
+
+## Go Regexp Loops Over Bodies That Match Empty
+
+- **Upstream behavior:** Go's `regexp` compiles `x*` as `(x+)?` when `x` can
+  match empty, and its matcher drops a thread that reaches an instruction
+  already reached at the same input position. A loop therefore never repeats
+  an iteration that consumed nothing, and `(a*|b)*` matches all of `aab`.
+- **Picket behavior:** Scout 0.6.1 copies the body of `x+` and leaves a greedy
+  loop after an iteration that consumed nothing, so Picket rewrites each such
+  loop: the first iteration is written as the body's paths in order and the
+  loop repeats only the paths that consume. The rewrite gives Go's spans and
+  groups when the body, compiled as Go compiles it, has no loop that can repeat
+  without consuming and no choice that is reached both at the start of an
+  iteration and after the body consumed input, where the preferred branch ends
+  the iteration and the other consumes. Otherwise Picket writes Go's own
+  `(x+)?`, and Scout can rank a path Go drops. Spans or groups can still
+  differ for:
+  - a body with a lazy or empty choice ahead of a consuming one that is
+    reached in both places, such as `(?:k|a*?|[ab])*`, `(?:c?d??)*`, and
+    `(a*?|[ab])+`;
+  - a loop inside a loop where both bodies can match empty, such as
+    `\b((?:(a+)|(b*)|K)*?|(a*)){0,}c`;
+  - loops left as written after a pattern has spent the translation's size
+    allowance, which keeps nested loops from growing Scout's program without
+    bound.
+- **Mode/profile affected:** Every scan that compiles Gitleaks rule regexes.
+- **Reason:** Picket can change only the pattern text that Scout compiles, and
+  no text gives Go's result for these shapes under Scout's loop semantics.
+- **User impact:** None for the built-in rule packs, which have no loop over a
+  body that can match empty. A custom rule with one of the shapes above can
+  report a different match, secret, or capture group.
+- **Test name:** `FindAllMatchesGoForLoopsOverEmptyBodies`,
+  `TranslateWritesLoopsOverEmptyFirstBodies`,
+  `TranslateKeepsLoopsScoutMatchesAsGo`,
+  `ScanFindsGoSecretWhereScoutMatchesTranslationDifferently`.
+- **Migration guidance:** Write the loop so its body cannot match empty, as
+  `(a+|b)*` for `(a*|b)*`.
+
+## Go Regexp Matcher Stack Depth
+
+- **Upstream behavior:** Go's matcher keeps its threads in heap queues, so a
+  pattern Go accepts never exhausts the stack while matching.
+- **Picket behavior:** Scout 0.6.1 follows each chain of steps that consume
+  nothing by recursion. A pattern whose chain is thousands of steps long, such
+  as `x(?:a*b*c*d*e*f*g*h*i*j*){700}y`, overflows a 1 MB stack while matching;
+  the same pattern with `{500}` matches. Picket compiles deeply nested patterns
+  on a large stack, so this applies only to matching.
+- **Mode/profile affected:** Every scan that compiles Gitleaks rule regexes.
+- **Reason:** Scout's matcher recursion cannot be changed from Picket.
+- **User impact:** A custom rule with such a chain can end the process with a
+  stack overflow on a thread with a small stack. Gitleaks reports its matches.
+- **Test name:** `CompileHandlesGoNestingLimitOnSmallStack`,
+  `DirectoryScanMatchesDeeplyNestedRepetitions`.
+- **Migration guidance:** Keep counted repeats of bodies made of optional
+  parts short, such as `{700}` over `a*b*c*d*e*f*g*h*i*j*`.
+
+## Gitleaks Release Archives
+
+- **Upstream behavior:** Gitleaks 8.30.1 has two builds. Its Dockerfile and
+  Makefile build with plain `go build`, which uses Go's `regexp`. The archives
+  on its GitHub release are built by GoReleaser with the `gore2regex` tag
+  (`.goreleaser.yml`), which swaps in `github.com/wasilibs/go-re2`. The two
+  builds differ in three places:
+  - Go's `regexp` reads each byte that is not valid UTF-8 as U+FFFD, so
+    `token-[^\s]+` matches all of `token-abc<0xff>def`. go-re2 stops at the
+    byte, reporting `token-abc`, and reports nothing for `token-<0xff>abc`.
+  - Some invalid rule regexes panic with go-re2's wording instead of Go's:
+    `bad repitition argument` (spelled that way) for `invalid repeat count`,
+    `bad named capture group` for `invalid named capture`, and
+    `bad perl operator` for `invalid or unsupported Perl syntax`.
+  - Before the `panic: regexp: Compile(...)` line for an invalid rule regex,
+    go-re2 writes two RE2 log lines that carry a timestamp and process ID.
+- **Picket behavior:** Strict scans follow the `go build` binary, which is the
+  oracle in [Upstream](upstream.md#strict-differential-corpus).
+- **Mode/profile affected:** Strict `git`, `dir`, and `stdin`, compared with
+  the Gitleaks release archives.
+- **Reason:** The `go build` binary is the one Gitleaks' own Dockerfile and
+  Makefile produce. Its output is deterministic, and it treats bytes that are
+  not valid UTF-8 as every other Go `regexp` user does.
+- **User impact:** Only for input that is not valid UTF-8 and for invalid rule
+  regexes. Over the strict differential corpus in UPSTREAM.md, the 8.30.1
+  `linux_x64` release archive and the `go build` binary report the same 4,350
+  findings with identical exit codes, stdout, and stderr. Across the 138
+  command-error oracle cases, the only differences are the RE2 log lines in the
+  5 invalid-regex cases, none of which hits the differently worded errors.
+- **Test name:** `DecodedPositionsReportsMatchPromotedGitleaksOracles`,
+  `StrictCommandErrorsMatchGitleaksOutput`, `DirectoryScanRejectsInvalidRuleRegex`.
+- **Migration guidance:** Compare Picket with a Gitleaks binary built by
+  `go build` or with the Gitleaks container image, not with a release archive,
+  when the input contains bytes that are not valid UTF-8 or a rule regex is
+  invalid.

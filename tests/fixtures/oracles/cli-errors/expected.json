@@ -51,7 +51,7 @@
     "Name": "dir . --log-level",
     "ExitCode": 0,
     "Stdout": "",
-    "Stderr": "\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1munknown log level: -c\u001B[0m\n\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mno leaks found\u001B[0m\n"
+    "Stderr": "\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1munknown log level: -c\u001B[0m\n\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mno leaks found\u001B[0m\n"
   },
   {
     "Name": "dir . --exit-code abc",
@@ -63,7 +63,7 @@
     "Name": "dir . --exit-code 99999999999",
     "ExitCode": 255,
     "Stdout": "",
-    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
   },
   {
     "Name": "dir . --timeout 1.5",
@@ -87,7 +87,7 @@
     "Name": "dir . a b",
     "ExitCode": 1,
     "Stdout": "",
-    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
   },
   {
     "Name": "dir --diagnostics-dir",
@@ -141,13 +141,13 @@
     "Name": "dir . -l",
     "ExitCode": 0,
     "Stdout": "",
-    "Stderr": "\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1munknown log level: -c\u001B[0m\n\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mno leaks found\u001B[0m\n"
+    "Stderr": "\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1munknown log level: -c\u001B[0m\n\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mno leaks found\u001B[0m\n"
   },
   {
     "Name": "dir . --log-level bogus",
     "ExitCode": 1,
     "Stdout": "",
-    "Stderr": "\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1munknown log level: bogus\u001B[0m\n\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+    "Stderr": "\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1munknown log level: bogus\u001B[0m\n\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
   },
   {
     "Name": "dir . --enable-rule",
@@ -165,13 +165,13 @@
     "Name": "dir . --follow-symlinks=t",
     "ExitCode": 1,
     "Stdout": "",
-    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
   },
   {
     "Name": "dir . --max-target-megabytes 0x10",
     "ExitCode": 1,
     "Stdout": "",
-    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
   },
   {
     "Name": "dir . --max-target-megabytes 9223372036854775808",
@@ -183,7 +183,7 @@
     "Name": "dir . --redact 101",
     "ExitCode": 1,
     "Stdout": "",
-    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
   },
   {
     "Name": "dir . --config",
@@ -201,13 +201,13 @@
     "Name": "dir . --",
     "ExitCode": 0,
     "Stdout": "",
-    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mno leaks found\u001B[0m\n"
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mno leaks found\u001B[0m\n"
   },
   {
     "Name": "dir . -- extra",
     "ExitCode": 0,
     "Stdout": "",
-    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mno leaks found\u001B[0m\n"
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mno leaks found\u001B[0m\n"
   },
   {
     "Name": "dir . -vx",
@@ -219,7 +219,7 @@
     "Name": "dir . -vl",
     "ExitCode": 0,
     "Stdout": "",
-    "Stderr": "\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1munknown log level: -c\u001B[0m\n\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mno leaks found\u001B[0m\n"
+    "Stderr": "\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1munknown log level: -c\u001B[0m\n\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mno leaks found\u001B[0m\n"
   },
   {
     "Name": "dir . -\u00E9",
@@ -273,7 +273,7 @@
     "Name": "dir . --enable-rule \u0022token\u0022",
     "ExitCode": 1,
     "Stdout": "",
-    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mOverriding enabled rules: token\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mOverriding enabled rules: token\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
   },
   {
     "Name": "dir . --enable-rule nope --enable-rule ",
@@ -285,37 +285,37 @@
     "Name": "dir . --redact",
     "ExitCode": 1,
     "Stdout": "",
-    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
   },
   {
     "Name": "dir . --redact=0x32",
     "ExitCode": 1,
     "Stdout": "",
-    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
   },
   {
     "Name": "dir . --redact=1_0",
     "ExitCode": 1,
     "Stdout": "",
-    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
   },
   {
     "Name": "dir . --exit-code 256",
     "ExitCode": 0,
     "Stdout": "",
-    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
   },
   {
     "Name": "dir . --exit-code=-1",
     "ExitCode": 255,
     "Stdout": "",
-    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
   },
   {
     "Name": "dir . --exit-code 0b11",
     "ExitCode": 3,
     "Stdout": "",
-    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
   },
   {
     "Name": "git a b",
@@ -357,19 +357,19 @@
     "Name": "dir . --verbose=0",
     "ExitCode": 1,
     "Stdout": "",
-    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
   },
   {
     "Name": "dir . --no-banner=F",
     "ExitCode": 1,
     "Stdout": "",
-    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
   },
   {
     "Name": "dir -- -",
     "ExitCode": 0,
     "Stdout": "",
-    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mno leaks found\u001B[0m\n"
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mno leaks found\u001B[0m\n"
   },
   {
     "Name": "git . extra",
@@ -387,31 +387,31 @@
     "Name": "dir . -fcsv -r -",
     "ExitCode": 1,
     "Stdout": "RuleID,Commit,File,SymlinkFile,Secret,Match,StartLine,EndLine,StartColumn,EndColumn,Author,Message,Date,Email,Fingerprint,Tags\ntoken,,secret.txt,,abcdefgh12345678,abcdefgh12345678,1,1,7,22,,,,,secret.txt:token:1,\n",
-    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
   },
   {
     "Name": "dir . --help=false --no-banner",
     "ExitCode": 1,
     "Stdout": "",
-    "Stderr": "\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+    "Stderr": "\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
   },
   {
     "Name": "dir . -vf json -r -",
     "ExitCode": 1,
     "Stdout": "Finding:     tok = \u001B[1;3;mabcdefgh12345678\u001B[0m\nSecret:      \u001B[1;3;mabcdefgh12345678\u001B[0m\nRuleID:      token\nEntropy:     4.000000\nFile:        secret.txt\nLine:        1\nFingerprint: secret.txt:token:1\n\n[\n {\n  \u0022RuleID\u0022: \u0022token\u0022,\n  \u0022Description\u0022: \u0022Fixture token\u0022,\n  \u0022StartLine\u0022: 1,\n  \u0022EndLine\u0022: 1,\n  \u0022StartColumn\u0022: 7,\n  \u0022EndColumn\u0022: 22,\n  \u0022Match\u0022: \u0022abcdefgh12345678\u0022,\n  \u0022Secret\u0022: \u0022abcdefgh12345678\u0022,\n  \u0022File\u0022: \u0022secret.txt\u0022,\n  \u0022SymlinkFile\u0022: \u0022\u0022,\n  \u0022Commit\u0022: \u0022\u0022,\n  \u0022Entropy\u0022: 4,\n  \u0022Author\u0022: \u0022\u0022,\n  \u0022Email\u0022: \u0022\u0022,\n  \u0022Date\u0022: \u0022\u0022,\n  \u0022Message\u0022: \u0022\u0022,\n  \u0022Tags\u0022: [],\n  \u0022Fingerprint\u0022: \u0022secret.txt:token:1\u0022\n }\n]\n",
-    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
   },
   {
     "Name": "dir . --max-decode-depth=-3",
     "ExitCode": 1,
     "Stdout": "",
-    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
   },
   {
     "Name": "dir . --timeout \u002B5",
     "ExitCode": 1,
     "Stdout": "",
-    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
   },
   {
     "Name": "dir . --timeout 1__0",
@@ -423,7 +423,7 @@
     "Name": "dir . --no-color=1",
     "ExitCode": 1,
     "Stdout": "",
-    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u003Ctime\u003E INF scanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\n\u003Ctime\u003E WRN leaks found: 1\n"
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u003Ctime\u003E INF scanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\n\u003Ctime\u003E WRN leaks found: 1\n"
   },
   {
     "Name": "config bad1",
@@ -720,6 +720,72 @@
     "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[31mERR\u001B[0m \u001B[1mCould not load baseline. The path must point of a gitleaks report generated using the default format: the format of the file bl-tags.json is not supported\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~23 bytes (23 bytes) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
   },
   {
+    "Name": "baseline bl-go-bom",
+    "ExitCode": 1,
+    "Stdout": "[\n {\n  \u0022RuleID\u0022: \u0022token\u0022,\n  \u0022Description\u0022: \u0022Fixture token\u0022,\n  \u0022StartLine\u0022: 1,\n  \u0022EndLine\u0022: 1,\n  \u0022StartColumn\u0022: 7,\n  \u0022EndColumn\u0022: 22,\n  \u0022Match\u0022: \u0022abcdefgh12345678\u0022,\n  \u0022Secret\u0022: \u0022abcdefgh12345678\u0022,\n  \u0022File\u0022: \u0022secret.txt\u0022,\n  \u0022SymlinkFile\u0022: \u0022\u0022,\n  \u0022Commit\u0022: \u0022\u0022,\n  \u0022Entropy\u0022: 4,\n  \u0022Author\u0022: \u0022\u0022,\n  \u0022Email\u0022: \u0022\u0022,\n  \u0022Date\u0022: \u0022\u0022,\n  \u0022Message\u0022: \u0022\u0022,\n  \u0022Tags\u0022: [],\n  \u0022Fingerprint\u0022: \u0022secret.txt:token:1\u0022\n }\n]\n",
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[31mERR\u001B[0m \u001B[1mCould not load baseline. The path must point of a gitleaks report generated using the default format: the format of the file bl-go-bom.json is not supported\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~23 bytes (23 bytes) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+  },
+  {
+    "Name": "baseline bl-go-null",
+    "ExitCode": 1,
+    "Stdout": "[\n {\n  \u0022RuleID\u0022: \u0022token\u0022,\n  \u0022Description\u0022: \u0022Fixture token\u0022,\n  \u0022StartLine\u0022: 1,\n  \u0022EndLine\u0022: 1,\n  \u0022StartColumn\u0022: 7,\n  \u0022EndColumn\u0022: 22,\n  \u0022Match\u0022: \u0022abcdefgh12345678\u0022,\n  \u0022Secret\u0022: \u0022abcdefgh12345678\u0022,\n  \u0022File\u0022: \u0022secret.txt\u0022,\n  \u0022SymlinkFile\u0022: \u0022\u0022,\n  \u0022Commit\u0022: \u0022\u0022,\n  \u0022Entropy\u0022: 4,\n  \u0022Author\u0022: \u0022\u0022,\n  \u0022Email\u0022: \u0022\u0022,\n  \u0022Date\u0022: \u0022\u0022,\n  \u0022Message\u0022: \u0022\u0022,\n  \u0022Tags\u0022: [],\n  \u0022Fingerprint\u0022: \u0022secret.txt:token:1\u0022\n }\n]\n",
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~23 bytes (23 bytes) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+  },
+  {
+    "Name": "baseline bl-go-entropy",
+    "ExitCode": 1,
+    "Stdout": "[\n {\n  \u0022RuleID\u0022: \u0022token\u0022,\n  \u0022Description\u0022: \u0022Fixture token\u0022,\n  \u0022StartLine\u0022: 1,\n  \u0022EndLine\u0022: 1,\n  \u0022StartColumn\u0022: 7,\n  \u0022EndColumn\u0022: 22,\n  \u0022Match\u0022: \u0022abcdefgh12345678\u0022,\n  \u0022Secret\u0022: \u0022abcdefgh12345678\u0022,\n  \u0022File\u0022: \u0022secret.txt\u0022,\n  \u0022SymlinkFile\u0022: \u0022\u0022,\n  \u0022Commit\u0022: \u0022\u0022,\n  \u0022Entropy\u0022: 4,\n  \u0022Author\u0022: \u0022\u0022,\n  \u0022Email\u0022: \u0022\u0022,\n  \u0022Date\u0022: \u0022\u0022,\n  \u0022Message\u0022: \u0022\u0022,\n  \u0022Tags\u0022: [],\n  \u0022Fingerprint\u0022: \u0022secret.txt:token:1\u0022\n }\n]\n",
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[31mERR\u001B[0m \u001B[1mCould not load baseline. The path must point of a gitleaks report generated using the default format: the format of the file bl-go-entropy.json is not supported\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~23 bytes (23 bytes) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+  },
+  {
+    "Name": "baseline bl-go-bytes",
+    "ExitCode": 1,
+    "Stdout": "[\n {\n  \u0022RuleID\u0022: \u0022token\u0022,\n  \u0022Description\u0022: \u0022Fixture token\u0022,\n  \u0022StartLine\u0022: 1,\n  \u0022EndLine\u0022: 1,\n  \u0022StartColumn\u0022: 7,\n  \u0022EndColumn\u0022: 22,\n  \u0022Match\u0022: \u0022abcdefgh12345678\u0022,\n  \u0022Secret\u0022: \u0022abcdefgh12345678\u0022,\n  \u0022File\u0022: \u0022secret.txt\u0022,\n  \u0022SymlinkFile\u0022: \u0022\u0022,\n  \u0022Commit\u0022: \u0022\u0022,\n  \u0022Entropy\u0022: 4,\n  \u0022Author\u0022: \u0022\u0022,\n  \u0022Email\u0022: \u0022\u0022,\n  \u0022Date\u0022: \u0022\u0022,\n  \u0022Message\u0022: \u0022\u0022,\n  \u0022Tags\u0022: [],\n  \u0022Fingerprint\u0022: \u0022secret.txt:token:1\u0022\n }\n]\n",
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[31mERR\u001B[0m \u001B[1mCould not load baseline. The path must point of a gitleaks report generated using the default format: the format of the file bl-go-bytes.json is not supported\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~23 bytes (23 bytes) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+  },
+  {
+    "Name": "baseline bl-go-deep",
+    "ExitCode": 1,
+    "Stdout": "[\n {\n  \u0022RuleID\u0022: \u0022token\u0022,\n  \u0022Description\u0022: \u0022Fixture token\u0022,\n  \u0022StartLine\u0022: 1,\n  \u0022EndLine\u0022: 1,\n  \u0022StartColumn\u0022: 7,\n  \u0022EndColumn\u0022: 22,\n  \u0022Match\u0022: \u0022abcdefgh12345678\u0022,\n  \u0022Secret\u0022: \u0022abcdefgh12345678\u0022,\n  \u0022File\u0022: \u0022secret.txt\u0022,\n  \u0022SymlinkFile\u0022: \u0022\u0022,\n  \u0022Commit\u0022: \u0022\u0022,\n  \u0022Entropy\u0022: 4,\n  \u0022Author\u0022: \u0022\u0022,\n  \u0022Email\u0022: \u0022\u0022,\n  \u0022Date\u0022: \u0022\u0022,\n  \u0022Message\u0022: \u0022\u0022,\n  \u0022Tags\u0022: [],\n  \u0022Fingerprint\u0022: \u0022secret.txt:token:1\u0022\n }\n]\n",
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~23 bytes (23 bytes) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+  },
+  {
+    "Name": "baseline bl-go-bigint",
+    "ExitCode": 1,
+    "Stdout": "[\n {\n  \u0022RuleID\u0022: \u0022token\u0022,\n  \u0022Description\u0022: \u0022Fixture token\u0022,\n  \u0022StartLine\u0022: 1,\n  \u0022EndLine\u0022: 1,\n  \u0022StartColumn\u0022: 7,\n  \u0022EndColumn\u0022: 22,\n  \u0022Match\u0022: \u0022abcdefgh12345678\u0022,\n  \u0022Secret\u0022: \u0022abcdefgh12345678\u0022,\n  \u0022File\u0022: \u0022secret.txt\u0022,\n  \u0022SymlinkFile\u0022: \u0022\u0022,\n  \u0022Commit\u0022: \u0022\u0022,\n  \u0022Entropy\u0022: 4,\n  \u0022Author\u0022: \u0022\u0022,\n  \u0022Email\u0022: \u0022\u0022,\n  \u0022Date\u0022: \u0022\u0022,\n  \u0022Message\u0022: \u0022\u0022,\n  \u0022Tags\u0022: [],\n  \u0022Fingerprint\u0022: \u0022secret.txt:token:1\u0022\n }\n]\n",
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~23 bytes (23 bytes) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+  },
+  {
+    "Name": "baseline bl-go-utf8",
+    "ExitCode": 1,
+    "Stdout": "[\n {\n  \u0022RuleID\u0022: \u0022token\u0022,\n  \u0022Description\u0022: \u0022Fixture token\u0022,\n  \u0022StartLine\u0022: 1,\n  \u0022EndLine\u0022: 1,\n  \u0022StartColumn\u0022: 7,\n  \u0022EndColumn\u0022: 22,\n  \u0022Match\u0022: \u0022abcdefgh12345678\u0022,\n  \u0022Secret\u0022: \u0022abcdefgh12345678\u0022,\n  \u0022File\u0022: \u0022secret.txt\u0022,\n  \u0022SymlinkFile\u0022: \u0022\u0022,\n  \u0022Commit\u0022: \u0022\u0022,\n  \u0022Entropy\u0022: 4,\n  \u0022Author\u0022: \u0022\u0022,\n  \u0022Email\u0022: \u0022\u0022,\n  \u0022Date\u0022: \u0022\u0022,\n  \u0022Message\u0022: \u0022\u0022,\n  \u0022Tags\u0022: [],\n  \u0022Fingerprint\u0022: \u0022secret.txt:token:1\u0022\n }\n]\n",
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~23 bytes (23 bytes) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+  },
+  {
+    "Name": "baseline bl-go-surrogate",
+    "ExitCode": 1,
+    "Stdout": "[\n {\n  \u0022RuleID\u0022: \u0022token\u0022,\n  \u0022Description\u0022: \u0022Fixture token\u0022,\n  \u0022StartLine\u0022: 1,\n  \u0022EndLine\u0022: 1,\n  \u0022StartColumn\u0022: 7,\n  \u0022EndColumn\u0022: 22,\n  \u0022Match\u0022: \u0022abcdefgh12345678\u0022,\n  \u0022Secret\u0022: \u0022abcdefgh12345678\u0022,\n  \u0022File\u0022: \u0022secret.txt\u0022,\n  \u0022SymlinkFile\u0022: \u0022\u0022,\n  \u0022Commit\u0022: \u0022\u0022,\n  \u0022Entropy\u0022: 4,\n  \u0022Author\u0022: \u0022\u0022,\n  \u0022Email\u0022: \u0022\u0022,\n  \u0022Date\u0022: \u0022\u0022,\n  \u0022Message\u0022: \u0022\u0022,\n  \u0022Tags\u0022: [],\n  \u0022Fingerprint\u0022: \u0022secret.txt:token:1\u0022\n }\n]\n",
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~23 bytes (23 bytes) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+  },
+  {
+    "Name": "baseline bl-go-folded-last",
+    "ExitCode": 1,
+    "Stdout": "[\n {\n  \u0022RuleID\u0022: \u0022token\u0022,\n  \u0022Description\u0022: \u0022Fixture token\u0022,\n  \u0022StartLine\u0022: 1,\n  \u0022EndLine\u0022: 1,\n  \u0022StartColumn\u0022: 7,\n  \u0022EndColumn\u0022: 22,\n  \u0022Match\u0022: \u0022REDACTED\u0022,\n  \u0022Secret\u0022: \u0022REDACTED\u0022,\n  \u0022File\u0022: \u0022secret.txt\u0022,\n  \u0022SymlinkFile\u0022: \u0022\u0022,\n  \u0022Commit\u0022: \u0022\u0022,\n  \u0022Entropy\u0022: 4,\n  \u0022Author\u0022: \u0022\u0022,\n  \u0022Email\u0022: \u0022\u0022,\n  \u0022Date\u0022: \u0022\u0022,\n  \u0022Message\u0022: \u0022\u0022,\n  \u0022Tags\u0022: [],\n  \u0022Fingerprint\u0022: \u0022secret.txt:token:1\u0022\n }\n]\n",
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~23 bytes (23 bytes) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+  },
+  {
+    "Name": "baseline bl-go-folded-first",
+    "ExitCode": 0,
+    "Stdout": "[]\n",
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~23 bytes (23 bytes) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mno leaks found\u001B[0m\n"
+  },
+  {
+    "Name": "baseline bl-go-long-s",
+    "ExitCode": 0,
+    "Stdout": "[]\n",
+    "Stderr": "\n    \u25CB\n    \u2502\u2572\n    \u2502 \u25CB\n    \u25CB \u2591\n    \u2591    picket\n\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~23 bytes (23 bytes) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mno leaks found\u001B[0m\n"
+  },
+  {
     "Name": "baseline then enable-rule",
     "ExitCode": 0,
     "Stdout": "[]\n",
@@ -813,7 +879,7 @@
     "Name": "platform mixed case",
     "ExitCode": 1,
     "Stdout": "",
-    "Stderr": "\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1m1 commits scanned.\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~2354 bytes (2.35 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
+    "Stderr": "\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1m1 commits scanned.\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[32mINF\u001B[0m \u001B[1mscanned ~3157 bytes (3.16 KB) in \u003Cduration\u003E\u001B[0m\n\u001B[90m\u003Ctime\u003E\u001B[0m \u001B[33mWRN\u001B[0m \u001B[1mleaks found: 1\u001B[0m\n"
   },
   {
     "Name": "platform ignored when staged",

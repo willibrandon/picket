@@ -37,8 +37,25 @@ internal static class NativeFindingPrecedence
 
     internal static List<Finding> Apply(List<Finding> findings, CompiledRuleSet ruleSet)
     {
+        return Apply(findings, ruleSet, NativeFindingPrecedenceGroup.IndexThreshold);
+    }
+
+    /// <summary>
+    /// Keeps one native finding for each secret, indexing the findings at one location once there are more than
+    /// <paramref name="indexThreshold" /> of them.
+    /// </summary>
+    /// <param name="findings">The findings.</param>
+    /// <param name="ruleSet">The rules that produced the findings.</param>
+    /// <param name="indexThreshold">
+    /// The number of findings at one location above which they are indexed. <see cref="int.MaxValue" /> compares every
+    /// pair, which tests use to check that the index does not change the result.
+    /// </param>
+    /// <returns>The retained findings.</returns>
+    internal static List<Finding> Apply(List<Finding> findings, CompiledRuleSet ruleSet, int indexThreshold)
+    {
         ArgumentNullException.ThrowIfNull(findings);
         ArgumentNullException.ThrowIfNull(ruleSet);
+        ArgumentOutOfRangeException.ThrowIfNegative(indexThreshold);
 
         if (findings.Count < 2)
         {
@@ -60,48 +77,72 @@ internal static class NativeFindingPrecedence
             return findings;
         }
 
+        // Sorting puts findings at the same location next to each other, so each location's findings form one group,
+        // and the groups that are still active when a finding is reached are in the order their findings were reached.
         candidates.Sort(CompareNativeFindingPrecedenceCandidates);
         bool[]? dropped = null;
-        var active = new List<NativeFindingPrecedenceCandidate>();
+        var active = new List<NativeFindingPrecedenceGroup>();
+        var related = new List<NativeFindingPrecedenceCandidate>();
         for (int i = 0; i < candidates.Count; i++)
         {
             NativeFindingPrecedenceCandidate candidate = candidates[i];
-            if (active.Count != 0 && !IsSameSource(active[0].Finding, candidate.Finding))
+            if (active.Count != 0 && !IsSameSource(active[0].First.Finding, candidate.Finding))
             {
                 active.Clear();
             }
 
-            active.RemoveAll(activeNativeFindingPrecedenceCandidate =>
-                FindingSecretLocation.Compare(activeNativeFindingPrecedenceCandidate.Location.End, candidate.Location.Start) <= 0);
-            for (int activeIndex = 0; activeIndex < active.Count; activeIndex++)
+            RemoveEndedGroups(active, candidate.Location.Start);
+            for (int groupIndex = 0; groupIndex < active.Count; groupIndex++)
             {
-                // A dropped finding does not drop others, so findings that overlap always keep at least one of them,
-                // even if the rules disagree in a cycle.
-                if (dropped is not null && dropped[candidate.Index])
-                {
-                    break;
-                }
-
-                NativeFindingPrecedenceCandidate activeNativeFindingPrecedenceCandidate = active[activeIndex];
-                if ((dropped is not null && dropped[activeNativeFindingPrecedenceCandidate.Index])
-                    || !activeNativeFindingPrecedenceCandidate.Location.Overlaps(candidate.Location))
+                NativeFindingPrecedenceGroup group = active[groupIndex];
+                if (!group.Location.Overlaps(candidate.Location))
                 {
                     continue;
                 }
 
-                if (Supersedes(activeNativeFindingPrecedenceCandidate, candidate))
+                // Members the group leaves out can neither drop this finding nor be dropped by it.
+                group.GetRelatedMembers(candidate, indexThreshold, related);
+                for (int memberIndex = 0; memberIndex < related.Count; memberIndex++)
                 {
-                    dropped ??= new bool[findings.Count];
-                    dropped[candidate.Index] = true;
+                    // A dropped finding does not drop others, so findings that overlap always keep at least one of
+                    // them, even if the rules disagree in a cycle.
+                    if (dropped is not null && dropped[candidate.Index])
+                    {
+                        break;
+                    }
+
+                    NativeFindingPrecedenceCandidate member = related[memberIndex];
+                    if (dropped is not null && dropped[member.Index])
+                    {
+                        continue;
+                    }
+
+                    if (Supersedes(member, candidate))
+                    {
+                        dropped ??= new bool[findings.Count];
+                        dropped[candidate.Index] = true;
+                    }
+                    else if (Supersedes(candidate, member))
+                    {
+                        dropped ??= new bool[findings.Count];
+                        dropped[member.Index] = true;
+                    }
                 }
-                else if (Supersedes(candidate, activeNativeFindingPrecedenceCandidate))
+
+                if (dropped is not null && dropped[candidate.Index])
                 {
-                    dropped ??= new bool[findings.Count];
-                    dropped[activeNativeFindingPrecedenceCandidate.Index] = true;
+                    break;
                 }
             }
 
-            active.Add(candidate);
+            if (active.Count != 0 && active[^1].HasLocation(candidate.Location))
+            {
+                active[^1].Add(candidate);
+            }
+            else
+            {
+                active.Add(new NativeFindingPrecedenceGroup(candidate));
+            }
         }
 
         if (dropped is null)
@@ -119,6 +160,20 @@ internal static class NativeFindingPrecedence
         }
 
         return retainedFindings;
+    }
+
+    private static void RemoveEndedGroups(List<NativeFindingPrecedenceGroup> active, SourcePosition start)
+    {
+        int kept = 0;
+        for (int i = 0; i < active.Count; i++)
+        {
+            if (FindingSecretLocation.Compare(active[i].Location.End, start) > 0)
+            {
+                active[kept++] = active[i];
+            }
+        }
+
+        active.RemoveRange(kept, active.Count - kept);
     }
 
     private static int GetRank(string ruleId, CompiledRuleSet ruleSet)

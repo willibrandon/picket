@@ -45,7 +45,7 @@ public sealed class CompatibilityScanPreparationTests
             timerStart,
             "The compatibility timer must include remote source traversal.");
         Assert.IsLessThan(
-            FindRequiredMarker(directorySource, "GitleaksIgnore gitleaksIgnore = LoadGitleaksIgnore("),
+            FindRequiredMarker(directorySource, "GitleaksIgnore gitleaksIgnore = strictGitleaksIgnore ?? LoadGitleaksIgnore("),
             timerStart,
             "The compatibility timer must include ignore loading.");
         // Strict scans load the baseline inside TryLoadRules, as Gitleaks does before --enable-rule, and add its load

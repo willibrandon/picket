@@ -103,6 +103,25 @@ public sealed class GitScanOptions(
 
     internal Func<bool>? IsCancellationRequested { get; } = isCancellationRequested;
 
+    /// <summary>
+    /// Gets the callback that receives each line Git writes to standard error that is not a known warning, as Git
+    /// writes it. When set, a Git error or nonzero exit does not throw; <see cref="ExitSink" /> reports it instead, as
+    /// Gitleaks logs and continues (sources/git.go <c>listenForStdErr</c>).
+    /// </summary>
+    internal Action<string>? ErrorLineSink { get; init; }
+
+    /// <summary>
+    /// Gets the callback that receives Git's exit code and whether Git wrote an error line, after Git exits, when
+    /// <see cref="ErrorLineSink" /> is set.
+    /// </summary>
+    internal Action<int, bool>? ExitSink { get; init; }
+
+    /// <summary>
+    /// Gets the callback that receives the commit of each changed file Gitleaks reads from <c>git log</c>: every file
+    /// that is not deleted and is not a binary file other than an archive (sources/git.go <c>Fragments</c>).
+    /// </summary>
+    internal Action<string>? DiffFileCommitSink { get; init; }
+
     private static string RequireRoot(string value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);

@@ -5,6 +5,9 @@ namespace Picket.Compat;
 /// </summary>
 internal enum GitleaksConfigLogLevel
 {
+    /// <summary>A <c>DBG</c> line.</summary>
+    Debug,
+
     /// <summary>A <c>WRN</c> line.</summary>
     Warn,
 

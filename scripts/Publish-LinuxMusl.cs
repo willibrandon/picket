@@ -145,6 +145,8 @@ internal static class PublishLinuxMuslApp
 
             ValidateMuslInterpreter(dockerPath, repositoryRoot, containerName, "/out/picket");
             ValidateMuslInterpreter(dockerPath, repositoryRoot, containerName, "/out/picket-tui");
+            ValidateFastTailCalls(dockerPath, repositoryRoot, containerName, runtimeIdentifier, "Picket.Cli", "picket");
+            ValidateFastTailCalls(dockerPath, repositoryRoot, containerName, runtimeIdentifier, "Picket.Tui.Cli", "picket-tui");
             RestoreLinuxOutputOwnership(dockerPath, repositoryRoot, containerName, toolPackageOutputDirectory);
         }
         finally
@@ -488,6 +490,52 @@ internal static class PublishLinuxMuslApp
         {
             throw new InvalidDataException(
                 string.Concat(executablePath, " was not linked against the musl dynamic loader."));
+        }
+    }
+
+    /// <summary>
+    /// Verifies that ILC compiled an x64 executable without fast tail calls and an Arm64 executable with them. The x64
+    /// option works around dotnet/runtime#135912; see docs/RELEASE.md, "Native AOT Tail Calls".
+    /// </summary>
+    /// <param name="dockerPath">The Docker executable.</param>
+    /// <param name="workingDirectory">The process working directory.</param>
+    /// <param name="containerName">The build container name.</param>
+    /// <param name="runtimeIdentifier">The target runtime identifier.</param>
+    /// <param name="projectDirectoryName">The project directory name.</param>
+    /// <param name="executableName">The executable name, which names the ILC response file.</param>
+    private static void ValidateFastTailCalls(
+        string dockerPath,
+        string workingDirectory,
+        string containerName,
+        string runtimeIdentifier,
+        string projectDirectoryName,
+        string executableName)
+    {
+        const string Option = "--codegenopt:FastTailCalls=0";
+        string responsePath = string.Concat(
+            "/src/src/",
+            projectDirectoryName,
+            "/obj/Release/net10.0/",
+            runtimeIdentifier,
+            "/native/",
+            executableName,
+            ".ilc.rsp");
+        string response = RunContainerCommand(
+            dockerPath,
+            workingDirectory,
+            containerName,
+            string.Concat("ILC response file read for ", executableName),
+            ["cat", responsePath]);
+        bool expected = runtimeIdentifier.EndsWith("-x64", StringComparison.Ordinal);
+        if (response.Contains(Option, StringComparison.Ordinal) != expected)
+        {
+            throw new InvalidDataException(string.Concat(
+                responsePath,
+                expected ? " does not pass " : " passes ",
+                Option,
+                " for ",
+                runtimeIdentifier,
+                "."));
         }
     }
 

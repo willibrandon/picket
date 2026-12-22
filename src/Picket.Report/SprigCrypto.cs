@@ -360,6 +360,7 @@ internal static class SprigCrypto
     /// <param name="count">The byte count.</param>
     /// <returns>The base64 text.</returns>
     /// <exception cref="SprigCryptoException">The count is negative or beyond Go's allocation limit (a Go panic).</exception>
+    /// <exception cref="OutOfMemoryException">The count fits Go's limit but not a .NET array.</exception>
     internal static byte[] RandBytes(long count)
     {
         if (count < 0 || count > MaxGoAllocation)
@@ -367,7 +368,8 @@ internal static class SprigCrypto
             throw SprigCryptoException.Panic("runtime error: makeslice: len out of range");
         }
 
-        byte[] bytes = RandomNumberGenerator.GetBytes(checked((int)count));
+        byte[] bytes = GoStrings.AllocateGoBytes(count);
+        RandomNumberGenerator.Fill(bytes);
         return SprigCryptoBase64.Encode(bytes);
     }
 

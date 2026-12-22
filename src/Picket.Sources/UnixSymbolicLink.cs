@@ -66,6 +66,30 @@ internal static unsafe partial class UnixSymbolicLink
         }
     }
 
+    /// <summary>
+    /// Tries to read the size of a Unix symbolic link itself, as <c>lstat</c> reports it.
+    /// </summary>
+    /// <param name="path">The symbolic link path.</param>
+    /// <param name="length">Receives the length in bytes of the target path stored in the link.</param>
+    /// <returns><see langword="true" /> when <paramref name="path" /> is a readable symbolic link.</returns>
+    /// <remarks>
+    /// A symbolic link's <c>st_size</c> is the length of the path it contains, which is what <c>readlink</c>
+    /// returns. .NET's <see cref="FileInfo.Length" /> follows the link and reports the target's size instead.
+    /// </remarks>
+    internal static bool TryGetLinkLength(string path, out long length)
+    {
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())
+        {
+            length = 0;
+            return false;
+        }
+
+        byte* buffer = stackalloc byte[ReadLinkBufferSize];
+        nint read = ReadLink(Path.GetFullPath(path), buffer, ReadLinkBufferSize);
+        length = read;
+        return read >= 0;
+    }
+
     private static bool TryReadTarget(string path, out string target)
     {
         byte* buffer = stackalloc byte[ReadLinkBufferSize];

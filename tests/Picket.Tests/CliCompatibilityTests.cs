@@ -9,6 +9,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -22,6 +23,9 @@ namespace Picket.Tests;
 public sealed class CliCompatibilityTests
 {
     private static readonly Uri s_validationCacheEndpoint = new("https://127.0.0.1:1/user");
+
+    // Gitleaks colors config and target failures even under --no-color, so tests that read their text set NO_COLOR.
+    private static readonly Dictionary<string, string?> s_noColorEnvironment = new(StringComparer.Ordinal) { ["NO_COLOR"] = "1" };
 
     /// <summary>
     /// Gets or sets the MSTest context for the current test.
@@ -769,6 +773,10 @@ public sealed class CliCompatibilityTests
         Assert.Contains("\"Secret\": \"token-12345\"", extraArgument.Stdout);
         Assert.AreEqual(1, singleArgument.ExitCode);
         Assert.IsEmpty(singleArgument.Stdout);
+        Assert.Contains(
+            OperatingSystem.IsWindows() ? "CreateFile 0: The system cannot find the file specified." : "stat 0: no such file or directory",
+            singleArgument.Stderr);
+        Assert.DoesNotContain("leaks found", singleArgument.Stderr);
     }
 
     /// <summary>
@@ -1188,6 +1196,65 @@ public sealed class CliCompatibilityTests
         ];
         string summary = string.Join('\n', findings);
         CollectionAssert.AreEquivalent(expected, findings, summary);
+    }
+
+    /// <summary>
+    /// Verifies the fourth strict-pack review examples: a type annotation does not run into the next parameter's
+    /// default value, and a password with a comma that the generated-password and strict password rules both read is
+    /// reported once, whole, while a comma that starts another <c>key=</c> pair still ends a Redis password.
+    /// </summary>
+    [TestMethod]
+    public async Task NativeScanReportsFourthStrictReviewExamplesOncePerSecret()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        File.WriteAllText(
+            Path.Combine(root.Path, "db.py"),
+            "def connect(host: str, password: str, charset = \"utf8mb4\"):\n    pass\n");
+        File.WriteAllText(
+            Path.Combine(root.Path, "db.ts"),
+            "function connect(password: string, cipher = \"aes256gcm\") {}\n");
+        File.WriteAllText(Path.Combine(root.Path, "prod.env"), "DB_PASSWORD=Xk9mQ2pLm4zR7aBq,Wv3\n");
+        File.WriteAllText(
+            Path.Combine(root.Path, "redis.yml"),
+            "connection: db=0,password=Kq7xW2pLm9vB3nR8,host=redis-server.local,port=6380\n");
+
+        CliResult result = await RunCliAsync(
+            "scan",
+            root.Path,
+            "--rule-pack",
+            PicketRulePackNames.Strict,
+            "-f",
+            "jsonl").ConfigureAwait(false);
+
+        Assert.AreEqual(1, result.ExitCode, result.Stderr);
+        var findings = new List<(string Secret, string File, int Line)>();
+        var redisRules = new List<string>();
+        foreach (string line in result.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            using JsonDocument document = JsonDocument.Parse(line);
+            if (document.RootElement.TryGetProperty("ruleId", out JsonElement ruleId))
+            {
+                string file = Path.GetFileName(document.RootElement.GetProperty("file").GetString() ?? string.Empty);
+                findings.Add((
+                    document.RootElement.GetProperty("secret").GetString() ?? string.Empty,
+                    file,
+                    document.RootElement.GetProperty("startLine").GetInt32()));
+                if (file == "redis.yml")
+                {
+                    redisRules.Add(ruleId.GetString() ?? string.Empty);
+                }
+            }
+        }
+
+        (string Secret, string File, int Line)[] expected =
+        [
+            ("Xk9mQ2pLm4zR7aBq,Wv3", "prod.env", 1),
+            ("Kq7xW2pLm9vB3nR8", "redis.yml", 1),
+        ];
+        string summary = string.Join('\n', findings);
+        string[] expectedRedisRules = ["picket-generated-password"];
+        CollectionAssert.AreEquivalent(expected, findings, summary);
+        CollectionAssert.AreEqual(expectedRedisRules, redisRules);
     }
 
     /// <summary>
@@ -2835,9 +2902,11 @@ public sealed class CliCompatibilityTests
             ["PICKET_CONFIG_TOML"] = CreateRuleConfig("native-rule", "native-only-secret"),
         };
 
-        CliResult result = await RunCliWithEnvironmentAsync(environment, "dir", root.Path, "-f", "json").ConfigureAwait(false);
+        // Scanning "." keeps .gitleaks.toml out of the scan on Windows too, where Gitleaks compares the walked path,
+        // written with forward slashes, with a config path written with backslashes.
+        CliResult result = await RunCliWithInputFromDirectoryAsync(root.Path, null, environment, "dir", ".", "-f", "json").ConfigureAwait(false);
 
-        Assert.AreEqual(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode, result.Stderr);
         Assert.DoesNotContain("native-rule", result.Stdout);
         Assert.DoesNotContain("native-only-secret", result.Stdout);
     }
@@ -4421,6 +4490,94 @@ public sealed class CliCompatibilityTests
     }
 
     /// <summary>
+    /// Verifies that a template that recurses through a dict containing itself writes the output before the call, then
+    /// stops with Go's fatal stack overflow lines and exit code 2, as Gitleaks 8.30.1 does, instead of crashing.
+    /// </summary>
+    [TestMethod]
+    [Timeout(300000, CooperativeCancellation = true)]
+    public async Task DirectoryScanStopsSelfReferentialTemplateWithGoStackOverflow()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string configPath = WriteTokenConfig(root.Path);
+        string templatePath = Path.Combine(root.Path, "report.tmpl");
+        File.WriteAllText(templatePath, "before|{{ $d := dict }}{{ $_ := set $d \"self\" $d }}{{ join \",\" (list $d) }}|after");
+        File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "prefix token-12345 suffix");
+
+        CliResult result = await RunCliWithInputFromDirectoryAsync(
+            root.Path,
+            null,
+            "dir",
+            ".",
+            "-c",
+            configPath,
+            "--no-color",
+            "--report-template",
+            templatePath,
+            "-f",
+            "template",
+            "-r",
+            "-").ConfigureAwait(false);
+
+        Assert.AreEqual(2, result.ExitCode, result.Stderr);
+        Assert.AreEqual("before|", result.Stdout);
+        Assert.EndsWith(
+            "WRN leaks found: 1\nruntime: goroutine stack exceeds 1000000000-byte limit\nfatal error: stack overflow\n",
+            result.Stderr.ReplaceLineEndings("\n"));
+    }
+
+    /// <summary>
+    /// Verifies that a template that calls itself stops at text/template's call limit, or with Go's stack overflow
+    /// when nested actions use up the stack first, as Gitleaks 8.30.1 does for the same templates.
+    /// </summary>
+    /// <param name="withActions">The number of <c>with</c> actions around the recursive call.</param>
+    /// <param name="exitCode">The exit code Gitleaks returns.</param>
+    /// <param name="stderrEnd">The end of Gitleaks' stderr.</param>
+    [TestMethod]
+    [DataRow(
+        0,
+        1,
+        "FTL failed to write report error=\"template: custom:1:32: executing \\\"x\\\" at <{{template \\\"x\\\" .}}>: exceeded maximum template depth (100000)\"\n",
+        DisplayName = "call-limit")]
+    [DataRow(
+        12,
+        2,
+        "WRN leaks found: 1\nruntime: goroutine stack exceeds 1000000000-byte limit\nfatal error: stack overflow\n",
+        DisplayName = "stack-overflow")]
+    public async Task DirectoryScanStopsSelfCallingTemplateAsGitleaksDoes(int withActions, int exitCode, string stderrEnd)
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string configPath = WriteTokenConfig(root.Path);
+        string templatePath = Path.Combine(root.Path, "report.tmpl");
+        File.WriteAllText(
+            templatePath,
+            "before|{{define \"x\"}}"
+                + string.Concat(Enumerable.Repeat("{{with .}}", withActions))
+                + "{{template \"x\" .}}"
+                + string.Concat(Enumerable.Repeat("{{end}}", withActions))
+                + "{{end}}{{template \"x\" .}}|after");
+        File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "prefix token-12345 suffix");
+
+        CliResult result = await RunCliWithInputFromDirectoryAsync(
+            root.Path,
+            null,
+            "dir",
+            ".",
+            "-c",
+            configPath,
+            "--no-color",
+            "--report-template",
+            templatePath,
+            "-f",
+            "template",
+            "-r",
+            "-").ConfigureAwait(false);
+
+        Assert.AreEqual(exitCode, result.ExitCode, result.Stderr);
+        Assert.AreEqual("before|", result.Stdout);
+        Assert.EndsWith(stderrEnd, result.Stderr.ReplaceLineEndings("\n"));
+    }
+
+    /// <summary>
     /// Verifies that template reports can be written to a report path.
     /// </summary>
     [TestMethod]
@@ -4572,6 +4729,329 @@ public sealed class CliCompatibilityTests
             $"FTL Report path is not writable: missing/report.json error=\"open missing/report.json: {missingPath}\"\n",
             reportPath.Stderr);
         Assert.DoesNotContain("scanned ~", reportPath.Stderr);
+    }
+
+    /// <summary>
+    /// Verifies compatibility scans read configs nested deeper than a .NET main thread's stack allows, as Gitleaks'
+    /// growable goroutine stack does.
+    /// </summary>
+    /// <param name="depth">The number of nested arrays or table header parts.</param>
+    /// <param name="tableHeader">A value indicating whether the config nests a table header instead of arrays.</param>
+    [TestMethod]
+    [DataRow(200_000, false, DisplayName = "nested-arrays")]
+    [DataRow(50_000, true, DisplayName = "table-header-parts")]
+    public async Task DirectoryScanReadsDeeplyNestedConfigsAsGitleaksDoes(int depth, bool tableHeader)
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string config = tableHeader
+            ? string.Concat("[", string.Join('.', Enumerable.Repeat("a", depth)), "]\n")
+            : string.Concat("x = ", new string('[', depth), new string(']', depth), "\n");
+        File.WriteAllText(Path.Combine(root.Path, ".gitleaks.toml"), config);
+        File.WriteAllText(Path.Combine(root.Path, "a.txt"), "token-12345");
+
+        CliResult result = await RunCliWithInputFromDirectoryAsync(root.Path, null, "dir", ".", "--no-banner", "--no-color").ConfigureAwait(false);
+
+        Assert.AreEqual(0, result.ExitCode, result.Stderr);
+        Assert.Contains("INF no leaks found\n", result.Stderr);
+    }
+
+    /// <summary>
+    /// Verifies compatibility scans apply rule values that Gitleaks accepts and native rules reject, with the findings
+    /// Gitleaks 8.30.1 reports.
+    /// </summary>
+    /// <param name="ruleToml">The TOML that follows the rule's ID and regex.</param>
+    /// <param name="expected">The findings as <c>rule:line:secret</c> joined with <c>|</c>, or the fatal log line.</param>
+    [TestMethod]
+    [DataRow("entropy = -1.0\n", "r1:1:abcdef0123456789|r1:2:zzzzzzzzzzzzzzzz", DisplayName = "entropy-negative")]
+    [DataRow("entropy = \"-1\"\n", "r1:1:abcdef0123456789|r1:2:zzzzzzzzzzzzzzzz", DisplayName = "entropy-negative-string")]
+    [DataRow("entropy = nan\n", "r1:1:abcdef0123456789|r1:2:zzzzzzzzzzzzzzzz", DisplayName = "entropy-nan")]
+    [DataRow("entropy = inf\n", "", DisplayName = "entropy-inf")]
+    [DataRow("entropy = \"Inf\"\n", "", DisplayName = "entropy-inf-string")]
+    [DataRow("secretGroup = -1\n", "r1:1:abcdef0123456789|r1:2:zzzzzzzzzzzzzzzz", DisplayName = "secret-group-negative")]
+    [DataRow("secretGroup = \"-0x10\"\n", "r1:1:abcdef0123456789|r1:2:zzzzzzzzzzzzzzzz", DisplayName = "secret-group-negative-hex")]
+    [DataRow("keywords = [\"\"]\n", "", DisplayName = "keyword-empty")]
+    [DataRow("keywords = [\"\", \"zzz\"]\n", "r1:1:abcdef0123456789|r1:2:zzzzzzzzzzzzzzzz", DisplayName = "keyword-empty-and-other")]
+    [DataRow("[[rules.allowlists]]\nstopwords = [\"\"]\n", "r1:1:abcdef0123456789|r1:2:zzzzzzzzzzzzzzzz", DisplayName = "stopword-empty")]
+    [DataRow("[[rules.allowlists]]\ncondition = \"AND\"\nstopwords = [\"\"]\nregexes = ['.']\n", "r1:1:abcdef0123456789|r1:2:zzzzzzzzzzzzzzzz", DisplayName = "stopword-empty-and")]
+    [DataRow("[[rules.allowlists]]\ncommits = [\"\"]\n", "r1:1:abcdef0123456789|r1:2:zzzzzzzzzzzzzzzz", DisplayName = "commit-empty")]
+    [DataRow("[[rules.allowlists]]\ncondition = \"AND\"\ncommits = [\"\"]\nregexes = ['.']\n", "r1:1:abcdef0123456789|r1:2:zzzzzzzzzzzzzzzz", DisplayName = "commit-empty-and")]
+    [DataRow("[[rules]]\nid = \"r2\"\nregex = 'token'\n[[rules.required]]\nid = \"r1\"\nwithinLines = -1\n", "r1:1:abcdef0123456789|r1:2:zzzzzzzzzzzzzzzz", DisplayName = "within-lines-negative")]
+    [DataRow("[[rules]]\nid = \"r2\"\nregex = 'token'\n[[rules.required]]\nid = \"r1\"\nwithinColumns = -5\n", "r1:1:abcdef0123456789|r1:2:zzzzzzzzzzzzzzzz", DisplayName = "within-columns-negative")]
+    [DataRow("[[rules]]\nid = \"r2\"\nregex = ' '\n", "r1:1:abcdef0123456789|r1:2:zzzzzzzzzzzzzzzz|r2:1: |r2:1: |r2:2: |r2:2: ", DisplayName = "regex-space")]
+    [DataRow("[[rules]]\nid = \"r2\"\npath = ' '\n", "r1:1:abcdef0123456789|r1:2:zzzzzzzzzzzzzzzz", DisplayName = "path-space")]
+    [DataRow("[[rules.required]]\nid = \" \"\n", "FTL Failed to load config error=\"r1: [[rules.required]] rule ID ' ' does not exist\"\n", DisplayName = "required-id-space")]
+    public async Task DirectoryScanAppliesRuleValuesAsGitleaksDoes(string ruleToml, string expected)
+    {
+        using TempDirectory root = TempDirectory.Create();
+        File.WriteAllText(
+            Path.Combine(root.Path, ".gitleaks.toml"),
+            string.Concat("[[rules]]\nid = \"r1\"\nregex = '''secret_([a-z0-9]{16})'''\n", ruleToml));
+        File.WriteAllText(Path.Combine(root.Path, "a.txt"), "token = secret_abcdef0123456789\nother = secret_zzzzzzzzzzzzzzzz\n");
+
+        CliResult result = await RunCliWithInputFromDirectoryAsync(
+            root.Path,
+            null,
+            s_noColorEnvironment,
+            "dir",
+            ".",
+            "--no-banner",
+            "--no-color",
+            "-f",
+            "json",
+            "-r",
+            "-").ConfigureAwait(false);
+
+        if (expected.StartsWith("FTL ", StringComparison.Ordinal))
+        {
+            Assert.AreEqual(1, result.ExitCode, result.Stderr);
+            Assert.Contains(expected, result.Stderr);
+            return;
+        }
+
+        Assert.AreEqual(expected.Length == 0 ? 0 : 1, result.ExitCode, result.Stderr);
+        using JsonDocument report = JsonDocument.Parse(result.Stdout);
+        var findings = new List<string>();
+        foreach (JsonElement finding in report.RootElement.EnumerateArray())
+        {
+            findings.Add(string.Concat(
+                finding.GetProperty("RuleID").GetString(),
+                ":",
+                finding.GetProperty("StartLine").GetInt32().ToString(CultureInfo.InvariantCulture),
+                ":",
+                finding.GetProperty("Secret").GetString()));
+        }
+
+        findings.Sort(StringComparer.Ordinal);
+        Assert.AreEqual(expected, string.Join('|', findings));
+    }
+
+    /// <summary>
+    /// Verifies native profiles keep ignoring empty keywords, so a rule whose keywords are all empty still runs, while
+    /// strict compatibility never runs it.
+    /// </summary>
+    [TestMethod]
+    public async Task NativeProfileRunsRuleWhoseKeywordsAreEmpty()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        File.WriteAllText(
+            Path.Combine(root.Path, ".gitleaks.toml"),
+            "[[rules]]\nid = \"r1\"\nregex = '''secret_([a-z0-9]{16})'''\nkeywords = [\"\"]\n");
+        File.WriteAllText(Path.Combine(root.Path, "a.txt"), "token = secret_abcdef0123456789\n");
+
+        CliResult result = await RunCliWithInputFromDirectoryAsync(
+            root.Path,
+            null,
+            "dir",
+            ".",
+            "--profile",
+            "picket",
+            "--no-banner",
+            "--no-color",
+            "-f",
+            "json",
+            "-r",
+            "-").ConfigureAwait(false);
+
+        Assert.AreEqual(1, result.ExitCode, result.Stderr);
+        using JsonDocument report = JsonDocument.Parse(result.Stdout);
+        JsonElement finding = report.RootElement.GetProperty("findings")[0];
+        Assert.AreEqual("r1", finding.GetProperty("ruleId").GetString());
+        Assert.AreEqual("abcdef0123456789", finding.GetProperty("secret").GetString());
+    }
+
+    /// <summary>
+    /// Verifies a NUL in an extended config path fails as Go's <c>os.Open</c> does.
+    /// </summary>
+    [TestMethod]
+    public async Task DirectoryScanReportsInvalidExtendPathAsGitleaksDoes()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        File.WriteAllText(Path.Combine(root.Path, ".gitleaks.toml"), "[extend]\npath = \"a\\u0000b.toml\"\n");
+
+        CliResult result = await RunCliWithInputFromDirectoryAsync(root.Path, null, s_noColorEnvironment, "dir", ".", "--no-banner", "--no-color").ConfigureAwait(false);
+
+        Assert.AreEqual(1, result.ExitCode, result.Stderr);
+        Assert.Contains(
+            "FTL Failed to load config error=\"failed to load extended config, err: open a\\x00b.toml: invalid argument\"\n",
+            result.Stderr);
+        Assert.DoesNotContain("scanned ~", result.Stderr);
+    }
+
+    /// <summary>
+    /// Verifies a scan whose <c>.gitleaks.toml</c> viper cannot read names viper's cleaned, absolute search path.
+    /// </summary>
+    [TestMethod]
+    public async Task DirectoryScanReportsCleanViperSearchPath()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string target = Path.Combine(root.Path, "target");
+        Directory.CreateDirectory(Path.Combine(target, ".gitleaks.toml"));
+        string source = string.Concat(target, Path.DirectorySeparatorChar.ToString(), ".", Path.DirectorySeparatorChar.ToString());
+
+        CliResult result = await RunCliWithInputFromDirectoryAsync(root.Path, null, s_noColorEnvironment, "dir", source, "--no-banner", "--no-color").ConfigureAwait(false);
+
+        Assert.AreEqual(1, result.ExitCode, result.Stderr);
+        Assert.Contains(
+            string.Concat("FTL unable to load gitleaks config, err: Config File \".gitleaks\" Not Found in \"[", target.Replace("\\", "\\\\", StringComparison.Ordinal), "]\"\n"),
+            result.Stderr);
+    }
+
+    /// <summary>
+    /// Verifies viper expands environment variables in the config search path and quotes it with Go's <c>%q</c>.
+    /// </summary>
+    [TestMethod]
+    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    public async Task DirectoryScanExpandsAndQuotesViperSearchPath()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string expanded = Path.Combine(root.Path, "d$HOME");
+        Directory.CreateDirectory(expanded);
+        File.WriteAllText(Path.Combine(expanded, ".gitleaks.toml"), "title = \"x\"\n");
+        string quoted = Path.Combine(root.Path, "q\"y");
+        Directory.CreateDirectory(Path.Combine(quoted, ".gitleaks.toml"));
+        var environment = new Dictionary<string, string?> { ["HOME"] = "/picket-home", ["NO_COLOR"] = "1" };
+
+        CliResult expandedResult = await RunCliWithInputFromDirectoryAsync(root.Path, null, environment, "dir", expanded, "--no-banner", "--no-color").ConfigureAwait(false);
+        CliResult quotedResult = await RunCliWithInputFromDirectoryAsync(root.Path, null, s_noColorEnvironment, "dir", quoted, "--no-banner", "--no-color").ConfigureAwait(false);
+
+        Assert.AreEqual(1, expandedResult.ExitCode, expandedResult.Stderr);
+        Assert.Contains(
+            string.Concat("FTL unable to load gitleaks config, err: Config File \".gitleaks\" Not Found in \"[", root.Path, "/d/picket-home]\"\n"),
+            expandedResult.Stderr);
+        Assert.AreEqual(1, quotedResult.ExitCode, quotedResult.Stderr);
+        Assert.Contains(
+            string.Concat("FTL unable to load gitleaks config, err: Config File \".gitleaks\" Not Found in \"[", root.Path, "/q\\\"y]\"\n"),
+            quotedResult.Stderr);
+    }
+
+    /// <summary>
+    /// Verifies a relative source joins <c>$PWD</c> when it names the working directory through a symbolic link, as
+    /// Go's <c>os.Getwd</c> does.
+    /// </summary>
+    [TestMethod]
+    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    public async Task DirectoryScanJoinsPwdToViperSearchPath()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string real = Path.Combine(root.Path, "real");
+        Directory.CreateDirectory(Path.Combine(real, "sub", ".gitleaks.toml"));
+        string link = Path.Combine(root.Path, "link");
+        Directory.CreateSymbolicLink(link, real);
+
+        CliResult linked = await RunCliWithInputFromDirectoryAsync(
+            real,
+            null,
+            new Dictionary<string, string?> { ["PWD"] = link, ["NO_COLOR"] = "1" },
+            "dir",
+            "sub",
+            "--no-banner",
+            "--no-color").ConfigureAwait(false);
+        CliResult elsewhere = await RunCliWithInputFromDirectoryAsync(
+            real,
+            null,
+            new Dictionary<string, string?> { ["PWD"] = root.Path, ["NO_COLOR"] = "1" },
+            "dir",
+            "sub",
+            "--no-banner",
+            "--no-color").ConfigureAwait(false);
+
+        Assert.AreEqual(1, linked.ExitCode, linked.Stderr);
+        Assert.Contains(
+            string.Concat("FTL unable to load gitleaks config, err: Config File \".gitleaks\" Not Found in \"[", link, "/sub]\"\n"),
+            linked.Stderr);
+        Assert.AreEqual(1, elsewhere.ExitCode, elsewhere.Stderr);
+        Assert.DoesNotContain(string.Concat("[", root.Path, "/sub]"), elsewhere.Stderr);
+        Assert.Contains("/real/sub]\"\n", elsewhere.Stderr);
+    }
+
+    /// <summary>
+    /// Verifies <c>--config</c> paths that Go cannot open fail with Go's Unix error text.
+    /// </summary>
+    [TestMethod]
+    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    [SupportedOSPlatform("linux")]
+    [SupportedOSPlatform("macos")]
+    [SupportedOSPlatform("freebsd")]
+    public async Task DirectoryScanReportsUnixConfigOpenErrorsAsGitleaksDoes()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        CreateUnixFileErrorTargets(root.Path);
+        string longName = string.Concat("w/", new string('n', 300));
+        string locked = Path.Combine(root.Path, "w", "locked");
+        Directory.CreateDirectory(locked);
+        File.SetUnixFileMode(locked, UnixFileMode.None);
+        try
+        {
+            string[] configs = ["w/plain.txt/x", "w/loop1", longName, "w/locked"];
+            string[] reasons = ["not a directory", "too many levels of symbolic links", "file name too long", "permission denied"];
+            for (int i = 0; i < configs.Length; i++)
+            {
+                if (configs[i] == "w/locked" && CanListDirectory(locked))
+                {
+                    // A user who bypasses permission checks, such as root, reads the directory.
+                    continue;
+                }
+
+                CliResult result = await RunCliWithInputFromDirectoryAsync(
+                    root.Path,
+                    null,
+                    s_noColorEnvironment,
+                    "dir",
+                    ".",
+                    "--config",
+                    configs[i],
+                    "--no-banner",
+                    "--no-color").ConfigureAwait(false);
+
+                Assert.AreEqual(1, result.ExitCode, result.Stderr);
+                Assert.Contains(
+                    string.Concat("FTL unable to load gitleaks config, err: open ", configs[i], ": ", reasons[i], "\n"),
+                    result.Stderr);
+            }
+        }
+        finally
+        {
+            File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    /// <summary>
+    /// Verifies scan targets that Go cannot stat fail with Go's Unix error text, and that a <c>.gitleaks.toml</c>
+    /// symbolic link is followed as Go's <c>os.Stat</c> does.
+    /// </summary>
+    [TestMethod]
+    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    public async Task DirectoryScanReportsUnixTargetStatErrorsAsGitleaksDoes()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        CreateUnixFileErrorTargets(root.Path);
+        string dangling = Path.Combine(root.Path, "dangling-config");
+        Directory.CreateDirectory(dangling);
+        File.CreateSymbolicLink(Path.Combine(dangling, ".gitleaks.toml"), "nowhere");
+        File.WriteAllText(Path.Combine(dangling, "a.txt"), "hi\n");
+        string looping = Path.Combine(root.Path, "looping-config");
+        Directory.CreateDirectory(looping);
+        File.CreateSymbolicLink(Path.Combine(looping, ".gitleaks.toml"), ".gitleaks.toml");
+
+        string[] targets = ["w/loop1", "w/dangling", "w/plain.txt/x"];
+        string[] reasons = ["too many levels of symbolic links", "no such file or directory", "not a directory"];
+        for (int i = 0; i < targets.Length; i++)
+        {
+            CliResult result = await RunCliWithInputFromDirectoryAsync(root.Path, null, s_noColorEnvironment, "dir", targets[i], "--no-banner", "--no-color").ConfigureAwait(false);
+
+            Assert.AreEqual(1, result.ExitCode, result.Stderr);
+            Assert.Contains(string.Concat("FTL stat ", targets[i], ": ", reasons[i], "\n"), result.Stderr);
+        }
+
+        CliResult danglingResult = await RunCliWithInputFromDirectoryAsync(root.Path, null, s_noColorEnvironment, "dir", dangling, "--no-banner", "--no-color").ConfigureAwait(false);
+        CliResult loopingResult = await RunCliWithInputFromDirectoryAsync(root.Path, null, s_noColorEnvironment, "dir", looping, "--no-banner", "--no-color").ConfigureAwait(false);
+
+        Assert.AreEqual(0, danglingResult.ExitCode, danglingResult.Stderr);
+        Assert.Contains("INF no leaks found\n", danglingResult.Stderr);
+        Assert.AreEqual(1, loopingResult.ExitCode, loopingResult.Stderr);
+        Assert.Contains(
+            string.Concat("FTL unable to load gitleaks config, err: Config File \".gitleaks\" Not Found in \"[", looping, "]\"\n"),
+            loopingResult.Stderr);
     }
 
     /// <summary>
@@ -4756,6 +5236,84 @@ public sealed class CliCompatibilityTests
     }
 
     /// <summary>
+    /// Verifies strict directory scans compare the size of a followed symbolic link itself with
+    /// <c>--max-target-megabytes</c>, as Gitleaks does, so a link to an oversized file is scanned in full while the
+    /// file itself is skipped (sources/files.go scanTargets).
+    /// </summary>
+    [TestMethod]
+    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    public async Task DirectoryScanFollowsSymlinkToFileLargerThanMaxTarget()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string configPath = WriteTokenConfig(root.Path, "config.toml");
+        string sourcePath = Path.Combine(root.Path, "source");
+        Directory.CreateDirectory(sourcePath);
+        File.WriteAllText(Path.Combine(sourcePath, "big.txt"), string.Concat(new string('x', 2_100_000), "\ntoken-333\n"));
+        File.CreateSymbolicLink(Path.Combine(sourcePath, "link.txt"), "big.txt");
+
+        CliResult directory = await RunCliWithInputFromDirectoryAsync(
+            sourcePath,
+            null,
+            "dir",
+            ".",
+            "-c",
+            configPath,
+            "--no-banner",
+            "--no-color",
+            "--follow-symlinks",
+            "--max-target-megabytes=1").ConfigureAwait(false);
+        CliResult link = await RunCliWithInputFromDirectoryAsync(
+            sourcePath,
+            null,
+            "dir",
+            "link.txt",
+            "-c",
+            configPath,
+            "--no-banner",
+            "--no-color",
+            "--follow-symlinks",
+            "--max-target-megabytes=1").ConfigureAwait(false);
+
+        Assert.AreEqual(1, directory.ExitCode, directory.Stderr);
+        Assert.AreEqual(1, directory.Stderr.Split("skipping file: too large").Length - 1, directory.Stderr);
+        Assert.Contains(" WRN skipping file: too large max_size=1MB, size=2MB path=big.txt\n", directory.Stderr);
+        Assert.Contains(" INF scanned ~2100011 bytes (2.10 MB) in ", directory.Stderr);
+        Assert.Contains(" WRN leaks found: 1\n", directory.Stderr);
+        Assert.AreEqual(1, link.ExitCode, link.Stderr);
+        Assert.DoesNotContain("skipping file", link.Stderr);
+        Assert.Contains(" WRN leaks found: 1\n", link.Stderr);
+    }
+
+    /// <summary>
+    /// Verifies strict log lines below info level are not bold, as zerolog's console writer bolds only info and
+    /// higher messages (console.go consoleDefaultFormatMessage).
+    /// </summary>
+    [TestMethod]
+    public async Task DirectoryScanWritesTraceLinesWithoutBold()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string configPath = WriteTokenConfig(root.Path, "config.toml");
+        WriteZipFile(Path.Combine(root.Path, "outer.zip"), ("in.txt", "token-111\n"));
+
+        CliResult result = await RunCliWithInputFromDirectoryAsync(
+            root.Path,
+            null,
+            "dir",
+            "outer.zip",
+            "-c",
+            configPath,
+            "--no-banner",
+            "-l",
+            "trace").ConfigureAwait(false);
+
+        Assert.AreEqual(0, result.ExitCode, result.Stderr);
+        Assert.Contains(
+            "\u001b[34mTRC\u001b[0m skipping archive: exceeds max archive depth \u001b[36mmax_archive_depth=\u001b[0m0 \u001b[36mpath=\u001b[0mouter.zip\n",
+            result.Stderr);
+        Assert.Contains("\u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m\n", result.Stderr);
+    }
+
+    /// <summary>
     /// Verifies strict git scans write Gitleaks' warning for a committed archive skipped by the archive depth.
     /// </summary>
     [TestMethod]
@@ -4800,6 +5358,176 @@ public sealed class CliCompatibilityTests
         Assert.Contains("\u001b[", colored.Stderr);
         Assert.DoesNotContain("\u001b[", plain.Stderr);
         Assert.Contains(" WRN leaks found: 1\n", plain.Stderr);
+    }
+
+    /// <summary>
+    /// Verifies strict scans apply <c>--no-color</c> where Gitleaks' <c>Detector</c> rebuilds its logger, after the
+    /// config loads: config warnings and failures keep color and later lines lose it, while <c>NO_COLOR</c> removes
+    /// color from every line (cmd/root.go).
+    /// </summary>
+    [TestMethod]
+    public async Task StrictNoColorAppliesAfterConfigLoads()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        File.WriteAllText(
+            Path.Combine(root.Path, "min-version.toml"),
+            """
+            minVersion = "v99.0.0"
+            [[rules]]
+            id = "token"
+            regex = '''token-[0-9]+'''
+            """);
+        File.WriteAllText(Path.Combine(root.Path, "a.txt"), "hello\n");
+
+        CliResult missing = await RunCliWithInputFromDirectoryAsync(
+            root.Path,
+            null,
+            "dir",
+            "a.txt",
+            "-c",
+            "missing.toml",
+            "--no-banner",
+            "--no-color").ConfigureAwait(false);
+        CliResult warned = await RunCliWithInputFromDirectoryAsync(
+            root.Path,
+            null,
+            "dir",
+            "a.txt",
+            "-c",
+            "min-version.toml",
+            "--no-banner",
+            "--no-color").ConfigureAwait(false);
+        CliResult plain = await RunCliWithInputFromDirectoryAsync(
+            root.Path,
+            null,
+            new Dictionary<string, string?>(StringComparer.Ordinal) { ["NO_COLOR"] = "1" },
+            "dir",
+            "a.txt",
+            "-c",
+            "missing.toml",
+            "--no-banner",
+            "--no-color").ConfigureAwait(false);
+
+        string notFound = OperatingSystem.IsWindows() ? "The system cannot find the file specified." : "no such file or directory";
+        Assert.AreEqual(1, missing.ExitCode, missing.Stderr);
+        Assert.Contains(
+            $"\u001b[31mFTL\u001b[0m \u001b[1munable to load gitleaks config, err: open missing.toml: {notFound}\u001b[0m\n",
+            missing.Stderr);
+        Assert.AreEqual(0, warned.ExitCode, warned.Stderr);
+        Assert.Contains(
+            "\u001b[33mWRN\u001b[0m \u001b[1mconfig requires a newer Gitleaks version...\u001b[0m \u001b[36mconfig path=\u001b[0mmin-version.toml",
+            warned.Stderr);
+        Assert.Contains(" INF no leaks found\n", warned.Stderr);
+        Assert.AreEqual(1, plain.ExitCode, plain.Stderr);
+        Assert.DoesNotContain("\u001b[", plain.Stderr);
+        Assert.Contains($" FTL unable to load gitleaks config, err: open missing.toml: {notFound}\n", plain.Stderr);
+    }
+
+    /// <summary>
+    /// Verifies strict log fields are quoted as Go's <c>strconv.Quote</c> quotes them, escaping every rune that
+    /// <c>strconv.IsPrint</c> rejects, such as a byte order mark (zerolog console.go writeFields).
+    /// </summary>
+    [TestMethod]
+    public async Task StrictLogFieldsEscapeRunesThatGoDoesNotPrint()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        File.WriteAllText(Path.Combine(root.Path, "a.txt"), "hello\n");
+
+        CliResult result = await RunCliWithInputFromDirectoryAsync(
+            root.Path,
+            null,
+            new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                ["GITLEAKS_CONFIG_TOML"] = "\uFEFF# \u00AD\u200B\u2028\u007F\n[[rules]]\nid = 5",
+                ["NO_COLOR"] = "1",
+            },
+            "dir",
+            "a.txt",
+            "--no-banner",
+            "--no-color").ConfigureAwait(false);
+
+        Assert.AreEqual(1, result.ExitCode, result.Stderr);
+        Assert.Contains(" content=\"\\ufeff# \\u00ad\\u200b\\u2028\\x7f\\n[[rules]]\\nid = 5\"\n", result.Stderr);
+    }
+
+    /// <summary>
+    /// Verifies <c>GITLEAKS_CONFIG_TOML</c> reaches the TOML parser as the bytes Go reads, so a byte that is not valid
+    /// UTF-8 fails it as it fails a config file, while the logged content shows U+FFFD as zerolog writes it.
+    /// </summary>
+    [TestMethod]
+    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    public async Task StrictConfigFromEnvironmentKeepsBytesThatAreNotUtf8()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        File.WriteAllText(Path.Combine(root.Path, "a.txt"), "hello\n");
+        File.WriteAllBytes(
+            Path.Combine(root.Path, "invalid.toml"),
+            [.. "# "u8, 0xFF, .. "\n[[rules]]\nid = \"token\"\nregex = \"token-[0-9]+\"\n"u8]);
+
+        (int environmentExitCode, byte[] environmentStderr) = await RunCliThroughShellAsync(
+            root.Path,
+            """
+            export NO_COLOR=1 GITLEAKS_CONFIG_TOML="$(printf '# \377\n[[rules]]\nid = "token"\nregex = "token-[0-9]+"\n')"
+            exec "$0" dir a.txt --no-banner
+            """).ConfigureAwait(false);
+        CliResult file = await RunCliWithInputFromDirectoryAsync(
+            root.Path,
+            null,
+            "dir",
+            "a.txt",
+            "-c",
+            "invalid.toml",
+            "--no-banner",
+            "--no-color").ConfigureAwait(false);
+
+        // Config failures keep color under --no-color, as in Gitleaks, so NO_COLOR keeps these lines plain.
+        string stderr = Encoding.UTF8.GetString(environmentStderr);
+        Assert.AreEqual(1, environmentExitCode, stderr);
+        Assert.Contains(
+            string.Concat(
+                " FTL unable to load gitleaks config from GITLEAKS_CONFIG_TOML env var",
+                " error=\"While parsing config: toml: invalid character in comment\"",
+                " content=\"# \uFFFD\\n[[rules]]\\nid = \\\"token\\\"\\nregex = \\\"token-[0-9]+\\\"\"\n"),
+            stderr);
+        Assert.AreEqual(1, file.ExitCode, file.Stderr);
+        Assert.Contains(
+            "\u001b[31mFTL\u001b[0m \u001b[1munable to load gitleaks config, err: While parsing config: toml: invalid character in comment\u001b[0m\n",
+            file.Stderr);
+    }
+
+    /// <summary>
+    /// Verifies strict command-line errors carry argument bytes that are not valid UTF-8 as Go does: pflag and Cobra
+    /// quote them as <c>\x</c> escapes, and Cobra writes an unquoted one as the byte itself.
+    /// </summary>
+    [TestMethod]
+    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    public async Task StrictCommandLineErrorsKeepArgumentBytes()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        File.WriteAllText(Path.Combine(root.Path, "a.txt"), "hello\n");
+
+        (int valueExitCode, byte[] valueStderr) = await RunCliThroughShellAsync(
+            root.Path,
+            """NO_COLOR=1 exec "$0" dir "$(printf '%s\377' --exit-code=)" a.txt --no-banner""").ConfigureAwait(false);
+        (int flagExitCode, byte[] flagStderr) = await RunCliThroughShellAsync(
+            root.Path,
+            """exec "$0" dir "$(printf '%s\377' --)" a.txt --no-banner""").ConfigureAwait(false);
+        (int commandExitCode, byte[] commandStderr) = await RunCliThroughShellAsync(
+            root.Path,
+            """exec "$0" "$(printf 'di\377')" a.txt""").ConfigureAwait(false);
+
+        const string InvalidValue = """invalid argument "\xff" for "--exit-code" flag: strconv.ParseInt: parsing "\xff": invalid syntax""";
+        string value = Encoding.UTF8.GetString(valueStderr);
+        Assert.AreEqual(1, valueExitCode, value);
+        Assert.StartsWith(string.Concat("Error: ", InvalidValue, "\n"), value);
+        Assert.Contains(string.Concat(" FTL ", InvalidValue, "\n"), value);
+        Assert.AreEqual(126, flagExitCode);
+        CollectionAssert.AreEqual(
+            (byte[])[.. "Error: unknown flag: --"u8, 0xFF, (byte)'\n'],
+            flagStderr[..("Error: unknown flag: --".Length + 2)]);
+        string command = Encoding.UTF8.GetString(commandStderr);
+        Assert.AreEqual(1, commandExitCode, command);
+        Assert.StartsWith("Error: unknown command \"di\\xff\" for \"picket\"\nRun 'picket --help' for usage.\n", command);
     }
 
     /// <summary>
@@ -5385,7 +6113,16 @@ public sealed class CliCompatibilityTests
         Assert.DoesNotContain("\"SymlinkFile\": \"link.txt\"", disabled.Stdout);
         Assert.AreEqual(1, enabled.ExitCode);
         Assert.Contains("\"Secret\": \"token-12345\"", enabled.Stdout);
-        Assert.Contains("\"SymlinkFile\": \"link.txt\"", enabled.Stdout);
+        if (OperatingSystem.IsWindows())
+        {
+            // Go reads an entry's size from the Windows directory listing, where a link has no data, so Gitleaks skips
+            // the link as an empty file before it looks at --follow-symlinks (sources/files.go, os/types_windows.go).
+            Assert.DoesNotContain("\"SymlinkFile\": \"link.txt\"", enabled.Stdout);
+        }
+        else
+        {
+            Assert.Contains("\"SymlinkFile\": \"link.txt\"", enabled.Stdout);
+        }
     }
 
     /// <summary>
@@ -5545,7 +6282,11 @@ public sealed class CliCompatibilityTests
     public async Task DirectoryScanWritesDiagnosticsArtifacts()
     {
         using TempDirectory root = TempDirectory.Create();
-        string configPath = WriteTokenConfig(root.Path);
+        using TempDirectory configRoot = TempDirectory.Create();
+
+        // The config lives outside the scanned tree, so the scan has one input on every platform; on Windows a
+        // config path written with backslashes never equals a walked path, so Gitleaks would scan it.
+        string configPath = WriteTokenConfig(configRoot.Path);
         string diagnosticsDir = Path.Combine(root.Path, "diagnostics");
         File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "token-12345");
 
@@ -5656,8 +6397,10 @@ public sealed class CliCompatibilityTests
         await process.StandardInput.FlushAsync(TestContext.CancellationToken).ConfigureAwait(false);
         process.StandardInput.Close();
 
-        string stdout = await process.StandardOutput.ReadToEndAsync(TestContext.CancellationToken).ConfigureAwait(false);
-        string stderr = firstErrorLine + '\n' + await process.StandardError.ReadToEndAsync(TestContext.CancellationToken).ConfigureAwait(false);
+        Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync(TestContext.CancellationToken);
+        Task<string> stderrTask = process.StandardError.ReadToEndAsync(TestContext.CancellationToken);
+        string stdout = await stdoutTask.ConfigureAwait(false);
+        string stderr = firstErrorLine + '\n' + await stderrTask.ConfigureAwait(false);
         await process.WaitForExitAsync(TestContext.CancellationToken).ConfigureAwait(false);
 
         Assert.AreEqual(1, process.ExitCode);
@@ -5783,6 +6526,77 @@ public sealed class CliCompatibilityTests
         Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("\"RuleID\": \"generic-api-key\"", result.Stdout);
         Assert.Contains("\"Secret\": \"abc123def456ghi7890\"", result.Stdout);
+    }
+
+    /// <summary>
+    /// Verifies that deeply nested repetitions match as Gitleaks does instead of overflowing the stack.
+    /// </summary>
+    [TestMethod]
+    public async Task DirectoryScanMatchesDeeplyNestedRepetitions()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string nested = "a*";
+        string nestedGroups = "a*";
+        for (int i = 0; i < 20; i++)
+        {
+            nested = "(?:" + nested + ")*";
+            nestedGroups = "(" + nestedGroups + ")*";
+        }
+
+        string configPath = Path.Combine(root.Path, "gitleaks.toml");
+        File.WriteAllText(
+            configPath,
+            CreateRuleConfig("nested", "tok_" + nested) + "\n\n" + CreateRuleConfig("nested-groups", "key_" + nestedGroups));
+        string secretPath = Path.Combine(root.Path, "secret.txt");
+        File.WriteAllText(secretPath, "x tok_aaaa\ny key_aaaa\n");
+
+        CliResult result = await RunCliAsync("dir", secretPath, "-c", configPath, "-f", "json", "-r", "-").ConfigureAwait(false);
+
+        Assert.AreEqual(1, result.ExitCode, result.Stderr);
+        Assert.Contains("\"Secret\": \"tok_aaaa\"", result.Stdout);
+        Assert.Contains("\"Match\": \"key_aaaa\"", result.Stdout);
+        Assert.Contains("\"Secret\": \"aaaa\"", result.Stdout);
+    }
+
+    /// <summary>
+    /// Verifies that a Unicode class before a secret group finds Gitleaks' secret instead of failing the scan.
+    /// </summary>
+    [TestMethod]
+    public async Task DirectoryScanFindsSecretAfterUnicodeClass()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string configPath = Path.Combine(root.Path, "gitleaks.toml");
+        File.WriteAllText(
+            configPath,
+            CreateRuleConfig("letter", @"\pL([^a])(abc)") + "\n\n" + CreateRuleConfig("greek", @"\p{Greek}(.)(abd)"));
+        File.WriteAllText(Path.Combine(root.Path, "secret.txt"), "\u00E9xabc \u03B1yabd\n");
+
+        CliResult result = await RunCliAsync("dir", root.Path, "-c", configPath, "-f", "json", "-r", "-").ConfigureAwait(false);
+
+        Assert.AreEqual(1, result.ExitCode, result.Stderr);
+        Assert.Contains("\"RuleID\": \"letter\"", result.Stdout);
+        Assert.Contains("\"Secret\": \"x\"", result.Stdout);
+        Assert.Contains("\"RuleID\": \"greek\"", result.Stdout);
+        Assert.Contains("\"Secret\": \"y\"", result.Stdout);
+    }
+
+    /// <summary>
+    /// Verifies that the default generic-api-key allowlist folds the Kelvin sign to k as Gitleaks does.
+    /// </summary>
+    [TestMethod]
+    public async Task DirectoryScanAppliesDefaultAllowlistToKelvinSign()
+    {
+        using TempDirectory root = TempDirectory.Create();
+        File.WriteAllText(
+            Path.Combine(root.Path, "secret.txt"),
+            "api_key = \"Ab3Cd5Ef7Gh9Ij1Kl3Mn\"\nsecret_token = \"Qw8Er6Ty4Ui2Op0As9Df\"\nmy_bucket_\u212Aey = \"Zx9Lq2Wm8Rt4Yp6Hs3Qc\"\n");
+
+        CliResult result = await RunCliAsync("dir", root.Path, "-f", "json", "-r", "-").ConfigureAwait(false);
+
+        Assert.AreEqual(1, result.ExitCode, result.Stderr);
+        Assert.Contains("\"Secret\": \"Ab3Cd5Ef7Gh9Ij1Kl3Mn\"", result.Stdout);
+        Assert.Contains("\"Secret\": \"Qw8Er6Ty4Ui2Op0As9Df\"", result.Stdout);
+        Assert.DoesNotContain("Zx9Lq2Wm8Rt4Yp6Hs3Qc", result.Stdout);
     }
 
     /// <summary>
@@ -5978,6 +6792,40 @@ public sealed class CliCompatibilityTests
         Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("\"RuleID\": \"token\"", result.Stdout);
         Assert.Contains("\"Secret\": \"token-12345\"", result.Stdout);
+    }
+
+    /// <summary>
+    /// Verifies that strict scans write a report to a path made of spaces as a file, as Gitleaks does, and send only
+    /// <c>-</c> to standard output.
+    /// </summary>
+    /// <param name="format">The report format.</param>
+    [TestMethod]
+    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    [DataRow("json", DisplayName = "json")]
+    [DataRow("template", DisplayName = "template")]
+    public async Task StdinScanWritesReportPathOfSpacesAsFile(string format)
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string configPath = WriteTokenConfig(root.Path);
+        string templatePath = Path.Combine(root.Path, "report.tmpl");
+        File.WriteAllText(templatePath, "findings={{ len . }}\n");
+        string[] arguments = format.Equals("template", StringComparison.Ordinal)
+            ? ["stdin", "-c", configPath, "-f", "template", "--report-template", templatePath, "-r", " "]
+            : ["stdin", "-c", configPath, "-f", "json", "-r", " "];
+
+        CliResult result = await RunCliWithInputFromDirectoryAsync(root.Path, "token-12345", arguments).ConfigureAwait(false);
+
+        Assert.AreEqual(1, result.ExitCode, result.Stderr);
+        Assert.IsEmpty(result.Stdout);
+        string report = File.ReadAllText(Path.Combine(root.Path, " "));
+        if (format.Equals("template", StringComparison.Ordinal))
+        {
+            Assert.AreEqual("findings=1\n", report);
+        }
+        else
+        {
+            Assert.Contains("\"Secret\": \"token-12345\"", report);
+        }
     }
 
     /// <summary>
@@ -7347,6 +8195,29 @@ public sealed class CliCompatibilityTests
         return Assert.ContainsSingle(findings);
     }
 
+    private static void CreateUnixFileErrorTargets(string root)
+    {
+        string directory = Path.Combine(root, "w");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, "plain.txt"), "x\n");
+        File.CreateSymbolicLink(Path.Combine(directory, "loop1"), "loop2");
+        File.CreateSymbolicLink(Path.Combine(directory, "loop2"), "loop1");
+        File.CreateSymbolicLink(Path.Combine(directory, "dangling"), "nonexistent");
+    }
+
+    private static bool CanListDirectory(string path)
+    {
+        try
+        {
+            _ = Directory.GetFileSystemEntries(path);
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     private static string WriteTokenConfig(string root, string fileName = "gitleaks.toml")
     {
         string configPath = Path.Combine(root, fileName);
@@ -7812,8 +8683,10 @@ public sealed class CliCompatibilityTests
         }
 
         process.Start();
-        string stdout = await process.StandardOutput.ReadToEndAsync().ConfigureAwait(false);
-        string stderr = await process.StandardError.ReadToEndAsync().ConfigureAwait(false);
+        Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync();
+        Task<string> stderrTask = process.StandardError.ReadToEndAsync();
+        string stdout = await stdoutTask.ConfigureAwait(false);
+        string stderr = await stderrTask.ConfigureAwait(false);
         await process.WaitForExitAsync().ConfigureAwait(false);
         if (process.ExitCode != 0)
         {
@@ -7894,6 +8767,7 @@ public sealed class CliCompatibilityTests
         process.StartInfo.Environment.Remove("GITLEAKS_CONFIG_TOML");
         process.StartInfo.Environment.Remove("PICKET_CONFIG");
         process.StartInfo.Environment.Remove("PICKET_CONFIG_TOML");
+        process.StartInfo.Environment.Remove("NO_COLOR");
         if (environment is not null)
         {
             foreach (KeyValuePair<string, string?> variable in environment)
@@ -7910,17 +8784,61 @@ public sealed class CliCompatibilityTests
         }
 
         process.Start();
+
+        // Read both streams at once so a crash that writes a long trace to stderr cannot block on a full pipe.
+        Task<string> stdout = process.StandardOutput.ReadToEndAsync();
+        Task<string> stderr = process.StandardError.ReadToEndAsync();
         if (standardInput is not null)
         {
-            await process.StandardInput.BaseStream.WriteAsync(standardInput).ConfigureAwait(false);
-            await process.StandardInput.BaseStream.FlushAsync().ConfigureAwait(false);
-            process.StandardInput.Close();
+            try
+            {
+                await process.StandardInput.BaseStream.WriteAsync(standardInput).ConfigureAwait(false);
+                await process.StandardInput.BaseStream.FlushAsync().ConfigureAwait(false);
+                process.StandardInput.Close();
+            }
+            catch (IOException)
+            {
+                // A command that fails on its arguments exits before reading standard input, which closes the pipe
+                // under the write; the exit code and output still show what happened.
+            }
         }
 
-        string stdout = await process.StandardOutput.ReadToEndAsync().ConfigureAwait(false);
-        string stderr = await process.StandardError.ReadToEndAsync().ConfigureAwait(false);
+        await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
         await process.WaitForExitAsync().ConfigureAwait(false);
-        return new CliResult(process.ExitCode, stdout, stderr);
+        return new CliResult(process.ExitCode, await stdout.ConfigureAwait(false), await stderr.ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// Runs a <c>/bin/sh</c> script with the CLI path as <c>$0</c>, so arguments and environment variables can carry
+    /// bytes that are not valid UTF-8, which <see cref="ProcessStartInfo" /> cannot pass.
+    /// </summary>
+    private static async Task<(int ExitCode, byte[] Stderr)> RunCliThroughShellAsync(string workingDirectory, string script)
+    {
+        using var process = new Process();
+        process.StartInfo = new ProcessStartInfo("/bin/sh")
+        {
+            RedirectStandardError = true,
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+            WorkingDirectory = workingDirectory,
+        };
+        process.StartInfo.ArgumentList.Add("-c");
+        process.StartInfo.ArgumentList.Add(script);
+        process.StartInfo.ArgumentList.Add(GetCliExecutablePath());
+        process.StartInfo.Environment.Remove("GITLEAKS_CONFIG");
+        process.StartInfo.Environment.Remove("GITLEAKS_CONFIG_TOML");
+        process.StartInfo.Environment.Remove("PICKET_CONFIG");
+        process.StartInfo.Environment.Remove("PICKET_CONFIG_TOML");
+        process.StartInfo.Environment.Remove("NO_COLOR");
+        process.Start();
+
+        using var stdout = new MemoryStream();
+        using var stderr = new MemoryStream();
+        await Task.WhenAll(
+            process.StandardOutput.BaseStream.CopyToAsync(stdout),
+            process.StandardError.BaseStream.CopyToAsync(stderr),
+            process.WaitForExitAsync()).ConfigureAwait(false);
+        return (process.ExitCode, stderr.ToArray());
     }
 
     private static string GetCliExecutablePath()

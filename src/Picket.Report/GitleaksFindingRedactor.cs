@@ -191,6 +191,19 @@ public static class GitleaksFindingRedactor
             : redactedMatch;
     }
 
+    /// <summary>
+    /// Redacts one secret value as Gitleaks redacts a finding's secret.
+    /// </summary>
+    /// <param name="secret">The secret value.</param>
+    /// <param name="redactionPercent">The percentage of the secret to hide, from 1 to 100.</param>
+    /// <returns><c>REDACTED</c> at 100 percent; otherwise the leading part of the secret followed by <c>...</c>.</returns>
+    public static string RedactSecret(string secret, int redactionPercent)
+    {
+        ArgumentNullException.ThrowIfNull(secret);
+        ArgumentOutOfRangeException.ThrowIfLessThan(redactionPercent, 1);
+        return MaskSecret(secret, Math.Min(redactionPercent, 100), requirePartialMask: false);
+    }
+
     private static string MaskSecret(string secret, int redactionPercent, bool requirePartialMask)
     {
         if (redactionPercent >= 100)

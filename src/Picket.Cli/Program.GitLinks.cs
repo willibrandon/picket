@@ -50,6 +50,7 @@ internal static partial class Program
             useGitleaksMaxTargetSemantics: !nativeMode,
             isCancellationRequested: () => IsTimedOut(timeoutTimestamp))
         {
+            Log = nativeMode ? null : s_gitleaksDebugLog,
             EnableNativeDetectors = nativeMode,
             EnableNativeDecoding = nativeMode,
             EnableNativePredicates = nativeMode,

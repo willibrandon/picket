@@ -16,11 +16,16 @@ Generated from XML documentation for `Picket.Engine`.
 - [FindingSecretLocation](#findingsecretlocation) - Describes where a finding's secret starts and ends in the scanned source.
 - [GitleaksDecoder](#gitleaksdecoder) - Reproduces the pinned Gitleaks decoder for strict compatibility scans.
 - [GitleaksEncodingCandidate](#gitleaksencodingcandidate) - An encoded value found by the Gitleaks-compatible decoder before it is decoded.
+- [GitleaksLog](#gitleakslog) - The log of a strict scan, which writes the lines Gitleaks writes at or above the selected level.
+- [GitleaksLogLevel](#gitleaksloglevel) - Names the zerolog levels of the log lines a strict scan writes as Gitleaks does.
+- [GitleaksLogWriter](#gitleakslogwriter) - Writes one zerolog line for a strict scan.
 - [GitleaksSourceLocation](#gitleakssourcelocation) - The position and reported line of a match, computed the way Gitleaks computes them.
 - [GitleaksText](#gitleakstext) - Converts between source bytes and report strings the way Gitleaks' Go strings carry them.
 - [GoByteBuilder](#gobytebuilder) - A growable byte buffer for building Go strings, which are byte sequences that need not be valid UTF-8.
 - [GoDecimal](#godecimal) - An exact decimal digit string with a decimal point position, as Go's strconv uses to format floats.
+- [GoDeepStack](#godeepstack) - Runs work that recurses as deeply as a Go goroutine can, on a thread with a large stack, and returns Go's stack-overflow result without waiting for that thread to unwind.
 - [GoEiselLemire](#goeisellemire) - The Eisel-Lemire decimal-to-binary conversion of Go 1.24's strconv/eisel_lemire.go.
+- [GoErrnoText](#goerrnotext) - Returns the text Go's syscall.Errno.Error gives a Unix error number, such as too many levels of symbolic links for ELOOP.
 - [GoFileErrorText](#gofileerrortext) - Describes a failed file operation with the text Go's os package reports, such as open x.toml: no such file or directory.
 - [GoJsonBase64](#gojsonbase64) - Decodes base64 as Go's base64.StdEncoding.Decode does when encoding/json fills a []byte.
 - [GoJsonCommitInfo](#gojsoncommitinfo) - A Gitleaks 8.30.1 sources.CommitInfo as Go's json.Unmarshal fills it.
@@ -43,6 +48,8 @@ Generated from XML documentation for `Picket.Engine`.
 - [GoRegexp](#goregexp) - A compiled regular expression with the methods and semantics of Go's regexp.Regexp, matched by Scout.
 - [GoRegexpErrorCode](#goregexperrorcode) - The error codes Go's regexp/syntax parser reports, with Go's text.
 - [GoRegexpFlags](#goregexpflags) - The parser flags of Go's regexp/syntax, which also record context on parse tree nodes.
+- [GoRegexpGroupMap](#goregexpgroupmap) - Maps Go's capture groups onto the Scout groups of a translated pattern that writes some Go groups more than once.
+- [GoRegexpLoopBody](#goregexploopbody) - Models the program Go compiles for one loop body, to decide whether the loop's later iterations can be written as a copy of the body.
 - [GoRegexpNode](#goregexpnode) - A node of a Go regexp/syntax parse tree, which the parser builds only to reproduce Go's limits and errors.
 - [GoRegexpOp](#goregexpop) - The operators of a Go regexp/syntax parse tree, in Go's order.
 - [GoRegexpParseException](#goregexpparseexception) - Carries a parse error out of , as Go's parser returns errors and panics on limits.
@@ -53,6 +60,7 @@ Generated from XML documentation for `Picket.Engine`.
 - [GoRegexpUnicodeClasses](#goregexpunicodeclasses) - Resolves the names Go 1.24's regexp/syntax accepts in \p{...} to range pairs.
 - [GoRegexpUnicodeTables](#goregexpunicodetables) - The Unicode categories and scripts that Go 1.24's regexp/syntax accepts in \p{...}, from Unicode 15.0.0.
 - [GoStrconv](#gostrconv) - Conversions that follow Go 1.24's strconv package byte for byte: quoting, unquoting, integer, boolean, and floating-point parsing with Go's error text, and floating-point formatting.
+- [GoStringsFilepath](#gostringsfilepath) - Functions from Go 1.24's path/filepath package, which Sprig exposes as osBase, osClean, osDir, osExt, and osIsAbs, and which viper uses to build its config search path.
 - [GoUnicode](#gounicode) - Unicode predicates and case mappings that follow Go's unicode and strconv packages.
 - [GoUnicodeTables](#gounicodetables) - Unicode range tables generated from Go 1.24 (Unicode 15.0.0) for Go-compatible text behavior.
 - [GoUtf8](#goutf8) - UTF-8 helpers that follow Go's unicode/utf8 package.
@@ -64,6 +72,7 @@ Generated from XML documentation for `Picket.Engine`.
 - [NativeDetectorScanContext](#nativedetectorscancontext) - Caches structured parsing products for one scanner pass.
 - [NativeFindingPrecedence](#nativefindingprecedence) - Keeps one native finding for each secret, reported by the most specific rule.
 - [NativeFindingPrecedenceCandidate](#nativefindingprecedencecandidate) - Holds a native finding with the values the duplicate check compares.
+- [NativeFindingPrecedenceGroup](#nativefindingprecedencegroup) - Holds the native findings whose secrets share one location, in the order the duplicate check reached them.
 - [NativeJsonCredentialDetector](#nativejsoncredentialdetector) - Produces credential spans from a shared streaming JSON index.
 - [NativeJsonIndex](#nativejsonindex) - Indexes JSON string properties in one bounded streaming parse.
 - [NativeJsonStringProperty](#nativejsonstringproperty) - Represents an indexed JSON string property and its source span.
@@ -89,6 +98,7 @@ Generated from XML documentation for `Picket.Engine`.
 - [ShannonEntropy](#shannonentropy) - Computes Shannon entropy over byte data.
 - [SourcePosition](#sourceposition) - Represents a Gitleaks-compatible source line and column.
 - [StableFindingFingerprint](#stablefindingfingerprint) - Creates stable Picket-native finding fingerprints.
+- [UnixPathAccess](#unixpathaccess) - Calls the Unix access and realpath functions to learn how the kernel resolves a path.
 - [Utf16BomBuffer](#utf16bombuffer) - Owns a pooled UTF-8 buffer produced from BOM-marked UTF-16 input.
 - [Utf16BomTranscoder](#utf16bomtranscoder) - Transcodes BOM-marked UTF-16 input into pooled UTF-8 storage.
 - [Utf8OffsetTracker](#utf8offsettracker) - Converts monotonically increasing UTF-16 indices to UTF-8 byte offsets without a per-character map.
@@ -226,11 +236,12 @@ Reproduces the pinned Gitleaks decoder for strict compatibility scans.
 ### Methods
 
 - `CreateTags(List<DecodedSegment>)` - Returns the Gitleaks decoded: and decode-depth: tags for the segments a match touches.
-- `Decode(DecodedInput)` - Decodes the text of a decoded pass for the next pass.
-- `DecodeOriginal(ReadOnlySpan<byte>)` - Decodes the original text for the first decoding pass.
+- `Decode(DecodedInput input, GitleaksLog log)` - Decodes the text of a decoded pass for the next pass.
+- `DecodeOriginal(ReadOnlySpan<byte> input, GitleaksLog log)` - Decodes the original text for the first decoding pass.
 - `FindCurrentLine(List<DecodedSegment>, ReadOnlySpan<byte>, out int, out int)` - Finds the text Gitleaks checks with line allowlists for a decoded match: from the line feed before the decoded values the match touches through the end of the line they end on (detect/codec/segment.goCurrentLine).
 - `FindTouchingSegments(DecodedInput, int, int)` - Returns the segments of a pass whose decoded value overlaps or touches a match.
 - `MapToOriginal(IReadOnlyList<DecodedSegment> segments, out int start, out int end)` - Maps a range in the text of a pass to the original text, the way Gitleaks maps a match or an encoded value.
+- `WriteSegmentFound(GitleaksLog, GitleaksEncodingCandidate, int, int, ReadOnlySpan<byte>, byte[])` - Writes Gitleaks' debug line for a decoded value (detect/codec/decoder.go findEncodedSegments).
 
 ## GitleaksEncodingCandidate
 
@@ -249,6 +260,50 @@ An encoded value found by the Gitleaks-compatible decoder before it is decoded.
 ### Properties
 
 - `Precedence` - Gets the Gitleaks precedence that decides which of two touching candidates waits for the next pass.
+
+## GitleaksLog
+
+`Picket.Engine.GitleaksLog`
+
+The log of a strict scan, which writes the lines Gitleaks writes at or above the selected level.
+
+### Constructors
+
+- `GitleaksLog(GitleaksLogLevel minimumLevel, GitleaksLogWriter writer)` - The log of a strict scan, which writes the lines Gitleaks writes at or above the selected level.
+
+### Methods
+
+- `Debug(string, ReadOnlySpan<ValueTuple<string, string>>)` - Writes a debug line when debug lines are enabled.
+- `Secret(string)` - Returns scanned text as a log field shows it.
+- `Trace(string, ReadOnlySpan<ValueTuple<string, string>>)` - Writes a trace line when trace lines are enabled.
+- `Write(GitleaksLogLevel, string, ReadOnlySpan<ValueTuple<string, string>>)` - Writes a line when its level is enabled.
+
+### Properties
+
+- `IsDebugEnabled` - Gets a value indicating whether debug lines are written.
+- `IsTraceEnabled` - Gets a value indicating whether trace lines are written.
+- `SecretRedactor` - Gets the function that redacts scanned text in a field, or to write it as found.
+
+## GitleaksLogLevel
+
+`Picket.Engine.GitleaksLogLevel`
+
+Names the zerolog levels of the log lines a strict scan writes as Gitleaks does.
+
+### Fields
+
+- `Debug` - A DBG line.
+- `Error` - An ERR line.
+- `Fatal` - An FTL line.
+- `Info` - An INF line.
+- `Trace` - A TRC line.
+- `Warn` - A WRN line.
+
+## GitleaksLogWriter
+
+`Picket.Engine.GitleaksLogWriter`
+
+Writes one zerolog line for a strict scan.
 
 ## GitleaksSourceLocation
 
@@ -328,6 +383,17 @@ An exact decimal digit string with a decimal point position, as Go's strconv use
 - `Digits` - Gets the digits in use as ASCII bytes.
 - `Point` - Gets the decimal point position: the value is 0.d1d2... times 10 to this power.
 
+## GoDeepStack
+
+`Picket.Engine.GoDeepStack`
+
+Runs work that recurses as deeply as a Go goroutine can, on a thread with a large stack, and returns Go's stack-overflow result without waiting for that thread to unwind.
+
+### Methods
+
+- `ReportExhausted()` - Hands the caller of the stack-overflow result of the work on the current thread. Does nothing on other threads, or when the result was already handed over.
+- `Run\`\`1(Func<> work, Func<> exhaustedResult, int maxStackSize)` - Runs work on a new thread with the given stack size and waits for its result.
+
 ## GoEiselLemire
 
 `Picket.Engine.GoEiselLemire`
@@ -339,6 +405,26 @@ The Eisel-Lemire decimal-to-binary conversion of Go 1.24's strconv/eisel_lemire.
 - `TryConvert32(ulong mantissa, int exp10, bool negative, out float value)` - Converts mantissa * 10^exp10 to a , as Go's eiselLemire32 does.
 - `TryConvert64(ulong mantissa, int exp10, bool negative, out double value)` - Converts mantissa * 10^exp10 to a , as Go's eiselLemire64 does.
 
+## GoErrnoText
+
+`Picket.Engine.GoErrnoText`
+
+Returns the text Go's syscall.Errno.Error gives a Unix error number, such as too many levels of symbolic links for ELOOP.
+
+### Methods
+
+- `Describe(int errno)` - Returns Go's text for a Unix error number on this operating system.
+
+### Properties
+
+- `NameTooLong` - Gets the ENAMETOOLONG error number on this operating system.
+
+### Fields
+
+- `NoSuchFileOrDirectory` - The Unix ENOENT error number.
+- `OperationNotPermitted` - The Unix EPERM error number.
+- `PermissionDenied` - The Unix EACCES error number.
+
 ## GoFileErrorText
 
 `Picket.Engine.GoFileErrorText`
@@ -347,8 +433,8 @@ Describes a failed file operation with the text Go's os package reports, such as
 
 ### Methods
 
-- `Describe(string path, Exception exception, bool creating)` - Describes a failure to open or read .
-- `DescribeStat(string, Exception)` - Describes a failed os.Stat of .
+- `Describe(string path, Exception exception, bool creating)` - Describes a failure to open or read as os.ReadFile, or to create it as os.Create, reports it.
+- `TryStat(string path, out bool isDirectory, out string error, out bool notExist)` - Reads a path's type as os.Stat does, following symbolic links, and describes a failure with Go's text.
 
 ## GoJsonBase64
 
@@ -871,6 +957,35 @@ The parser flags of Go's regexp/syntax, which also record context on parse tree 
 - `UnicodeGroups` - Allows \p{Han} and \P{Han} Unicode groups.
 - `WasDollar` - Records that an end-of-text node was written as $.
 
+## GoRegexpGroupMap
+
+`Picket.Engine.GoRegexpGroupMap`
+
+Maps Go's capture groups onto the Scout groups of a translated pattern that writes some Go groups more than once.
+
+### Constructors
+
+- `GoRegexpGroupMap(int[] goGroupOfScoutGroup, int goGroupCount)` - Initializes a new instance of the class.
+
+### Methods
+
+- `GetGroup(GoRegexpGroupMap map, ByteRegexCaptures captures, int goGroup)` - Gets a Go group of a match.
+- `GetGroupCount(GoRegexpGroupMap map, ByteRegexCaptures captures)` - Gets the number of Go groups in a match, counting the whole match as group 0.
+
+### Properties
+
+- `GroupCount` - Gets the number of Go groups, counting the whole match as group 0.
+
+## GoRegexpLoopBody
+
+`Picket.Engine.GoRegexpLoopBody`
+
+Models the program Go compiles for one loop body, to decide whether the loop's later iterations can be written as a copy of the body.
+
+### Methods
+
+- `CanCopy(GoRegexpNode body)` - Reports whether a greedy loop over the body matches as Go's does when its later iterations are a copy of the body's consuming paths.
+
 ## GoRegexpNode
 
 `Picket.Engine.GoRegexpNode`
@@ -1006,6 +1121,7 @@ Writes a Go parse tree as a Scout pattern that matches what Go's compiled progra
 ### Methods
 
 - `Translate(GoRegexpNode root)` - Writes the Scout pattern for a Go parse tree.
+- `Translate(GoRegexpNode root, out GoRegexpGroupMap groups)` - Writes the Scout pattern for a Go parse tree and reports how its groups map to Go's.
 
 ## GoRegexpUnicodeClasses
 
@@ -1114,6 +1230,32 @@ TryUnquoteChar(
 
 Decodes the first character or escape of a quoted string's body, as strconv.UnquoteChar does.
 
+
+## GoStringsFilepath
+
+`Picket.Engine.GoStringsFilepath`
+
+Functions from Go 1.24's path/filepath package, which Sprig exposes as osBase, osClean, osDir, osExt, and osIsAbs, and which viper uses to build its config search path.
+
+### Methods
+
+- `Base(ReadOnlySpan<byte> path)` - Returns the last element of a path as Go's filepath.Base does on this OS.
+- `Base(ReadOnlySpan<byte> path, bool windows)` - Returns the last element of a path as Go's filepath.Base does.
+- `Clean(ReadOnlySpan<byte> path)` - Returns the cleaned path as Go's filepath.Clean does on this OS.
+- `Clean(ReadOnlySpan<byte> path, bool windows)` - Returns the shortest equivalent path as Go's filepath.Clean does.
+- `Clean(string path)` - Returns the shortest equivalent path as Go's filepath.Clean does on this operating system.
+- `Dir(ReadOnlySpan<byte> path)` - Returns the directory of a path as Go's filepath.Dir does on this OS.
+- `Dir(ReadOnlySpan<byte> path, bool windows)` - Returns all but the last element of a path, cleaned, as Go's filepath.Dir does.
+- `Ext(ReadOnlySpan<byte> path)` - Returns the extension as Go's filepath.Ext does on this OS.
+- `Ext(ReadOnlySpan<byte> path, bool windows)` - Returns the extension of the last element as Go's filepath.Ext does.
+- `IsAbs(ReadOnlySpan<byte> path)` - Reports whether a path is absolute as Go's filepath.IsAbs does on this OS.
+- `IsAbs(ReadOnlySpan<byte> path, bool windows)` - Reports whether a path is absolute as Go's filepath.IsAbs does.
+- `Join(string first, string second)` - Joins two path elements as Go's filepath.Join does on this operating system: empty elements are dropped, and the result is cleaned.
+- `VolumeNameLength(ReadOnlySpan<byte> path, bool windows)` - Returns the length of the leading volume name as Go's filepathlite.volumeNameLen does.
+
+### Properties
+
+- `UsesWindowsSemantics` - Gets whether the current operating system uses Go's Windows path semantics.
 
 ## GoUnicode
 
@@ -1229,11 +1371,25 @@ Provides bounded byte-level parsing shared by credential assignment detectors.
 - `IsPasswordKey(ReadOnlySpan<byte> key)` - Returns whether a key names a password.
 - `LineStartsWith(ReadOnlySpan<byte> input, int offset, ReadOnlySpan<byte> directive)` - Returns whether the line containing an offset starts with the given directive before the offset.
 - `ReadKeyEnd(ReadOnlySpan<byte> input, int offset)` - Returns the exclusive end of an assignment key or identifier run.
+- `ReadUnquotedValueEnd(ReadOnlySpan<byte> input, int offset, int maxLength)` - Finds where an unquoted configuration value ends.
 - `SkipHorizontalWhitespace(ReadOnlySpan<byte> input, int offset)` - Skips spaces and tabs.
 - `SkipIdentifierContinuation(ReadOnlySpan<byte> input, int offset)` - Returns the exclusive end of a run that starts with a digit and cannot be a key.
 - `SkipKeyword(ReadOnlySpan<byte> input, int offset, ReadOnlySpan<byte> keyword)` - Skips a keyword, such as new or await, and the whitespace after it.
 - `StartsWithMemberAccess(ReadOnlySpan<byte> value)` - Returns whether a value starts with an identifier followed by a member access.
 - `ToLowerAscii(byte value)` - Converts an ASCII uppercase letter to lowercase.
+#### `TryFindOpeningQuote(...)`
+
+```csharp
+TryFindOpeningQuote(
+    ReadOnlySpan<byte> input,
+    int offset,
+    out int quoteOffset,
+    out bool interpolated
+)
+```
+
+Finds the opening quote of a string literal, after a string prefix such as C# @ or $, Python r, b, or f, or SQL N.
+
 #### `TryReadAssignmentOperator(...)`
 
 ```csharp
@@ -1330,6 +1486,10 @@ Caches structured parsing products for one scanner pass.
 
 Keeps one native finding for each secret, reported by the most specific rule.
 
+### Methods
+
+- `Apply(List<Finding> findings, CompiledRuleSet ruleSet, int indexThreshold)` - Keeps one native finding for each secret, indexing the findings at one location once there are more than of them.
+
 ## NativeFindingPrecedenceCandidate
 
 `Picket.Engine.NativeFindingPrecedenceCandidate`
@@ -1356,6 +1516,35 @@ Holds a native finding with the values the duplicate check compares.
 
 - `NormalizedSecret` - Gets the secret with escaped newlines turned into real ones, so a private key read from a JSON string compares equal to the same key read from the raw text.
 - `TrimmedSecret` - Gets the normalized secret without surrounding whitespace.
+
+## NativeFindingPrecedenceGroup
+
+`Picket.Engine.NativeFindingPrecedenceGroup`
+
+Holds the native findings whose secrets share one location, in the order the duplicate check reached them.
+
+### Constructors
+
+- `NativeFindingPrecedenceGroup(NativeFindingPrecedenceCandidate first)` - Holds the native findings whose secrets share one location, in the order the duplicate check reached them.
+
+### Methods
+
+#### `GetRelatedMembers(...)`
+
+```csharp
+GetRelatedMembers(
+    NativeFindingPrecedenceCandidate candidate,
+    int threshold,
+    List<NativeFindingPrecedenceCandidate> related
+)
+```
+
+Lists the members that could drop a finding or be dropped by it, in the order they joined the group.
+
+
+### Fields
+
+- `IndexThreshold` - The member count above which a group indexes its members' secrets.
 
 ## NativeJsonCredentialDetector
 
@@ -1580,6 +1769,7 @@ Initializes a new scan request and compiles the supplied source rules.
 - `IgnoreGitleaksAllow` - Gets a value indicating whether inline gitleaks:allow suppression comments are ignored.
 - `Input` - Gets the input bytes to scan.
 - `IsCancellationRequested` - Gets an optional predicate that stops scanning when it returns .
+- `Log` - Gets the log a strict scan writes Gitleaks' debug and trace lines to, or when those lines are not written.
 - `MaxDecodeDepth` - Gets the maximum recursive decode depth.
 - `MaxTargetBytes` - Gets the maximum content size to scan with content rules, or for no cap.
 - `PositionKind` - Gets the coordinate system used by findings produced by this request.
@@ -1706,7 +1896,7 @@ Byte-oriented secret scanner.
 
 ### Methods
 
-- `ApplyGitleaksGenericRulePrecedence(List<Finding> findings)` - Drops generic-rule findings whose secret is reported on the same line by a non-generic rule.
+- `ApplyGitleaksGenericRulePrecedence(List<Finding> findings, GitleaksLog log)` - Drops generic-rule findings whose secret is reported on the same line by a non-generic rule.
 - `ApplyNativeFindingPrecedence(List<Finding> findings, CompiledRuleSet ruleSet)` - Keeps one finding for each secret, reported by the most specific rule.
 #### `CompletePass(...)`
 
@@ -1716,13 +1906,31 @@ CompletePass(
     List<Finding>,
     CompiledRuleSet,
     Dictionary<string, List<Finding>>,
-    FindingPositionKind
+    FindingPositionKind,
+    GitleaksLog
 )
 ```
 
 Correlates the composite-rule findings of one decoding pass with the evidence found in that pass.
 
+- `FindFirstStopWord(SecretAllowlist, string)` - Returns the stop word Gitleaks' Aho-Corasick trie reports first: the longest stop word that ends earliest in the lowercased secret (config/allowlist.go ContainsStopWord).
+- `GoReplaceAll(string, string, string)` - Replaces every as Go's strings.ReplaceAll does, which inserts before each rune and at the end when is empty.
 - `IsWithinProximity(Finding, Finding, SecretRequiredRule, FindingPositionKind)` - Returns whether required evidence is close enough to a composite-rule finding.
+#### `ReachesRequiredRules(...)`
+
+```csharp
+ReachesRequiredRules(
+    CompiledRule,
+    ReadOnlySpan<byte>,
+    ReadOnlySpan<byte>,
+    ReadOnlySpan<byte>,
+    long?,
+    bool
+)
+```
+
+Returns whether Gitleaks' detectRule reaches processRequiredRules for a composite rule: the rule matches the path, has a content regex, and the pass is not too large.
+
 - `Scan(ScanRequest)` - Scans a byte buffer and returns findings in rule evaluation order.
 #### `TryReportMatch(...)`
 
@@ -1740,6 +1948,75 @@ TryReportMatch(
 ```
 
 Maps a match in the scanned pass to its reported source position, reported line, and allowlist line.
+
+#### `WriteCommitOrPathAllowed(...)`
+
+```csharp
+WriteCommitOrPathAllowed(
+    GitleaksLog,
+    string,
+    List<CompiledAllowlist>,
+    ReadOnlySpan<byte>,
+    ReadOnlySpan<byte>,
+    string,
+    string,
+    string
+)
+```
+
+Writes Gitleaks' trace line for a fragment that a commit or path allowlist skips, naming the first allowlist that allows it (detect/detect.go checkCommitOrPathAllowed).
+
+#### `WriteFindingAllowed(...)`
+
+```csharp
+WriteFindingAllowed(
+    GitleaksLog,
+    string,
+    List<CompiledAllowlist>,
+    ReadOnlySpan<byte>,
+    ReadOnlySpan<byte>,
+    ReadOnlySpan<byte>,
+    ReadOnlySpan<byte>,
+    ReadOnlySpan<byte>,
+    string,
+    string,
+    string,
+    string
+)
+```
+
+Writes Gitleaks' trace line for a finding that an allowlist skips, naming the first allowlist that allows it (detect/detect.go checkFindingAllowed).
+
+#### `WriteRequiredRuleCollection(...)`
+
+```csharp
+WriteRequiredRuleCollection(
+    GitleaksLog,
+    List<ValueTuple<CompiledRule, int>>,
+    CompiledRuleSet,
+    Dictionary<string, List<Finding>>,
+    string,
+    string
+)
+```
+
+Writes Gitleaks' debug lines for the required evidence each composite rule of a pass collects (detect/detect.go processRequiredRules).
+
+#### `WriteRuleLog(...)`
+
+```csharp
+WriteRuleLog(
+    GitleaksLog,
+    GitleaksLogLevel,
+    string,
+    string,
+    string,
+    string,
+    ReadOnlySpan<ValueTuple<string, string>>
+)
+```
+
+Writes a line with the fields of Gitleaks' detectRule logger: the rule ID, the path, and the commit when there is one.
 
 
 ### Fields
@@ -1789,6 +2066,22 @@ Creates stable Picket-native finding fingerprints.
 ### Methods
 
 - `Create(Finding finding)` - Creates a versioned stable fingerprint for a finding.
+
+## UnixPathAccess
+
+`Picket.Engine.UnixPathAccess`
+
+Calls the Unix access and realpath functions to learn how the kernel resolves a path.
+
+### Methods
+
+- `GetError(string path, int mode)` - Returns the errno of access(path, mode), or 0 when the call succeeds.
+- `GetRealPath(string path)` - Returns the absolute path with no symbolic links, ., or .. that names the same file.
+
+### Fields
+
+- `Exists` - The F_OK mode, which tests only that the path resolves.
+- `Read` - The R_OK mode, which also tests read permission.
 
 ## Utf16BomBuffer
 

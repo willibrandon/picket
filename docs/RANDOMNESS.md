@@ -68,7 +68,7 @@ The same script scores 5,000 structured values from the calibration generators, 
 
 The values kept at `0.5` are short version strings such as `v3.2.402` and word-year-word values such as `production2030!development`, whose longest letter-or-digit segment is short.
 
-With `--gitleaks <path> --picket <path>`, the script also writes 300 assignments per shape, such as `private const string API_KEY = "...";` or `private const string ACCESS_TOKEN = "pat-na1-...";`, scans them with both tools, and compares the `generic-api-key` findings line by line. With Gitleaks built from the pinned oracle source listed in [Upstream](upstream.md), Picket 0.2.12 missed 97 of the 296 base32 tokens, 131 of the 299 encoded credentials, 15 of the 280 bare UUIDs, and 11 of the 300 `pat-na1-` UUIDs that Gitleaks reported. With `picket-random-v2`, Picket reports exactly the tokens Gitleaks reports for every shape in that sample, and none that it does not. The 5,000-token table above gives the residual rate: for example, 8 of 5,000 19-character mixed-case tokens still score below `0.5`, so the native rule can miss about one such token in 600 that Gitleaks reports.
+With `--gitleaks <path> --picket <path>`, the script also writes 300 assignments per shape, such as `private const string API_KEY = "...";` or `private const string ACCESS_TOKEN = "pat-na1-...";`, scans them with both tools, and compares the `generic-api-key` findings line by line. With Gitleaks built from the pinned oracle source listed in [Upstream](upstream.md), Picket 0.2.12 missed 97 of the 296 base32 tokens, 13 of the 298 51-character lowercase tokens, 39 of the 299 32-character uppercase tokens, 131 of the 299 encoded credentials, 15 of the 280 bare UUIDs, and 11 of the 300 `pat-na1-` UUIDs that Gitleaks reported. With `picket-random-v2`, Picket reports exactly the tokens Gitleaks reports for every shape in that sample, and none that it does not. The 5,000-token table above gives the residual rate: for example, 8 of 5,000 19-character mixed-case tokens still score below `0.5`, so the native rule can miss about one such token in 600 that Gitleaks reports.
 
 Reproduce the fit and verify the checked-in coefficients with:
 
@@ -81,6 +81,8 @@ Reproduce the shape tables, and optionally the Gitleaks comparison, with:
 ```powershell
 dotnet run --file ./scripts/Evaluate-RandomnessShapes.cs -- --gitleaks <gitleaks> --picket <picket>
 ```
+
+The `RandomnessShapeTablesMatchDocumentation` repository test runs the script without the Gitleaks comparison and checks the `picket-random-v2` column of both tables.
 
 Changing the corpus, features, coefficients, sampling rules, quantization, or thresholds requires a new model identifier and updated fixtures.
 

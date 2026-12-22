@@ -11,6 +11,9 @@ namespace Picket.Sources;
 /// </summary>
 public static class GitSource
 {
+    // bufio.Scanner's default token limit (bufio.MaxScanTokenSize): a line and its line feed must fit in 64 KiB.
+    private const int MaxCommitHeaderLineBytes = 64 * 1024;
+
     private static readonly string[] s_benignGitWarningFragments =
     [
         "exhaustive rename detection was skipped",
@@ -52,7 +55,7 @@ public static class GitSource
             throw new InvalidOperationException("could not start git", exception);
         }
 
-        Task<string> stderrTask = ReadGitStandardErrorAsync(process.StandardError, options.WarningSink);
+        Task<string> stderrTask = ReadGitStandardErrorAsync(process.StandardError, options.WarningSink, options.ErrorLineSink);
         int commitCount;
         try
         {
@@ -74,6 +77,16 @@ public static class GitSource
 
         process.WaitForExit();
         string stderr = stderrTask.GetAwaiter().GetResult().Trim();
+        if (options.ErrorLineSink is not null)
+        {
+            if (!cancelled)
+            {
+                options.ExitSink?.Invoke(process.ExitCode, stderr.Length != 0);
+            }
+
+            return commitCount;
+        }
+
         if (!cancelled && (process.ExitCode != 0 || stderr.Length != 0))
         {
             throw new InvalidOperationException(stderr.Length == 0 ? $"git exited with code {process.ExitCode}" : stderr);
@@ -87,10 +100,12 @@ public static class GitSource
     /// </summary>
     /// <param name="stderr">The Git standard error reader.</param>
     /// <param name="warningSink">The optional sink for recognized non-fatal diagnostics.</param>
+    /// <param name="errorLineSink">The optional sink that receives each other line as Git writes it.</param>
     /// <returns>The unrecognized standard error text.</returns>
     internal static async Task<string> ReadGitStandardErrorAsync(
         TextReader stderr,
-        Action<string>? warningSink)
+        Action<string>? warningSink,
+        Action<string>? errorLineSink = null)
     {
         ArgumentNullException.ThrowIfNull(stderr);
 
@@ -103,6 +118,7 @@ public static class GitSource
                 continue;
             }
 
+            errorLineSink?.Invoke(line);
             if (errors.Length != 0)
             {
                 errors.Append('\n');
@@ -279,14 +295,18 @@ public static class GitSource
         string? diffFilePath = null;
         string? filePath = null;
         int hunkStartLine = 0;
-        var messageLines = new List<string>();
+        var headerLines = new List<string>();
         var addedBytes = new ArrayBufferWriter<byte>();
         bool hasAddedLines = false;
-        bool readingMessage = false;
+        bool readingHeader = false;
+        bool headerTooLong = false;
         bool diffBinaryProcessed = false;
         bool diffDeleted = false;
         bool previousPatchLineWasAdded = false;
         bool removeFinalAddedLineEnding = false;
+        bool inDiffFile = false;
+        bool diffBinary = false;
+        bool diffFileCommitReported = false;
 
         byte[]? rawLine;
         while ((rawLine = reader.ReadLine()) is not null)
@@ -297,9 +317,19 @@ public static class GitSource
             }
 
             ReadOnlySpan<byte> line = TrimLineEnding(rawLine);
+            if (readingHeader && !line.StartsWith("commit "u8) && !line.StartsWith("diff --git "u8))
+            {
+                // go-gitdiff reads the lines after the commit line with a bufio.Scanner, which gives up on a line of
+                // 64 KiB or more; Gitleaks then has no commit header for the commit's files (gitdiff/parser.go Parse).
+                int lineBytes = rawLine.Length != 0 && rawLine[^1] == (byte)'\n' ? rawLine.Length - 1 : rawLine.Length;
+                headerTooLong |= lineBytes >= MaxCommitHeaderLineBytes;
+                headerLines.Add(DecodeText(line));
+            }
+
             if (line.StartsWith("commit "u8))
             {
                 FlushFragment();
+                EndDiffFile();
                 commit = DecodeText(line["commit ".Length..]).Trim();
                 author = string.Empty;
                 email = string.Empty;
@@ -308,8 +338,9 @@ public static class GitSource
                 diffFilePath = null;
                 filePath = null;
                 hunkStartLine = 0;
-                messageLines.Clear();
-                readingMessage = false;
+                headerLines.Clear();
+                readingHeader = true;
+                headerTooLong = false;
                 diffBinaryProcessed = false;
                 diffDeleted = false;
                 previousPatchLineWasAdded = false;
@@ -326,15 +357,33 @@ public static class GitSource
             if (line.StartsWith("Date: "u8))
             {
                 date = FormatGitDate(DecodeText(line["Date: ".Length..]).Trim());
-                readingMessage = true;
                 continue;
             }
 
             if (line.StartsWith("diff --git "u8))
             {
                 FlushFragment();
-                message = CreateMessage(messageLines);
-                readingMessage = false;
+                EndDiffFile();
+                inDiffFile = true;
+                diffBinary = false;
+                diffFileCommitReported = false;
+                if (readingHeader)
+                {
+                    readingHeader = false;
+                    if (headerTooLong)
+                    {
+                        commit = string.Empty;
+                        author = string.Empty;
+                        email = string.Empty;
+                        date = string.Empty;
+                        message = string.Empty;
+                    }
+                    else
+                    {
+                        message = CreateMessage(headerLines);
+                    }
+                }
+
                 diffFilePath = ParseDiffNewFilePath(DecodeText(line));
                 filePath = null;
                 hunkStartLine = 0;
@@ -351,18 +400,9 @@ public static class GitSource
                 continue;
             }
 
-            if (readingMessage)
+            if (readingHeader)
             {
-                if (line.IsEmpty)
-                {
-                    continue;
-                }
-
-                if (line.StartsWith("    "u8))
-                {
-                    messageLines.Add(DecodeText(line[4..]));
-                    continue;
-                }
+                continue;
             }
 
             if (hunkStartLine == 0 && line.StartsWith("+++ "u8))
@@ -376,8 +416,10 @@ public static class GitSource
 
             if (IsBinaryDiffLine(line))
             {
+                diffBinary = true;
                 if (!diffDeleted && !diffBinaryProcessed && diffFilePath is not null)
                 {
+                    ReportDiffFileCommit();
                     bool yielded = AddArchiveFragments(
                         options,
                         fragmentSink,
@@ -447,7 +489,31 @@ public static class GitSource
         }
 
         FlushFragment();
+        EndDiffFile();
         return commits.Count;
+
+        // Gitleaks checks the commit allowlist once for each file it reads, before it yields the file's fragments.
+        void ReportDiffFileCommit()
+        {
+            if (!inDiffFile
+                || diffFileCommitReported
+                || diffDeleted
+                || commit.Length == 0
+                || options.DiffFileCommitSink is null
+                || (diffBinary && (diffFilePath is null || !ArchiveReader.IsArchivePath(diffFilePath))))
+            {
+                return;
+            }
+
+            diffFileCommitReported = true;
+            options.DiffFileCommitSink(commit);
+        }
+
+        void EndDiffFile()
+        {
+            ReportDiffFileCommit();
+            inDiffFile = false;
+        }
 
         void FlushFragment()
         {
@@ -460,6 +526,7 @@ public static class GitSource
                 return;
             }
 
+            ReportDiffFileCommit();
             ReadOnlySpan<byte> input = addedBytes.WrittenSpan;
             if (removeFinalAddedLineEnding && input.EndsWith("\n"u8))
             {
@@ -796,9 +863,80 @@ public static class GitSource
             : value;
     }
 
-    private static string CreateMessage(List<string> messageLines)
+    /// <summary>
+    /// Builds a commit message from the lines git log prints after the commit line, as go-gitdiff's
+    /// <c>PatchHeader.Message</c> does for Gitleaks (gitdiff/patch_header.go parseHeaderPretty).
+    /// </summary>
+    /// <remarks>
+    /// The header fields end at the first blank line. The title joins the trimmed lines up to the next blank line
+    /// with spaces, and the first title line's leading white space, git's indent included, is the indent. Body lines
+    /// lose trailing white space and then that indent, and blank lines between them become one blank line.
+    /// </remarks>
+    private static string CreateMessage(List<string> headerLines)
     {
-        return messageLines.Count == 0 ? string.Empty : string.Join("\n", messageLines).TrimEnd();
+        int index = 0;
+        while (index < headerLines.Count && !string.IsNullOrWhiteSpace(headerLines[index]))
+        {
+            index++;
+        }
+
+        index++;
+        var title = new StringBuilder();
+        string indent = string.Empty;
+        for (int titleLine = 0; index < headerLines.Count; index++, titleLine++)
+        {
+            string line = headerLines[index];
+            string trimmed = line.Trim();
+            if (trimmed.Length == 0)
+            {
+                index++;
+                break;
+            }
+
+            if (titleLine == 0)
+            {
+                indent = line[..(line.Length - line.TrimStart().Length)];
+            }
+
+            if (title.Length != 0)
+            {
+                title.Append(' ');
+            }
+
+            title.Append(trimmed);
+        }
+
+        if (title.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        var body = new StringBuilder();
+        int blankLines = 0;
+        for (; index < headerLines.Count; index++)
+        {
+            string line = headerLines[index].TrimEnd();
+            if (indent.Length != 0 && line.StartsWith(indent, StringComparison.Ordinal))
+            {
+                line = line[indent.Length..];
+            }
+
+            if (line.Length == 0)
+            {
+                blankLines++;
+                continue;
+            }
+
+            if (body.Length != 0)
+            {
+                body.Append(blankLines > 0 ? "\n\n" : "\n");
+            }
+
+            blankLines = 0;
+            body.Append(line);
+        }
+
+        return body.Length == 0 ? title.ToString() : string.Concat(title.ToString(), "\n\n", body.ToString());
     }
 
     private static string? ParseNewFilePath(string line)
