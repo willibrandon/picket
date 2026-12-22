@@ -131,7 +131,7 @@ Repository secrets should be narrowly scoped:
 
 | Secret | Purpose |
 | --- | --- |
-| `NUGET_API_KEY` | Publish approved NuGet packages and tools. |
+| `NUGET_USER` | nuget.org account name for trusted publishing of approved NuGet packages and tools. The release job gets a one-hour API key through `NuGet/login`; no NuGet API key is stored. |
 | `AZURE_DEVOPS_MARKETPLACE_PAT` | Publish the Azure DevOps Marketplace VSIX package. |
 | `PICKET_GITHUB_SECRET_SCANNING_PAT` | Optional hosted-alert oracle capture for the Picket repository. GitHub Actions secret names cannot start with `GITHUB_`. |
 | `AZURE_DEVOPS_TEST_PAT` | Optional live Azure DevOps integration tests against a dedicated test organization. |
