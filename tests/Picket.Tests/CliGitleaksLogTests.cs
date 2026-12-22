@@ -191,25 +191,120 @@ public sealed partial class CliGitleaksLogTests
     }
 
     /// <summary>
-    /// Verifies <c>{source}/.gitleaks.toml</c> is skipped when the source is an absolute path on Linux and macOS, and
-    /// scanned on Windows, where Gitleaks writes walked paths with forward slashes and joins the config path with
-    /// backslashes, so the two strings never match (sources/file.go, cmd/root.go <c>Detector</c>).
+    /// Verifies a symbolic link to a file is handled as Gitleaks handles it: on Linux and macOS it is skipped unless
+    /// <c>--follow-symlinks</c> is set, and on Windows it is always skipped as an empty file, because Go reads the size
+    /// from the directory listing, where a link has no data (sources/files.go <c>scanTargets</c>,
+    /// os/types_windows.go). The Unix results were captured from the pinned Gitleaks binary on Linux and the Windows
+    /// result from Gitleaks 8.30.1 windows_x64 on Windows 11.
     /// </summary>
+    /// <param name="absoluteTarget">Whether the link stores an absolute target path.</param>
+    /// <param name="followSymlinks">Whether <c>--follow-symlinks</c> is set.</param>
     [TestMethod]
-    public async Task DirectoryScanComparesSourceConfigPathAsGitleaksDoes()
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
+    public async Task DirectoryScanSkipsSymlinkAsGitleaksDoes(bool absoluteTarget, bool followSymlinks)
     {
         using TempDirectory root = TempDirectory.Create();
-        File.WriteAllText(Path.Combine(root.Path, ".gitleaks.toml"), TokenConfig + "# token-5151\n");
-        File.WriteAllText(Path.Combine(root.Path, "a.txt"), "token-1\n");
+        Directory.CreateDirectory(Path.Combine(root.Path, "t"));
+        Directory.CreateDirectory(Path.Combine(root.Path, "outside"));
+        string targetPath = Path.Combine(root.Path, "outside", "target.txt");
+        File.WriteAllText(targetPath, "token-12345\n");
+        File.WriteAllText(Path.Combine(root.Path, "config.toml"), TokenConfig);
+        File.CreateSymbolicLink(
+            Path.Combine(root.Path, "t", "link.txt"),
+            absoluteTarget ? targetPath : Path.Combine("..", "outside", "target.txt"));
+        List<string> arguments = ["dir", "t", "-c", "config.toml", "--no-banner", "--no-color", "-l", "debug", "-f", "csv", "-r", "-"];
+        if (followSymlinks)
+        {
+            arguments.Add("--follow-symlinks");
+        }
 
-        CliResult result = await RunAsync(root.Path, null, "dir", root.Path, "--no-banner", "--no-color", "-f", "csv", "-r", "-");
+        CliResult result = await RunAsync(root.Path, null, [.. arguments]);
 
-        Assert.AreEqual(1, result.ExitCode, result.Stderr);
-        string sourcePath = OperatingSystem.IsWindows() ? root.Path.Replace('\\', '/') : root.Path;
-        Assert.Contains($"token,,{sourcePath}/a.txt,,token-1,", result.Stdout);
+        string log = NormalizeLog(result.Stderr);
         if (OperatingSystem.IsWindows())
         {
-            Assert.Contains($"token,,{sourcePath}/.gitleaks.toml,,token-5151,", result.Stdout);
+            // zerolog quotes a value with a backslash, and the walk logs the path filepath.WalkDir joined.
+            Assert.AreEqual(0, result.ExitCode, result.Stderr);
+            Assert.Contains("DBG skipping empty file path=\"t\\\\link.txt\"\n", log);
+            Assert.DoesNotContain("token-12345", result.Stdout);
+        }
+        else if (!followSymlinks)
+        {
+            Assert.AreEqual(0, result.ExitCode, result.Stderr);
+            Assert.Contains("DBG skipping symlink: follow symlinks disabled path=t/link.txt\n", log);
+            Assert.DoesNotContain("token-12345", result.Stdout);
+        }
+        else
+        {
+            // filepath.EvalSymlinks keeps a relative target relative and resolves an absolute one fully.
+            Assert.AreEqual(1, result.ExitCode, result.Stderr);
+            Assert.Contains($"{(absoluteTarget ? '/' : ',')}outside/target.txt,t/link.txt,token-12345,", result.Stdout);
+        }
+    }
+
+    /// <summary>
+    /// Verifies a strict scan skips <c>t/.gitleaks.toml</c> only when its walked path equals the <c>--config</c> value,
+    /// or <c>filepath.Join(source, ".gitleaks.toml")</c> without one, as strings (cmd/root.go <c>Detector</c>,
+    /// detect/detect.go <c>DetectContext</c>). On Windows, Gitleaks writes walked paths with forward slashes
+    /// (sources/file.go) while <c>filepath.Join</c> uses backslashes, so any source with a separator scans the file. The
+    /// Unix results were captured from the pinned Gitleaks binary on Linux and the Windows results from Gitleaks 8.30.1
+    /// windows_x64 on Windows 11. With <c>useDefault</c>, the default allowlist's <c>gitleaks\.toml</c> path skips it in
+    /// every case.
+    /// </summary>
+    /// <param name="sourceForm">How the <c>t</c> source is written: absolute, absolute with forward slashes, <c>t</c>
+    /// from its parent, or <c>.</c> from inside it.</param>
+    /// <param name="configForm">The <c>--config</c> value: none, the absolute path, or <c>t/.gitleaks.toml</c>.</param>
+    /// <param name="useDefault">Whether the config extends the default config.</param>
+    /// <param name="scannedOnWindows">Whether Gitleaks reports the secret in the config on Windows.</param>
+    /// <param name="scannedOnUnix">Whether Gitleaks reports the secret in the config on Linux and macOS.</param>
+    [TestMethod]
+    [DataRow("absolute", "", false, true, false)]
+    [DataRow("absolute-forward", "", false, true, false)]
+    [DataRow("absolute", "absolute", false, true, false)]
+    [DataRow("relative", "", false, true, false)]
+    [DataRow("dot", "", false, false, false)]
+    [DataRow("relative", "relative", false, false, false)]
+    [DataRow("relative", "absolute", false, true, true)]
+    [DataRow("absolute", "", true, false, false)]
+    [DataRow("relative", "", true, false, false)]
+    [DataRow("relative", "absolute", true, false, false)]
+    public async Task DirectoryScanComparesSourceConfigPathAsGitleaksDoes(
+        string sourceForm,
+        string configForm,
+        bool useDefault,
+        bool scannedOnWindows,
+        bool scannedOnUnix)
+    {
+        using TempDirectory root = TempDirectory.Create();
+        string target = Path.Combine(root.Path, "t");
+        Directory.CreateDirectory(target);
+        string config = (useDefault ? "[extend]\nuseDefault = true\n\n" : string.Empty) + TokenConfig + "# token-5151\n";
+        File.WriteAllText(Path.Combine(target, ".gitleaks.toml"), config);
+        File.WriteAllText(Path.Combine(target, "a.txt"), "token-1\n");
+        string targetWithSlashes = target.Replace('\\', '/');
+        (string workingDirectory, string source, string findingPrefix) = sourceForm switch
+        {
+            "absolute" => (root.Path, target, targetWithSlashes + "/"),
+            "absolute-forward" => (root.Path, targetWithSlashes, targetWithSlashes + "/"),
+            "relative" => (root.Path, "t", "t/"),
+            _ => (target, ".", string.Empty),
+        };
+        List<string> arguments = ["dir", source, "--no-banner", "--no-color", "-f", "csv", "-r", "-"];
+        if (configForm.Length != 0)
+        {
+            arguments.AddRange(["-c", configForm == "absolute" ? Path.Combine(target, ".gitleaks.toml") : "t/.gitleaks.toml"]);
+        }
+
+        CliResult result = await RunAsync(workingDirectory, null, [.. arguments]);
+
+        Assert.AreEqual(1, result.ExitCode, result.Stderr);
+        Assert.Contains($"token,,{findingPrefix}a.txt,,token-1,", result.Stdout);
+        if (OperatingSystem.IsWindows() ? scannedOnWindows : scannedOnUnix)
+        {
+            Assert.Contains($"token,,{findingPrefix}.gitleaks.toml,,token-5151,", result.Stdout);
         }
         else
         {

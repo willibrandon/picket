@@ -772,6 +772,8 @@ as deliberate.
 - **Mode/profile affected:** Every scan that compiles Gitleaks rule regexes.
 - **Reason:** Picket can change only the pattern text that Scout compiles, and
   no text gives Go's result for these shapes under Scout's loop semantics.
+  They are left for a fix in Scout; Picket does not add a second matcher for
+  them.
 - **User impact:** None for the built-in rule packs, which have no loop over a
   body that can match empty. A custom rule with one of the shapes above can
   report a different match, secret, or capture group.
